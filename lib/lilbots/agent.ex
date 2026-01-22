@@ -6,7 +6,7 @@ defmodule Lilbots.Agent do
   use GenServer
   require Logger
 
-  alias Lilbots.LLM
+  alias Lilbots.{LLM, ChatLogger}
 
   defstruct [
     :id,
@@ -170,18 +170,36 @@ defmodule Lilbots.Agent do
       | Enum.take(messages, -state.message_window)
     ]
 
-    case LLM.chat(state.model, full_messages, temperature: state.temperature) do
+    # Time the LLM call
+    start_time = System.monotonic_time(:millisecond)
+    result = LLM.chat(state.model, full_messages, temperature: state.temperature)
+    response_time_ms = System.monotonic_time(:millisecond) - start_time
+
+    case result do
       {:ok, response} ->
         new_messages = messages ++ [%{role: "assistant", content: response}]
         new_messages = Enum.take(new_messages, -state.message_window)
 
         new_state = %{state | messages: new_messages, status: :idle, last_response: response}
 
+        # Log the interaction
+        ChatLogger.log_chat(new_state, message, {:ok, response},
+          prompt_prefix: prompt_prefix,
+          response_time_ms: response_time_ms
+        )
+
         Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_responded, new_state})
         {:reply, {:ok, response}, new_state}
 
       {:error, reason} ->
         new_state = %{state | status: :error, messages: messages}
+
+        # Log the error
+        ChatLogger.log_chat(state, message, {:error, reason},
+          prompt_prefix: prompt_prefix,
+          response_time_ms: response_time_ms
+        )
+
         Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_error, state.id, reason})
         {:reply, {:error, reason}, new_state}
     end

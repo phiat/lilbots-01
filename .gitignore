@@ -36,3 +36,6 @@ npm-debug.log
 /test-results/
 /playwright-report/
 /playwright/.cache/
+
+# Chat logs (contain conversation data)
+/priv/logs/

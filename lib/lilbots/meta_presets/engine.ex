@@ -25,7 +25,7 @@ defmodule Lilbots.MetaPresets.Engine do
   use GenServer
   require Logger
 
-  alias Lilbots.Agent
+  alias Lilbots.{Agent, ChatLogger}
   alias Lilbots.MetaPresets.{Registry, Topology}
 
   @type session_id :: String.t()
@@ -254,7 +254,20 @@ defmodule Lilbots.MetaPresets.Engine do
       context = Topology.build_context(state.meta_preset.topology, role_id, state.messages, topology_opts)
       prompt = build_prompt(state, phase, role_id, context)
 
-      build_response(role_id, agent_id, phase.id, state.current_turn, Agent.chat_sync(agent_id, prompt))
+      result = Agent.chat_sync(agent_id, prompt)
+
+      # Log the meta preset interaction
+      ChatLogger.log_meta_preset(
+        state.id,
+        state.meta_preset.id,
+        role_id,
+        agent_id,
+        prompt,
+        result,
+        metadata: %{phase_id: phase.id, turn: state.current_turn}
+      )
+
+      build_response(role_id, agent_id, phase.id, state.current_turn, result)
     end
   end
 
