@@ -1,0 +1,521 @@
+/* See the Tailwind configuration guide for advanced usage
+   https://tailwindcss.com/docs/configuration */
+
+@import "tailwindcss" source(none);
+@source "../css";
+@source "../js";
+@source "../../lib/lilbots_web";
+
+/* A Tailwind plugin that makes "hero-#{ICON}" classes available.
+   The heroicons installation itself is managed by your mix.exs */
+@plugin "../vendor/heroicons";
+
+/* daisyUI Tailwind Plugin. You can update this file by fetching the latest version with:
+   curl -sLO https://github.com/saadeghi/daisyui/releases/latest/download/daisyui.js
+   Make sure to look at the daisyUI changelog: https://daisyui.com/docs/changelog/ */
+@plugin "../vendor/daisyui" {
+  themes: false;
+}
+
+/* daisyUI theme plugin. You can update this file by fetching the latest version with:
+  curl -sLO https://github.com/saadeghi/daisyui/releases/latest/download/daisyui-theme.js
+  We ship with two themes, a light one inspired on Phoenix colors and a dark one inspired
+  on Elixir colors. Build your own at: https://daisyui.com/theme-generator/ */
+@plugin "../vendor/daisyui-theme" {
+  name: "dark";
+  default: false;
+  prefersdark: true;
+  color-scheme: "dark";
+  --color-base-100: oklch(30.33% 0.016 252.42);
+  --color-base-200: oklch(25.26% 0.014 253.1);
+  --color-base-300: oklch(20.15% 0.012 254.09);
+  --color-base-content: oklch(97.807% 0.029 256.847);
+  --color-primary: oklch(58% 0.233 277.117);
+  --color-primary-content: oklch(96% 0.018 272.314);
+  --color-secondary: oklch(58% 0.233 277.117);
+  --color-secondary-content: oklch(96% 0.018 272.314);
+  --color-accent: oklch(60% 0.25 292.717);
+  --color-accent-content: oklch(96% 0.016 293.756);
+  --color-neutral: oklch(37% 0.044 257.287);
+  --color-neutral-content: oklch(98% 0.003 247.858);
+  --color-info: oklch(58% 0.158 241.966);
+  --color-info-content: oklch(97% 0.013 236.62);
+  --color-success: oklch(60% 0.118 184.704);
+  --color-success-content: oklch(98% 0.014 180.72);
+  --color-warning: oklch(66% 0.179 58.318);
+  --color-warning-content: oklch(98% 0.022 95.277);
+  --color-error: oklch(58% 0.253 17.585);
+  --color-error-content: oklch(96% 0.015 12.422);
+  --radius-selector: 0.25rem;
+  --radius-field: 0.25rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.21875rem;
+  --size-field: 0.21875rem;
+  --border: 1.5px;
+  --depth: 1;
+  --noise: 0;
+}
+
+@plugin "../vendor/daisyui-theme" {
+  name: "light";
+  default: true;
+  prefersdark: false;
+  color-scheme: "light";
+  --color-base-100: oklch(98% 0 0);
+  --color-base-200: oklch(96% 0.001 286.375);
+  --color-base-300: oklch(92% 0.004 286.32);
+  --color-base-content: oklch(21% 0.006 285.885);
+  --color-primary: oklch(70% 0.213 47.604);
+  --color-primary-content: oklch(98% 0.016 73.684);
+  --color-secondary: oklch(55% 0.027 264.364);
+  --color-secondary-content: oklch(98% 0.002 247.839);
+  --color-accent: oklch(0% 0 0);
+  --color-accent-content: oklch(100% 0 0);
+  --color-neutral: oklch(44% 0.017 285.786);
+  --color-neutral-content: oklch(98% 0 0);
+  --color-info: oklch(62% 0.214 259.815);
+  --color-info-content: oklch(97% 0.014 254.604);
+  --color-success: oklch(70% 0.14 182.503);
+  --color-success-content: oklch(98% 0.014 180.72);
+  --color-warning: oklch(66% 0.179 58.318);
+  --color-warning-content: oklch(98% 0.022 95.277);
+  --color-error: oklch(58% 0.253 17.585);
+  --color-error-content: oklch(96% 0.015 12.422);
+  --radius-selector: 0.25rem;
+  --radius-field: 0.25rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.21875rem;
+  --size-field: 0.21875rem;
+  --border: 1.5px;
+  --depth: 1;
+  --noise: 0;
+}
+
+/* Add variants based on LiveView classes */
+@custom-variant phx-click-loading (.phx-click-loading&, .phx-click-loading &);
+@custom-variant phx-submit-loading (.phx-submit-loading&, .phx-submit-loading &);
+@custom-variant phx-change-loading (.phx-change-loading&, .phx-change-loading &);
+
+/* Use the data attribute for dark mode  */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* Make LiveView wrapper divs transparent for layout */
+[data-phx-session], [data-phx-teleported-src] { display: contents }
+
+/* This file is for your main application CSS */
+
+/* ========================================
+   LILBOTS NEUBRUTALIST CONTROL PANEL CSS
+   Retro-futuristic NASA Mission Control
+   ======================================== */
+
+/* Custom Properties */
+:root {
+  --neo-cyan: #00ffff;
+  --neo-green: #00ff88;
+  --neo-amber: #ffaa00;
+  --neo-red: #ff4444;
+  --neo-purple: #aa66ff;
+  --neo-dark: #0a0a0f;
+  --neo-panel: #111118;
+  --neo-border: #2a2a35;
+  --neo-glow-cyan: 0 0 20px rgba(0, 255, 255, 0.3);
+  --neo-glow-green: 0 0 20px rgba(0, 255, 136, 0.3);
+  --neo-glow-amber: 0 0 20px rgba(255, 170, 0, 0.3);
+}
+
+/* Scanline Background Effect */
+.scanlines {
+  position: relative;
+}
+
+.scanlines::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 255, 255, 0.015) 2px,
+    rgba(0, 255, 255, 0.015) 4px
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Grid Pattern Background */
+.grid-pattern {
+  background-image:
+    linear-gradient(rgba(0, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Data Stream Animation */
+@keyframes dataStream {
+  0% { background-position: 0 0; }
+  100% { background-position: 0 100px; }
+}
+
+.data-stream {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(0, 255, 255, 0.02) 50%,
+    transparent 100%
+  );
+  background-size: 100% 100px;
+  animation: dataStream 3s linear infinite;
+}
+
+/* Agent Card Glow Pulse */
+@keyframes glowPulse {
+  0%, 100% { box-shadow: 0 0 5px rgba(0, 255, 255, 0.2); }
+  50% { box-shadow: 0 0 20px rgba(0, 255, 255, 0.4), 0 0 30px rgba(0, 255, 255, 0.2); }
+}
+
+@keyframes glowPulseGreen {
+  0%, 100% { box-shadow: 0 0 5px rgba(0, 255, 136, 0.2); }
+  50% { box-shadow: 0 0 20px rgba(0, 255, 136, 0.4), 0 0 30px rgba(0, 255, 136, 0.2); }
+}
+
+@keyframes glowPulseAmber {
+  0%, 100% { box-shadow: 0 0 5px rgba(255, 170, 0, 0.2); }
+  50% { box-shadow: 0 0 20px rgba(255, 170, 0, 0.4), 0 0 30px rgba(255, 170, 0, 0.2); }
+}
+
+@keyframes glowPulseRed {
+  0%, 100% { box-shadow: 0 0 5px rgba(255, 68, 68, 0.2); }
+  50% { box-shadow: 0 0 20px rgba(255, 68, 68, 0.4), 0 0 30px rgba(255, 68, 68, 0.2); }
+}
+
+.glow-pulse-cyan { animation: glowPulse 2s ease-in-out infinite; }
+.glow-pulse-green { animation: glowPulseGreen 2s ease-in-out infinite; }
+.glow-pulse-amber { animation: glowPulseAmber 1.5s ease-in-out infinite; }
+.glow-pulse-red { animation: glowPulseRed 1s ease-in-out infinite; }
+
+/* Status LED Indicator */
+@keyframes ledBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.led-blink {
+  animation: ledBlink 1s ease-in-out infinite;
+}
+
+/* Smooth Status Transitions */
+.status-indicator {
+  transition: background-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+/* Agent Card Slide-in Animation */
+@keyframes slideInUp {
+  from {
+    opacity: 0;
+    transform: translateY(30px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.agent-card-enter {
+  animation: slideInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Agent Card Fade-out Animation */
+@keyframes fadeOutDown {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(20px) scale(0.95);
+  }
+}
+
+.agent-card-exit {
+  animation: fadeOutDown 0.3s ease-out forwards;
+}
+
+/* Button Hover Effects */
+.neo-btn {
+  position: relative;
+  overflow: hidden;
+  transition: all 0.2s ease;
+  border: 2px solid currentColor;
+}
+
+.neo-btn::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.1),
+    transparent
+  );
+  transition: left 0.4s ease;
+}
+
+.neo-btn:hover::before {
+  left: 100%;
+}
+
+.neo-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 20px rgba(0, 255, 255, 0.3);
+}
+
+.neo-btn:active {
+  transform: translateY(0);
+}
+
+/* Input Focus Glow */
+.neo-input {
+  transition: all 0.2s ease;
+  border: 2px solid rgba(0, 255, 255, 0.2);
+}
+
+.neo-input:focus {
+  outline: none;
+  border-color: var(--neo-cyan);
+  box-shadow: 0 0 15px rgba(0, 255, 255, 0.3), inset 0 0 10px rgba(0, 255, 255, 0.05);
+}
+
+/* Typewriter Effect for Results */
+@keyframes typewriter {
+  from { width: 0; }
+  to { width: 100%; }
+}
+
+@keyframes blinkCursor {
+  0%, 100% { border-right-color: var(--neo-cyan); }
+  50% { border-right-color: transparent; }
+}
+
+.typewriter-text {
+  overflow: hidden;
+  white-space: nowrap;
+  animation: typewriter 1s steps(40) forwards;
+}
+
+/* Cascade Reveal Effect */
+@keyframes cascadeReveal {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.cascade-reveal {
+  animation: cascadeReveal 0.3s ease-out forwards;
+}
+
+/* Loading Spinner - Technical Style */
+@keyframes techSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes techPulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+.tech-spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid rgba(0, 255, 255, 0.2);
+  border-top-color: var(--neo-cyan);
+  border-radius: 50%;
+  animation: techSpin 1s linear infinite;
+}
+
+.tech-dots {
+  display: flex;
+  gap: 4px;
+}
+
+.tech-dots span {
+  width: 8px;
+  height: 8px;
+  background: var(--neo-cyan);
+  animation: techPulse 1.4s ease-in-out infinite;
+}
+
+.tech-dots span:nth-child(2) { animation-delay: 0.2s; }
+.tech-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+/* Progress Bar Animation */
+@keyframes progressGlow {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.progress-glow {
+  background: linear-gradient(
+    90deg,
+    var(--neo-cyan) 0%,
+    var(--neo-green) 50%,
+    var(--neo-cyan) 100%
+  );
+  background-size: 200% 100%;
+  animation: progressGlow 2s linear infinite;
+}
+
+/* Modal Backdrop */
+.modal-backdrop {
+  backdrop-filter: blur(4px);
+}
+
+/* Panel Borders - Neubrutalist Style */
+.neo-panel {
+  background: var(--neo-panel);
+  border: 3px solid var(--neo-border);
+  box-shadow:
+    4px 4px 0 rgba(0, 0, 0, 0.5),
+    inset 1px 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.neo-panel-selected {
+  border-color: var(--neo-cyan);
+  box-shadow:
+    4px 4px 0 rgba(0, 255, 255, 0.3),
+    0 0 30px rgba(0, 255, 255, 0.15),
+    inset 1px 1px 0 rgba(0, 255, 255, 0.1);
+}
+
+/* Hexagonal decorative elements */
+.hex-badge {
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+}
+
+/* Corner brackets decoration */
+.corner-brackets {
+  position: relative;
+}
+
+.corner-brackets::before,
+.corner-brackets::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-color: var(--neo-cyan);
+  border-style: solid;
+  opacity: 0.5;
+}
+
+.corner-brackets::before {
+  top: -2px;
+  left: -2px;
+  border-width: 2px 0 0 2px;
+}
+
+.corner-brackets::after {
+  bottom: -2px;
+  right: -2px;
+  border-width: 0 2px 2px 0;
+}
+
+/* Monospace font utility */
+.font-mono-tech {
+  font-family: 'JetBrains Mono', 'Fira Code', 'SF Mono', 'Monaco', 'Inconsolata', 'Roboto Mono', monospace;
+  font-variant-ligatures: none;
+}
+
+/* Custom scrollbar */
+.neo-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.neo-scrollbar::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.neo-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--neo-border);
+  border-radius: 0;
+}
+
+.neo-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--neo-cyan);
+}
+
+/* Mobile Sidebar */
+@media (max-width: 1024px) {
+  .sidebar-mobile {
+    position: fixed;
+    top: 0;
+    right: -100%;
+    width: 100%;
+    max-width: 400px;
+    height: 100vh;
+    z-index: 50;
+    transition: right 0.3s ease;
+    overflow-y: auto;
+  }
+
+  .sidebar-mobile.open {
+    right: 0;
+  }
+}
+
+/* Responsive touch targets */
+@media (max-width: 768px) {
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* Connection status pulse */
+@keyframes connectionPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(0, 255, 136, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(0, 255, 136, 0);
+  }
+}
+
+.connection-pulse {
+  animation: connectionPulse 2s ease-in-out infinite;
+}
+
+/* Header gradient text */
+.gradient-text {
+  background: linear-gradient(135deg, var(--neo-cyan) 0%, var(--neo-green) 50%, var(--neo-amber) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Flicker effect for terminal feel */
+@keyframes subtleFlicker {
+  0%, 100% { opacity: 1; }
+  92% { opacity: 1; }
+  93% { opacity: 0.95; }
+  94% { opacity: 1; }
+}
+
+.terminal-flicker {
+  animation: subtleFlicker 4s linear infinite;
+}
