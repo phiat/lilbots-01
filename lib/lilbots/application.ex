@@ -7,12 +7,16 @@ defmodule Lilbots.Application do
 
   @impl true
   def start(_type, _args) do
+    validate_groq_api_key()
+
     children = [
       LilbotsWeb.Telemetry,
       {DNSCluster, query: Application.get_env(:lilbots, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Lilbots.PubSub},
       # Agent Registry for named process lookup
       {Registry, keys: :unique, name: Lilbots.AgentRegistry},
+      # MetaPreset session registry
+      {Registry, keys: :unique, name: Lilbots.MetaPresetRegistry},
       # Dynamic supervisor for agents
       Lilbots.AgentSupervisor,
       # Start to serve requests, typically the last entry
@@ -31,5 +35,20 @@ defmodule Lilbots.Application do
   def config_change(changed, _new, removed) do
     LilbotsWeb.Endpoint.config_change(changed, removed)
     :ok
+  end
+
+  defp validate_groq_api_key do
+    case System.get_env("GROQ_API_KEY") do
+      nil ->
+        require Logger
+        Logger.warning("GROQ_API_KEY environment variable is not set")
+
+      "" ->
+        require Logger
+        Logger.warning("GROQ_API_KEY environment variable is empty")
+
+      _key ->
+        :ok
+    end
   end
 end

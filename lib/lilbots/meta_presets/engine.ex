@@ -1,0 +1,322 @@
+defmodule Lilbots.MetaPresets.Engine do
+  @moduledoc """
+  GenServer that manages execution of a meta preset session.
+
+  The engine tracks:
+  - Current phase and turn within the interaction
+  - Role assignments (which agent plays which role)
+  - Accumulated messages/context
+  - Session status
+
+  ## Usage
+
+      {:ok, session_id} = Engine.start_session(:debate, %{
+        pro: "agent_abc",
+        con: "agent_xyz"
+      }, topic: "AI will benefit humanity")
+
+      # Step through manually
+      {:ok, response} = Engine.step(session_id)
+
+      # Or run to completion
+      {:ok, results} = Engine.run_to_completion(session_id)
+  """
+
+  use GenServer
+  require Logger
+
+  alias Lilbots.Agent
+  alias Lilbots.MetaPresets.{Registry, Topology}
+
+  @type session_id :: String.t()
+  @type status :: :initializing | :ready | :running | :paused | :completed | :error
+
+  defstruct [
+    :id,
+    :meta_preset,
+    :role_assignments,
+    :topic,
+    :initial_message,
+    status: :initializing,
+    current_phase_index: 0,
+    current_turn: 0,
+    messages: [],
+    results: [],
+    started_at: nil,
+    ended_at: nil
+  ]
+
+  # Client API
+
+  @doc """
+  Starts a new meta preset session.
+
+  ## Parameters
+  - preset_id: Atom ID of the meta preset (e.g., :debate)
+  - role_assignments: Map of role_id => agent_id
+  - opts: Additional options
+    - :topic - Topic/prompt for the interaction
+    - :initial_message - Starting message (for chain topologies)
+  """
+  def start_session(preset_id, role_assignments, opts \\ []) do
+    session_id = generate_session_id()
+
+    case GenServer.start_link(__MODULE__, {preset_id, role_assignments, opts, session_id},
+           name: via_tuple(session_id)
+         ) do
+      {:ok, _pid} -> {:ok, session_id}
+      error -> error
+    end
+  end
+
+  @doc """
+  Executes the next turn in the session.
+  Returns {:ok, responses} or {:done, final_results} when complete.
+  """
+  def step(session_id) do
+    GenServer.call(via_tuple(session_id), :step, 120_000)
+  end
+
+  @doc """
+  Runs the session to completion.
+  """
+  def run_to_completion(session_id, opts \\ []) do
+    max_turns = Keyword.get(opts, :max_turns, 100)
+    do_run_to_completion(session_id, max_turns, [])
+  end
+
+  defp do_run_to_completion(_session_id, 0, results) do
+    {:error, :max_turns_exceeded, Enum.reverse(results)}
+  end
+
+  defp do_run_to_completion(session_id, remaining, results) do
+    case step(session_id) do
+      {:ok, responses} ->
+        do_run_to_completion(session_id, remaining - 1, [responses | results])
+
+      {:done, final_results} ->
+        {:ok, Enum.reverse([final_results | results])}
+
+      {:error, reason} ->
+        {:error, reason, Enum.reverse(results)}
+    end
+  end
+
+  @doc """
+  Gets the current session state.
+  """
+  def get_state(session_id) do
+    GenServer.call(via_tuple(session_id), :get_state)
+  end
+
+  @doc """
+  Pauses the session.
+  """
+  def pause(session_id) do
+    GenServer.call(via_tuple(session_id), :pause)
+  end
+
+  @doc """
+  Resumes a paused session.
+  """
+  def resume(session_id) do
+    GenServer.call(via_tuple(session_id), :resume)
+  end
+
+  @doc """
+  Stops and cleans up a session.
+  """
+  def stop(session_id) do
+    GenServer.stop(via_tuple(session_id), :normal)
+  end
+
+  # Server Callbacks
+
+  @impl true
+  def init({preset_id, role_assignments, opts, session_id}) do
+    case Registry.get(preset_id) do
+      {:ok, preset} ->
+        state = %__MODULE__{
+          id: session_id,
+          meta_preset: preset,
+          role_assignments: role_assignments,
+          topic: Keyword.get(opts, :topic),
+          initial_message: Keyword.get(opts, :initial_message),
+          status: :ready,
+          started_at: DateTime.utc_now()
+        }
+
+        Logger.info("MetaPreset session started: #{session_id} (#{preset.name})")
+        {:ok, state}
+
+      {:error, :not_found} ->
+        {:stop, {:error, :preset_not_found}}
+    end
+  end
+
+  @impl true
+  def handle_call(:step, _from, %{status: :paused} = state) do
+    {:reply, {:error, :paused}, state}
+  end
+
+  def handle_call(:step, _from, %{status: :completed} = state) do
+    {:reply, {:done, state.results}, state}
+  end
+
+  def handle_call(:step, _from, state) do
+    state = %{state | status: :running}
+
+    case execute_turn(state) do
+      {:continue, responses, new_state} ->
+        {:reply, {:ok, responses}, new_state}
+
+      {:phase_complete, responses, new_state} ->
+        new_state = advance_phase(new_state)
+        {:reply, {:ok, responses}, new_state}
+
+      {:done, responses, new_state} ->
+        final_state = %{new_state | status: :completed, ended_at: DateTime.utc_now()}
+        {:reply, {:done, responses}, final_state}
+    end
+  end
+
+  def handle_call(:get_state, _from, state) do
+    {:reply, state, state}
+  end
+
+  def handle_call(:pause, _from, state) do
+    {:reply, :ok, %{state | status: :paused}}
+  end
+
+  def handle_call(:resume, _from, %{status: :paused} = state) do
+    {:reply, :ok, %{state | status: :ready}}
+  end
+
+  def handle_call(:resume, _from, state) do
+    {:reply, {:error, :not_paused}, state}
+  end
+
+  # Private Functions
+
+  defp execute_turn(state) do
+    preset = state.meta_preset
+    phase = Enum.at(preset.phases, state.current_phase_index)
+
+    if is_nil(phase) do
+      {:done, state.results, state}
+    else
+      execute_phase_turn(state, phase)
+    end
+  end
+
+  defp execute_phase_turn(state, phase) do
+    preset = state.meta_preset
+    speakers = phase.speakers
+
+    # Build context based on topology
+    topology_opts = build_topology_opts(state)
+
+    # Execute each speaker in order
+    responses =
+      speakers
+      |> Enum.map(&execute_speaker(&1, state, phase, topology_opts))
+      |> Enum.reject(&is_nil/1)
+
+    # Update state with new messages
+    new_messages = state.messages ++ responses
+    new_results = state.results ++ responses
+    new_turn = state.current_turn + 1
+
+    new_state = %{state | messages: new_messages, results: new_results, current_turn: new_turn}
+
+    # Check if phase is complete
+    if new_turn >= phase.turns do
+      if state.current_phase_index >= length(preset.phases) - 1 do
+        {:done, responses, new_state}
+      else
+        {:phase_complete, responses, new_state}
+      end
+    else
+      {:continue, responses, new_state}
+    end
+  end
+
+  defp advance_phase(state) do
+    %{state | current_phase_index: state.current_phase_index + 1, current_turn: 0}
+  end
+
+  defp execute_speaker(role_id, state, phase, topology_opts) do
+    agent_id = Map.get(state.role_assignments, role_id)
+
+    if is_nil(agent_id) do
+      nil
+    else
+      context = Topology.build_context(state.meta_preset.topology, role_id, state.messages, topology_opts)
+      prompt = build_prompt(state, phase, role_id, context)
+
+      build_response(role_id, agent_id, phase.id, state.current_turn, Agent.chat_sync(agent_id, prompt))
+    end
+  end
+
+  defp build_response(role_id, agent_id, phase_id, turn, {:ok, response}) do
+    %{
+      role_id: role_id,
+      agent_id: agent_id,
+      content: response,
+      phase_id: phase_id,
+      turn: turn + 1,
+      timestamp: DateTime.utc_now()
+    }
+  end
+
+  defp build_response(role_id, agent_id, phase_id, turn, {:error, reason}) do
+    %{
+      role_id: role_id,
+      agent_id: agent_id,
+      error: reason,
+      phase_id: phase_id,
+      turn: turn + 1,
+      timestamp: DateTime.utc_now()
+    }
+  end
+
+  defp build_prompt(state, phase, role_id, context) do
+    template = phase.prompt_template || ""
+
+    # Get last response for {{last_response}} placeholder
+    last_response =
+      context
+      |> Enum.filter(&(Map.has_key?(&1, :content)))
+      |> List.last()
+      |> case do
+        nil -> state.initial_message || ""
+        msg -> msg.content
+      end
+
+    template
+    |> String.replace("{{topic}}", state.topic || "")
+    |> String.replace("{{last_response}}", last_response)
+    |> String.replace("{{role}}", to_string(role_id))
+  end
+
+  defp build_topology_opts(state) do
+    preset = state.meta_preset
+    roles = Enum.map(preset.roles, & &1.id)
+
+    case preset.topology do
+      :chain -> [order: roles]
+      :ring -> [order: roles]
+      :star -> [hub: List.first(roles)]
+      :tree -> [root: List.first(roles), children: %{}]
+      _ -> []
+    end
+  end
+
+  defp generate_session_id do
+    :crypto.strong_rand_bytes(8) |> Base.url_encode64(padding: false)
+  end
+
+  defp via_tuple(session_id) do
+    {:via, Registry, {Lilbots.MetaPresetRegistry, session_id}}
+  end
+end

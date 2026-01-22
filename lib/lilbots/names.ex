@@ -137,11 +137,18 @@ defmodule Lilbots.Names do
     "#{Enum.random(@colors)}-#{Enum.random(@birds)}"
   end
 
+  @max_names 100
+
   @doc """
   Generate multiple unique names.
+  Limited to #{@max_names} names maximum.
   """
-  def generate_many(count) when count > 0 do
+  def generate_many(count) when count > 0 and count <= @max_names do
     generate_unique(count, MapSet.new())
+  end
+
+  def generate_many(count) when count > @max_names do
+    {:error, "Cannot generate more than #{@max_names} names at once"}
   end
 
   defp generate_unique(0, _seen), do: []
