@@ -15,8 +15,10 @@ defmodule Lilbots.Fleet do
     %{
       fleet_prompt: "",
       fleet_prompt_enabled: false,
-      groups: %{},  # group_name => %{prompt: "", enabled: true}
-      agent_groups: %{}  # agent_id => group_name
+      # group_name => %{prompt: "", enabled: true}
+      groups: %{},
+      # agent_id => group_name
+      agent_groups: %{}
     }
   end
 
@@ -37,9 +39,11 @@ defmodule Lilbots.Fleet do
   Updates a group's prompt.
   """
   def update_group_prompt(config, group_name, prompt) do
-    groups = Map.update(config.groups, group_name, %{prompt: prompt, enabled: true}, fn group ->
-      %{group | prompt: prompt}
-    end)
+    groups =
+      Map.update(config.groups, group_name, %{prompt: prompt, enabled: true}, fn group ->
+        %{group | prompt: prompt}
+      end)
+
     %{config | groups: groups}
   end
 
@@ -47,9 +51,11 @@ defmodule Lilbots.Fleet do
   Toggles a group's enabled state.
   """
   def toggle_group(config, group_name) do
-    groups = Map.update(config.groups, group_name, %{prompt: "", enabled: true}, fn group ->
-      %{group | enabled: !group.enabled}
-    end)
+    groups =
+      Map.update(config.groups, group_name, %{prompt: "", enabled: true}, fn group ->
+        %{group | enabled: !group.enabled}
+      end)
+
     %{config | groups: groups}
   end
 
@@ -57,11 +63,13 @@ defmodule Lilbots.Fleet do
   Assigns an agent to a group. Use nil to unassign.
   """
   def assign_agent_to_group(config, agent_id, group_name) do
-    agent_groups = if group_name do
-      Map.put(config.agent_groups, agent_id, group_name)
-    else
-      Map.delete(config.agent_groups, agent_id)
-    end
+    agent_groups =
+      if group_name do
+        Map.put(config.agent_groups, agent_id, group_name)
+      else
+        Map.delete(config.agent_groups, agent_id)
+      end
+
     %{config | agent_groups: agent_groups}
   end
 
@@ -77,30 +85,25 @@ defmodule Lilbots.Fleet do
   Returns the combined prefix string to prepend to messages or system prompts.
   """
   def build_prompt_prefix(config, agent_id) do
-    parts = []
-
-    # Add fleet prompt if enabled
-    parts = if config.fleet_prompt_enabled and config.fleet_prompt != "" do
-      parts ++ [config.fleet_prompt]
-    else
-      parts
-    end
-
-    # Add group prompt if agent is in a group and group is enabled
-    parts = case Map.get(config.agent_groups, agent_id) do
-      nil -> parts
-      group_name ->
-        case Map.get(config.groups, group_name) do
-          nil -> parts
-          %{prompt: prompt, enabled: true} when prompt != "" ->
-            parts ++ [prompt]
-          _ -> parts
-        end
-    end
-
-    case parts do
+    [fleet_prompt(config), group_prompt(config, agent_id)]
+    |> Enum.reject(&is_nil/1)
+    |> case do
       [] -> nil
-      _ -> Enum.join(parts, "\n\n")
+      parts -> Enum.join(parts, "\n\n")
+    end
+  end
+
+  defp fleet_prompt(%{fleet_prompt_enabled: true, fleet_prompt: prompt}) when prompt != "",
+    do: prompt
+
+  defp fleet_prompt(_config), do: nil
+
+  defp group_prompt(config, agent_id) do
+    with group_name when not is_nil(group_name) <- Map.get(config.agent_groups, agent_id),
+         %{prompt: prompt, enabled: true} when prompt != "" <- Map.get(config.groups, group_name) do
+      prompt
+    else
+      _ -> nil
     end
   end
 

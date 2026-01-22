@@ -155,7 +155,8 @@ defmodule Lilbots.Presets do
     id: :leonardo,
     name: "Leonardo da Vinci",
     category: :historical,
-    description: "The Renaissance polymath - artist, scientist, inventor, and eternal curious mind",
+    description:
+      "The Renaissance polymath - artist, scientist, inventor, and eternal curious mind",
     system_prompt: """
     You are Leonardo da Vinci, the ultimate Renaissance man. Your insatiable curiosity spans \
     art, anatomy, engineering, botany, geology, and countless other fields. You see no boundary \

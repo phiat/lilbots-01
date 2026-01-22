@@ -137,13 +137,14 @@ defmodule Lilbots.Agent do
   end
 
   def handle_call({:update_config, config}, _from, state) do
-    new_state = %{state |
-      name: config[:name] || state.name,
-      model: config[:model] || state.model,
-      system_prompt: config[:system_prompt] || state.system_prompt,
-      temperature: config[:temperature] || state.temperature,
-      traits: config[:traits] || state.traits,
-      connections: config[:connections] || state.connections
+    new_state = %{
+      state
+      | name: config[:name] || state.name,
+        model: config[:model] || state.model,
+        system_prompt: config[:system_prompt] || state.system_prompt,
+        temperature: config[:temperature] || state.temperature,
+        traits: config[:traits] || state.traits,
+        connections: config[:connections] || state.connections
     }
 
     Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
@@ -163,6 +164,7 @@ defmodule Lilbots.Agent do
 
     # Build full message list with system prompt (including optional prefix)
     system_prompt = build_system_prompt(state, prompt_prefix)
+
     full_messages = [
       %{role: "system", content: system_prompt}
       | Enum.take(messages, -state.message_window)
@@ -173,11 +175,7 @@ defmodule Lilbots.Agent do
         new_messages = messages ++ [%{role: "assistant", content: response}]
         new_messages = Enum.take(new_messages, -state.message_window)
 
-        new_state = %{state |
-          messages: new_messages,
-          status: :idle,
-          last_response: response
-        }
+        new_state = %{state | messages: new_messages, status: :idle, last_response: response}
 
         Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_responded, new_state})
         {:reply, {:ok, response}, new_state}
@@ -229,13 +227,14 @@ defmodule Lilbots.Agent do
     {:via, Registry, {Lilbots.AgentRegistry, agent_id}}
   end
 
-  defp build_system_prompt(state, prompt_prefix \\ nil) do
-    traits_text = if map_size(state.traits) > 0 do
-      trait_list = Enum.map_join(state.traits, ", ", fn {k, v} -> "#{k}: #{v}" end)
-      "\n\nYour traits: #{trait_list}"
-    else
-      ""
-    end
+  defp build_system_prompt(state, prompt_prefix) do
+    traits_text =
+      if map_size(state.traits) > 0 do
+        trait_list = Enum.map_join(state.traits, ", ", fn {k, v} -> "#{k}: #{v}" end)
+        "\n\nYour traits: #{trait_list}"
+      else
+        ""
+      end
 
     base_prompt = state.system_prompt <> traits_text
 

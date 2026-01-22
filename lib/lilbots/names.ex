@@ -5,31 +5,111 @@ defmodule Lilbots.Names do
   """
 
   @samurai [
-    "musashi", "miyamoto", "kojiro", "sasaki", "jubei", "yagyu",
-    "masamune", "date", "nobunaga", "oda", "ieyasu", "tokugawa",
-    "shingen", "takeda", "kenshin", "uesugi", "hanzo", "hattori",
-    "goemon", "ishikawa", "munenori", "sekishu", "bokuden", "tsukahara"
+    "musashi",
+    "miyamoto",
+    "kojiro",
+    "sasaki",
+    "jubei",
+    "yagyu",
+    "masamune",
+    "date",
+    "nobunaga",
+    "oda",
+    "ieyasu",
+    "tokugawa",
+    "shingen",
+    "takeda",
+    "kenshin",
+    "uesugi",
+    "hanzo",
+    "hattori",
+    "goemon",
+    "ishikawa",
+    "munenori",
+    "sekishu",
+    "bokuden",
+    "tsukahara"
   ]
 
   @birds [
-    "wren", "falcon", "hawk", "raven", "crow", "sparrow",
-    "finch", "swift", "heron", "crane", "owl", "eagle",
-    "kite", "osprey", "merlin", "kestrel", "jay", "magpie",
-    "thrush", "lark", "dove", "swallow", "starling", "robin"
+    "wren",
+    "falcon",
+    "hawk",
+    "raven",
+    "crow",
+    "sparrow",
+    "finch",
+    "swift",
+    "heron",
+    "crane",
+    "owl",
+    "eagle",
+    "kite",
+    "osprey",
+    "merlin",
+    "kestrel",
+    "jay",
+    "magpie",
+    "thrush",
+    "lark",
+    "dove",
+    "swallow",
+    "starling",
+    "robin"
   ]
 
   @wines [
-    "pinot", "merlot", "shiraz", "cabernet", "malbec", "zinfandel",
-    "riesling", "chardonnay", "sauvignon", "tempranillo", "nebbiolo", "sangiovese",
-    "grenache", "mourvedre", "viognier", "gewurtz", "barbera", "dolcetto",
-    "carmenere", "tannat", "primitivo", "aglianico", "montepulciano", "corvina"
+    "pinot",
+    "merlot",
+    "shiraz",
+    "cabernet",
+    "malbec",
+    "zinfandel",
+    "riesling",
+    "chardonnay",
+    "sauvignon",
+    "tempranillo",
+    "nebbiolo",
+    "sangiovese",
+    "grenache",
+    "mourvedre",
+    "viognier",
+    "gewurtz",
+    "barbera",
+    "dolcetto",
+    "carmenere",
+    "tannat",
+    "primitivo",
+    "aglianico",
+    "montepulciano",
+    "corvina"
   ]
 
   @colors [
-    "crimson", "azure", "cobalt", "amber", "jade", "obsidian",
-    "ivory", "scarlet", "indigo", "magenta", "vermillion", "cerulean",
-    "ochre", "sienna", "umber", "viridian", "saffron", "carmine",
-    "burgundy", "teal", "coral", "slate", "onyx", "pearl"
+    "crimson",
+    "azure",
+    "cobalt",
+    "amber",
+    "jade",
+    "obsidian",
+    "ivory",
+    "scarlet",
+    "indigo",
+    "magenta",
+    "vermillion",
+    "cerulean",
+    "ochre",
+    "sienna",
+    "umber",
+    "viridian",
+    "saffron",
+    "carmine",
+    "burgundy",
+    "teal",
+    "coral",
+    "slate",
+    "onyx",
+    "pearl"
   ]
 
   @doc """
@@ -65,8 +145,10 @@ defmodule Lilbots.Names do
   end
 
   defp generate_unique(0, _seen), do: []
+
   defp generate_unique(remaining, seen) do
     name = generate()
+
     if MapSet.member?(seen, name) do
       generate_unique(remaining, seen)
     else

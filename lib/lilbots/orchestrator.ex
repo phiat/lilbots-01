@@ -18,11 +18,12 @@ defmodule Lilbots.Orchestrator do
     Logger.info("Orchestrator step: #{length(agent_ids)} agents")
 
     # Send to all agents in parallel
-    tasks = Enum.map(agent_ids, fn agent_id ->
-      Task.async(fn ->
-        {agent_id, Agent.chat_sync(agent_id, message, timeout)}
+    tasks =
+      Enum.map(agent_ids, fn agent_id ->
+        Task.async(fn ->
+          {agent_id, Agent.chat_sync(agent_id, message, timeout)}
+        end)
       end)
-    end)
 
     # Wait for all responses with proper error handling
     # Task.await_many can raise if tasks crash, so we use safe_await_many
@@ -73,35 +74,37 @@ defmodule Lilbots.Orchestrator do
     timeout = Keyword.get(opts, :timeout, 60_000)
     agent_ids = Keyword.get(opts, :agents, AgentSupervisor.list_agents())
     context = Keyword.get(opts, :context, %{})
-
-    # Build context string from previous responses
-    context_str = if map_size(context) > 0 do
-      context_lines =
-        context
-        |> Enum.filter(fn
-          {_id, {:ok, _resp}} -> true
-          {_id, {:error, _reason}} -> false
-        end)
-        |> Enum.map_join("\n", fn {id, {:ok, resp}} ->
-          case Agent.get_state(id) do
-            {:error, :not_found} -> "[#{id}]: #{resp}"
-            state when is_map(state) -> "[#{state.name}]: #{resp}"
-            _ -> "[#{id}]: #{resp}"
-          end
-        end)
-
-      if context_lines == "" do
-        ""
-      else
-        "Previous responses:\n#{context_lines}\n\n"
-      end
-    else
-      ""
-    end
-
+    context_str = build_context_string(context)
     full_message = context_str <> message
 
     step(full_message, agents: agent_ids, timeout: timeout)
+  end
+
+  defp build_context_string(context) when map_size(context) == 0, do: ""
+
+  defp build_context_string(context) do
+    context_lines =
+      context
+      |> Enum.filter(&successful_response?/1)
+      |> Enum.map_join("\n", &format_response/1)
+
+    if context_lines == "", do: "", else: "Previous responses:\n#{context_lines}\n\n"
+  end
+
+  defp successful_response?({_id, {:ok, _resp}}), do: true
+  defp successful_response?(_), do: false
+
+  defp format_response({id, {:ok, resp}}) do
+    label = get_agent_label(id)
+    "[#{label}]: #{resp}"
+  end
+
+  defp get_agent_label(id) do
+    case Agent.get_state(id) do
+      {:error, :not_found} -> id
+      %{name: name} -> name
+      _ -> id
+    end
   end
 
   @doc """
@@ -111,9 +114,11 @@ defmodule Lilbots.Orchestrator do
     Enum.reduce(1..rounds, {initial_message, []}, fn round, {message, history} ->
       Logger.info("Round #{round}")
 
-      results = step_with_context(message, Keyword.put(opts, :context,
-        if(history == [], do: %{}, else: List.last(history))
-      ))
+      results =
+        step_with_context(
+          message,
+          Keyword.put(opts, :context, if(history == [], do: %{}, else: List.last(history)))
+        )
 
       {message, history ++ [results]}
     end)

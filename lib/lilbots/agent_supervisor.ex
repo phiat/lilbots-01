@@ -13,7 +13,8 @@ defmodule Lilbots.AgentSupervisor do
   def init(_init_arg) do
     DynamicSupervisor.init(
       strategy: :one_for_one,
-      max_children: 100  # Limit to 100 agents
+      # Limit to 100 agents
+      max_children: 100
     )
   end
 

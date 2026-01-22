@@ -4,76 +4,88 @@ defmodule LilbotsWeb.DashboardLive do
   alias Lilbots.{Agent, AgentSupervisor, Fleet, Presets}
 
   @max_agents 10
-  @build_timestamp NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second) |> NaiveDateTime.to_string()
+  @build_timestamp NaiveDateTime.utc_now()
+                   |> NaiveDateTime.truncate(:second)
+                   |> NaiveDateTime.to_string()
 
   @tutorial_steps [
     %{
       id: 1,
       title: "WELCOME TO LILBOTS CONTROL SYSTEM",
-      description: "This is your command center for managing multiple AI agents. Each agent operates independently with its own model, personality, and conversation history. Let's walk through the key features of this control interface.",
+      description:
+        "This is your command center for managing multiple AI agents. Each agent operates independently with its own model, personality, and conversation history. Let's walk through the key features of this control interface.",
       highlight_selector: nil,
       icon: "terminal"
     },
     %{
       id: 2,
       title: "SYSTEM STATUS BAR",
-      description: "The status bar displays real-time information about your deployed units. Monitor active agent count, status breakdown (idle, processing, error), and system capacity at a glance.",
+      description:
+        "The status bar displays real-time information about your deployed units. Monitor active agent count, status breakdown (idle, processing, error), and system capacity at a glance.",
       highlight_selector: "[data-tutorial='status-bar']",
       icon: "chart"
     },
     %{
       id: 3,
       title: "QUICK SPAWN",
-      description: "Deploy a new agent instantly with randomized parameters. Quick spawn creates a unit with default settings and an auto-generated designation. Ideal for rapid prototyping and testing.",
+      description:
+        "Deploy a new agent instantly with randomized parameters. Quick spawn creates a unit with default settings and an auto-generated designation. Ideal for rapid prototyping and testing.",
       highlight_selector: "[data-tutorial='quick-spawn']",
       icon: "bolt"
     },
     %{
       id: 4,
       title: "CONFIG NEW",
-      description: "Create a fully customized agent. Choose from preset personality templates, select your preferred model architecture, set a custom system directive, and fine-tune the entropy (temperature) level.",
+      description:
+        "Create a fully customized agent. Choose from preset personality templates, select your preferred model architecture, set a custom system directive, and fine-tune the entropy (temperature) level.",
       highlight_selector: "[data-tutorial='config-new']",
       icon: "gear"
     },
     %{
       id: 5,
       title: "AGENT GRID",
-      description: "Your deployed units appear here as interactive cards. Each card displays the agent's designation, model, status indicator, and a preview of their last response. Click any card to access its configuration panel.",
+      description:
+        "Your deployed units appear here as interactive cards. Each card displays the agent's designation, model, status indicator, and a preview of their last response. Click any card to access its configuration panel.",
       highlight_selector: "[data-tutorial='agent-grid']",
       icon: "grid"
     },
     %{
       id: 6,
       title: "AGENT CONFIGURATION PANEL",
-      description: "When you select an agent, this panel lets you modify its parameters in real-time. Update the designation, swap models, rewrite the system directive, adjust entropy levels, or clear the memory buffer.",
+      description:
+        "When you select an agent, this panel lets you modify its parameters in real-time. Update the designation, swap models, rewrite the system directive, adjust entropy levels, or clear the memory buffer.",
       highlight_selector: "[data-tutorial='config-panel']",
       icon: "sliders"
     },
     %{
       id: 7,
       title: "BROADCAST COMMAND",
-      description: "Send a single message to ALL active agents simultaneously. Each agent will process the message independently based on its unique configuration. Results appear in the response panel below.",
+      description:
+        "Send a single message to ALL active agents simultaneously. Each agent will process the message independently based on its unique configuration. Results appear in the response panel below.",
       highlight_selector: "[data-tutorial='broadcast-panel']",
       icon: "broadcast"
     },
     %{
       id: 8,
       title: "RESULTS PANEL",
-      description: "After executing a broadcast, all agent responses are collected here. Compare outputs side-by-side, view response times, and copy individual responses to your clipboard.",
+      description:
+        "After executing a broadcast, all agent responses are collected here. Compare outputs side-by-side, view response times, and copy individual responses to your clipboard.",
       highlight_selector: "[data-tutorial='results-panel']",
       icon: "output"
     },
     %{
       id: 9,
       title: "TIPS AND BEST PRACTICES",
-      description: "// Deploy diverse agents with different models and prompts for varied perspectives.\n// Use lower entropy (0.0-0.3) for factual tasks, higher (0.7-1.2) for creative output.\n// Clear memory buffers periodically to reset conversation context.\n// Monitor status indicators - amber means processing, red indicates errors.",
+      description:
+        "// Deploy diverse agents with different models and prompts for varied perspectives.\n// Use lower entropy (0.0-0.3) for factual tasks, higher (0.7-1.2) for creative output.\n// Clear memory buffers periodically to reset conversation context.\n// Monitor status indicators - amber means processing, red indicates errors.",
       highlight_selector: nil,
       icon: "lightbulb"
     },
     %{
       id: 10,
       title: "MISSION BRIEFING COMPLETE",
-      description: "You're ready to command your AI fleet. Deploy agents, configure their parameters, and broadcast messages to see them respond in parallel. Click the [?] HELP button in the header anytime to revisit this guide. Good luck, operator.",
+      description:
+        "You're ready to command your AI fleet. Deploy agents, configure their parameters, and broadcast messages to see them respond in parallel. Click the [?] HELP button in the header anytime to revisit this guide. Good luck, operator.",
       highlight_selector: nil,
       icon: "check"
     }
@@ -134,6 +146,7 @@ defmodule LilbotsWeb.DashboardLive do
       system_prompt: params["system_prompt"] || "",
       temperature: parse_float(params["temperature"], 0.7)
     }
+
     {:noreply, assign(socket, :new_agent, new_agent)}
   end
 
@@ -157,6 +170,7 @@ defmodule LilbotsWeb.DashboardLive do
           system_prompt: String.trim(preset.system_prompt),
           temperature: preset.temperature
         }
+
         {:noreply, assign(socket, :new_agent, new_agent)}
 
       _ ->
@@ -166,14 +180,18 @@ defmodule LilbotsWeb.DashboardLive do
 
   def handle_event("create_agent", _params, socket) do
     config = socket.assigns.new_agent
+
     if length(socket.assigns.agents) < @max_agents do
       name = if config.name == "", do: nil, else: config.name
-      {:ok, _pid, _id} = AgentSupervisor.spawn_agent(%{
-        name: name,
-        model: config.model,
-        system_prompt: config.system_prompt,
-        temperature: config.temperature
-      })
+
+      {:ok, _pid, _id} =
+        AgentSupervisor.spawn_agent(%{
+          name: name,
+          model: config.model,
+          system_prompt: config.system_prompt,
+          temperature: config.temperature
+        })
+
       {:noreply, assign(socket, show_new_agent_form: false, new_agent: default_agent_config())}
     else
       {:noreply, put_flash(socket, :error, "Maximum #{@max_agents} agents allowed")}
@@ -208,6 +226,7 @@ defmodule LilbotsWeb.DashboardLive do
 
   def handle_event("update_agent", %{"agent" => params}, socket) do
     id = socket.assigns.selected_agent
+
     if id do
       Agent.update_config(id, %{
         name: params["name"],
@@ -216,6 +235,7 @@ defmodule LilbotsWeb.DashboardLive do
         temperature: parse_float(params["temperature"], 0.7)
       })
     end
+
     {:noreply, socket}
   end
 
@@ -225,6 +245,7 @@ defmodule LilbotsWeb.DashboardLive do
 
   def handle_event("run_step", _params, socket) do
     message = socket.assigns.step_message
+
     if message != "" and not socket.assigns.stepping do
       send(self(), {:run_step, message})
       {:noreply, assign(socket, stepping: true, step_results: %{})}
@@ -339,12 +360,13 @@ defmodule LilbotsWeb.DashboardLive do
     results = Map.new(results_with_timing, fn {id, result, _time} -> {id, result} end)
     timings = Map.new(results_with_timing, fn {id, _result, time} -> {id, time} end)
 
-    {:noreply, assign(socket,
-      step_results: results,
-      step_timings: timings,
-      last_step_message: message,
-      stepping: false
-    )}
+    {:noreply,
+     assign(socket,
+       step_results: results,
+       step_timings: timings,
+       last_step_message: message,
+       stepping: false
+     )}
   end
 
   def handle_info({:agent_created, _agent}, socket) do
@@ -359,11 +381,14 @@ defmodule LilbotsWeb.DashboardLive do
 
   def handle_info({:agent_removed, _id}, socket) do
     agents = load_agents()
-    selected = if socket.assigns.selected_agent in Enum.map(agents, & &1.id) do
-      socket.assigns.selected_agent
-    else
-      nil
-    end
+
+    selected =
+      if socket.assigns.selected_agent in Enum.map(agents, & &1.id) do
+        socket.assigns.selected_agent
+      else
+        nil
+      end
+
     {:noreply, assign(socket, agents: agents, selected_agent: selected)}
   end
 
@@ -421,9 +446,11 @@ defmodule LilbotsWeb.DashboardLive do
   defp truncate_id(id) when is_binary(id) do
     String.slice(id, 0..7)
   end
+
   defp truncate_id(_), do: "--------"
 
   defp format_timestamp(nil), do: "--:--:--"
+
   defp format_timestamp(dt) do
     Calendar.strftime(dt, "%H:%M:%S")
   end
@@ -459,17 +486,17 @@ defmodule LilbotsWeb.DashboardLive do
               </div>
             </div>
           </div>
-
-          <!-- Connection Status -->
+          
+    <!-- Connection Status -->
           <div class="flex items-center gap-4">
             <div class="hidden md:flex items-center gap-2 text-xs font-mono text-gray-500">
               <div class="w-2 h-2 rounded-full bg-[#00ff88] connection-pulse"></div>
               <span>CONNECTED</span>
               <span class="text-gray-600">|</span>
-              <span><%= format_timestamp(@connected_at) %> UTC</span>
+              <span>{format_timestamp(@connected_at)} UTC</span>
             </div>
-
-            <!-- Help Button -->
+            
+    <!-- Help Button -->
             <button
               phx-click="show_tutorial"
               id="tutorial-trigger"
@@ -478,8 +505,8 @@ defmodule LilbotsWeb.DashboardLive do
             >
               [?] HELP
             </button>
-
-            <!-- Mobile sidebar toggle -->
+            
+    <!-- Mobile sidebar toggle -->
             <button
               phx-click="toggle_sidebar"
               aria-label="Toggle sidebar menu"
@@ -495,7 +522,10 @@ defmodule LilbotsWeb.DashboardLive do
 
       <div class="max-w-7xl mx-auto px-4 py-6 md:px-6">
         <!-- System Status Bar -->
-        <div data-tutorial="status-bar" class="mb-6 p-4 neo-panel rounded-none flex flex-wrap items-center justify-between gap-4">
+        <div
+          data-tutorial="status-bar"
+          class="mb-6 p-4 neo-panel rounded-none flex flex-wrap items-center justify-between gap-4"
+        >
           <div class="flex items-center gap-6 flex-wrap">
             <!-- Agent Count -->
             <div class="flex items-center gap-3">
@@ -503,35 +533,36 @@ defmodule LilbotsWeb.DashboardLive do
               <div class="flex items-center gap-1">
                 <%= for i <- 1..@max_agents do %>
                   <div class={"w-3 h-6 border border-[#2a2a35] " <>
-                    if(i <= length(@agents), do: "bg-[#00ffff]", else: "bg-[#111118]")}></div>
+                    if(i <= length(@agents), do: "bg-[#00ffff]", else: "bg-[#111118]")}>
+                  </div>
                 <% end %>
               </div>
               <span class="font-mono text-[#00ffff] text-lg">
-                <%= String.pad_leading(Integer.to_string(length(@agents)), 2, "0") %>/<%= @max_agents %>
+                {String.pad_leading(Integer.to_string(length(@agents)), 2, "0")}/{@max_agents}
               </span>
             </div>
-
-            <!-- Status Summary -->
+            
+    <!-- Status Summary -->
             <div class="hidden md:flex items-center gap-4 text-xs font-mono">
               <div class="flex items-center gap-2">
                 <div class="w-2 h-2 bg-[#00ff88]"></div>
                 <span class="text-gray-400">IDLE:</span>
-                <span class="text-[#00ff88]"><%= Enum.count(@agents, & &1.status == :idle) %></span>
+                <span class="text-[#00ff88]">{Enum.count(@agents, &(&1.status == :idle))}</span>
               </div>
               <div class="flex items-center gap-2">
                 <div class="w-2 h-2 bg-[#ffaa00]"></div>
                 <span class="text-gray-400">PROC:</span>
-                <span class="text-[#ffaa00]"><%= Enum.count(@agents, & &1.status == :thinking) %></span>
+                <span class="text-[#ffaa00]">{Enum.count(@agents, &(&1.status == :thinking))}</span>
               </div>
               <div class="flex items-center gap-2">
                 <div class="w-2 h-2 bg-[#ff4444]"></div>
                 <span class="text-gray-400">ERR:</span>
-                <span class="text-[#ff4444]"><%= Enum.count(@agents, & &1.status == :error) %></span>
+                <span class="text-[#ff4444]">{Enum.count(@agents, &(&1.status == :error))}</span>
               </div>
             </div>
           </div>
-
-          <!-- Control Buttons -->
+          
+    <!-- Control Buttons -->
           <div class="flex gap-2 flex-wrap">
             <button
               phx-click="spawn_agent"
@@ -558,8 +589,8 @@ defmodule LilbotsWeb.DashboardLive do
             </button>
           </div>
         </div>
-
-        <!-- New Agent Form Modal -->
+        
+    <!-- New Agent Form Modal -->
         <%= if @show_new_agent_form do %>
           <div class="fixed inset-0 bg-black/70 modal-backdrop flex items-center justify-center z-50 p-4">
             <div class="neo-panel w-full max-w-lg p-6 corner-brackets">
@@ -590,7 +621,7 @@ defmodule LilbotsWeb.DashboardLive do
                       <%= for category <- Presets.categories() do %>
                         <optgroup label={category |> Atom.to_string() |> String.upcase()}>
                           <%= for preset <- Presets.by_category(category) do %>
-                            <option value={preset.id}><%= preset.name %> - <%= preset.description %></option>
+                            <option value={preset.id}>{preset.name} - {preset.description}</option>
                           <% end %>
                         </optgroup>
                       <% end %>
@@ -621,7 +652,7 @@ defmodule LilbotsWeb.DashboardLive do
                       class="neo-input w-full bg-[#0a0a0f] rounded-none px-4 py-3 text-gray-100 font-mono cursor-pointer"
                     >
                       <%= for model <- Lilbots.Agent.models() do %>
-                        <option value={model} selected={model == @new_agent.model}><%= model %></option>
+                        <option value={model} selected={model == @new_agent.model}>{model}</option>
                       <% end %>
                     </select>
                   </div>
@@ -638,7 +669,7 @@ defmodule LilbotsWeb.DashboardLive do
                   </div>
                   <div>
                     <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
-                      Entropy Level: <span class="text-[#ffaa00]"><%= @new_agent.temperature %></span>
+                      Entropy Level: <span class="text-[#ffaa00]">{@new_agent.temperature}</span>
                     </label>
                     <div class="relative">
                       <input
@@ -682,11 +713,10 @@ defmodule LilbotsWeb.DashboardLive do
           <div data-tutorial="agent-grid" class="lg:col-span-2 space-y-4">
             <div class="flex items-center justify-between">
               <h2 class="text-sm font-mono text-gray-500 uppercase tracking-wider flex items-center gap-2">
-                <span class="w-2 h-2 bg-[#00ffff]"></span>
-                ACTIVE UNITS
+                <span class="w-2 h-2 bg-[#00ffff]"></span> ACTIVE UNITS
               </h2>
               <span class="text-xs font-mono text-gray-600">
-                GRID VIEW // <%= length(@agents) %> LOADED
+                GRID VIEW // {length(@agents)} LOADED
               </span>
             </div>
 
@@ -703,16 +733,17 @@ defmodule LilbotsWeb.DashboardLive do
                   <div class="flex justify-between items-start mb-3">
                     <div class="flex-1 min-w-0">
                       <div class="flex items-center gap-2 mb-1">
-                        <h3 class="font-bold text-lg text-gray-100 truncate"><%= agent.name %></h3>
-                        <span class={"status-indicator w-2 h-2 rounded-full " <> status_color(agent.status)}></span>
+                        <h3 class="font-bold text-lg text-gray-100 truncate">{agent.name}</h3>
+                        <span class={"status-indicator w-2 h-2 rounded-full " <> status_color(agent.status)}>
+                        </span>
                         <!-- Group Badge -->
                         <%= if group = Fleet.get_agent_group(@fleet_config, agent.id) do %>
                           <span class="px-1.5 py-0.5 bg-[#aa66ff]/20 text-[#aa66ff] text-xs font-mono border border-[#aa66ff]/30">
-                            <%= group %>
+                            {group}
                           </span>
                         <% end %>
                       </div>
-                      <p class="text-xs font-mono text-[#00ffff]/70 truncate"><%= agent.model %></p>
+                      <p class="text-xs font-mono text-[#00ffff]/70 truncate">{agent.model}</p>
                     </div>
                     <button
                       phx-click="remove_agent"
@@ -725,13 +756,13 @@ defmodule LilbotsWeb.DashboardLive do
                       </svg>
                     </button>
                   </div>
-
-                  <!-- Technical Details -->
+                  
+    <!-- Technical Details -->
                   <div class="mb-3 p-2 bg-[#0a0a0f] border border-[#2a2a35]">
                     <div class="grid grid-cols-2 gap-2 text-xs font-mono">
                       <div>
                         <span class="text-gray-600">ID:</span>
-                        <span class="text-gray-400 ml-1"><%= truncate_id(agent.id) %></span>
+                        <span class="text-gray-400 ml-1">{truncate_id(agent.id)}</span>
                       </div>
                       <div>
                         <span class="text-gray-600">STATUS:</span>
@@ -742,25 +773,29 @@ defmodule LilbotsWeb.DashboardLive do
                             :responding -> "text-[#00ffff]"
                             :error -> "text-[#ff4444]"
                             _ -> "text-gray-500"
-                          end}><%= status_label(agent.status) %></span>
+                          end}>
+                          {status_label(agent.status)}
+                        </span>
                       </div>
                       <div>
                         <span class="text-gray-600">TEMP:</span>
-                        <span class="text-gray-400 ml-1"><%= agent.temperature %></span>
+                        <span class="text-gray-400 ml-1">{agent.temperature}</span>
                       </div>
                       <div>
                         <span class="text-gray-600">MSGS:</span>
-                        <span class="text-gray-400 ml-1"><%= length(agent.messages || []) %></span>
+                        <span class="text-gray-400 ml-1">{length(agent.messages || [])}</span>
                       </div>
                     </div>
                   </div>
-
-                  <!-- Last Response Preview -->
+                  
+    <!-- Last Response Preview -->
                   <div class="min-h-[60px]">
                     <%= if agent.last_response do %>
                       <div class="text-sm text-gray-300 line-clamp-2 cascade-reveal">
                         <span class="text-[#00ffff] font-mono text-xs">&gt;</span>
-                        <%= String.slice(agent.last_response, 0..300) %><%= if String.length(agent.last_response) > 300, do: "..." %>
+                        {String.slice(agent.last_response, 0..300)}{if String.length(
+                                                                         agent.last_response
+                                                                       ) > 300, do: "..."}
                       </div>
                     <% else %>
                       <div class="text-sm text-gray-600 italic font-mono">
@@ -768,28 +803,30 @@ defmodule LilbotsWeb.DashboardLive do
                       </div>
                     <% end %>
                   </div>
-
-                  <!-- Step Result -->
+                  
+    <!-- Step Result -->
                   <%= if result = @step_results[agent.id] do %>
                     <div class="mt-3 p-3 bg-[#0a0a0f] border-l-2 cascade-reveal">
                       <%= case result do %>
                         <% {:ok, resp} -> %>
                           <div class="border-[#00ff88]">
                             <div class="text-xs font-mono text-[#00ff88] mb-1">OUTPUT:</div>
-                            <span class="text-sm text-gray-300"><%= String.slice(resp, 0..400) %><%= if String.length(resp) > 400, do: "..." %></span>
+                            <span class="text-sm text-gray-300">
+                              {String.slice(resp, 0..400)}{if String.length(resp) > 400, do: "..."}
+                            </span>
                           </div>
                         <% {:error, err} -> %>
                           <div class="border-[#ff4444]">
                             <div class="text-xs font-mono text-[#ff4444] mb-1">ERROR:</div>
-                            <span class="text-sm text-[#ff4444]"><%= inspect(err) %></span>
+                            <span class="text-sm text-[#ff4444]">{inspect(err)}</span>
                           </div>
                       <% end %>
                     </div>
                   <% end %>
                 </div>
               <% end %>
-
-              <!-- Empty State -->
+              
+    <!-- Empty State -->
               <%= if @agents == [] do %>
                 <div class="col-span-1 md:col-span-2 neo-panel p-12 text-center">
                   <div class="w-16 h-16 mx-auto mb-4 border-2 border-dashed border-[#2a2a35] flex items-center justify-center">
@@ -803,12 +840,12 @@ defmodule LilbotsWeb.DashboardLive do
               <% end %>
             </div>
           </div>
-
-          <!-- Sidebar -->
+          
+    <!-- Sidebar -->
           <div class={"lg:block space-y-6 " <>
             if(@sidebar_open, do: "fixed lg:relative inset-0 lg:inset-auto z-50 lg:z-auto bg-[#0a0a0f] lg:bg-transparent p-4 lg:p-0 overflow-y-auto", else: "hidden lg:block")}>
-
-            <!-- Mobile close button -->
+            
+    <!-- Mobile close button -->
             <div class="lg:hidden flex justify-end mb-4">
               <button
                 phx-click="close_sidebar"
@@ -817,16 +854,15 @@ defmodule LilbotsWeb.DashboardLive do
                 CLOSE [X]
               </button>
             </div>
-
-            <!-- Agent Configuration -->
+            
+    <!-- Agent Configuration -->
             <%= if @selected_agent do %>
-              <% agent = Enum.find(@agents, & &1.id == @selected_agent) %>
+              <% agent = Enum.find(@agents, &(&1.id == @selected_agent)) %>
               <%= if agent do %>
                 <div data-tutorial="config-panel" class="neo-panel p-4 corner-brackets">
                   <div class="flex justify-between items-center mb-4">
                     <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider flex items-center gap-2">
-                      <span class="w-2 h-2 bg-[#00ffff]"></span>
-                      UNIT CONFIG
+                      <span class="w-2 h-2 bg-[#00ffff]"></span> UNIT CONFIG
                     </h2>
                     <button
                       phx-click="deselect_agent"
@@ -838,11 +874,11 @@ defmodule LilbotsWeb.DashboardLive do
                       </svg>
                     </button>
                   </div>
-
-                  <!-- Agent ID Display -->
+                  
+    <!-- Agent ID Display -->
                   <div class="mb-4 p-2 bg-[#0a0a0f] border border-[#2a2a35]">
                     <div class="text-xs font-mono text-gray-600 mb-1">UNIT ID</div>
-                    <div class="text-xs font-mono text-[#00ffff] break-all"><%= agent.id %></div>
+                    <div class="text-xs font-mono text-[#00ffff] break-all">{agent.id}</div>
                   </div>
 
                   <form phx-change="update_agent">
@@ -867,7 +903,7 @@ defmodule LilbotsWeb.DashboardLive do
                           class="neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm cursor-pointer"
                         >
                           <%= for model <- Lilbots.Agent.models() do %>
-                            <option value={model} selected={model == agent.model}><%= model %></option>
+                            <option value={model} selected={model == agent.model}>{model}</option>
                           <% end %>
                         </select>
                       </div>
@@ -882,9 +918,19 @@ defmodule LilbotsWeb.DashboardLive do
                           phx-value-agent-id={agent.id}
                           class="neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm cursor-pointer border-[#aa66ff]/50"
                         >
-                          <option value="" selected={Fleet.get_agent_group(@fleet_config, agent.id) == nil}>// No Group</option>
+                          <option
+                            value=""
+                            selected={Fleet.get_agent_group(@fleet_config, agent.id) == nil}
+                          >
+                            // No Group
+                          </option>
                           <%= for group <- @available_groups do %>
-                            <option value={group} selected={Fleet.get_agent_group(@fleet_config, agent.id) == group}><%= group %></option>
+                            <option
+                              value={group}
+                              selected={Fleet.get_agent_group(@fleet_config, agent.id) == group}
+                            >
+                              {group}
+                            </option>
                           <% end %>
                         </select>
                         <p class="text-xs text-gray-600 mt-1 font-mono">
@@ -903,7 +949,7 @@ defmodule LilbotsWeb.DashboardLive do
                       </div>
                       <div>
                         <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
-                          Entropy: <span class="text-[#ffaa00]"><%= agent.temperature %></span>
+                          Entropy: <span class="text-[#ffaa00]">{agent.temperature}</span>
                         </label>
                         <input
                           type="range"
@@ -925,13 +971,13 @@ defmodule LilbotsWeb.DashboardLive do
                       </button>
                     </div>
                   </form>
-
-                  <!-- Conversation History -->
+                  
+    <!-- Conversation History -->
                   <%= if length(agent.messages || []) > 0 do %>
                     <div class="mt-4 border-t border-[#2a2a35] pt-4">
                       <h4 class="text-xs font-mono text-[#00ffff] uppercase tracking-wider mb-3 flex items-center gap-2">
                         <span class="w-1.5 h-1.5 bg-[#00ffff]"></span>
-                        COMMS LOG (<%= length(agent.messages) %> messages)
+                        COMMS LOG ({length(agent.messages)} messages)
                       </h4>
                       <div class="space-y-2 max-h-64 overflow-y-auto neo-scrollbar">
                         <%= for {msg, idx} <- Enum.with_index(agent.messages || []) do %>
@@ -940,7 +986,7 @@ defmodule LilbotsWeb.DashboardLive do
                             <div class="flex items-center justify-between mb-1">
                               <span class={"text-xs uppercase tracking-wider " <>
                                 if msg["role"] == "user", do: "text-[#00ffff]", else: "text-[#00ff88]"}>
-                                <%= if msg["role"] == "user", do: "> INPUT", else: "< OUTPUT" %>
+                                {if msg["role"] == "user", do: "> INPUT", else: "< OUTPUT"}
                               </span>
                               <button
                                 id={"copy-msg-#{agent.id}-#{idx}"}
@@ -952,7 +998,9 @@ defmodule LilbotsWeb.DashboardLive do
                                 [COPY]
                               </button>
                             </div>
-                            <div class="text-gray-300 whitespace-pre-wrap break-words"><%= msg["content"] %></div>
+                            <div class="text-gray-300 whitespace-pre-wrap break-words">
+                              {msg["content"]}
+                            </div>
                           </div>
                         <% end %>
                       </div>
@@ -961,18 +1009,17 @@ defmodule LilbotsWeb.DashboardLive do
                 </div>
               <% end %>
             <% end %>
-
-            <!-- Fleet Config Panel -->
+            
+    <!-- Fleet Config Panel -->
             <div class="neo-panel p-4 corner-brackets">
               <h2 class="text-sm font-mono text-[#aa66ff] uppercase tracking-wider flex items-center gap-2 mb-4">
-                <span class="w-2 h-2 bg-[#aa66ff]"></span>
-                FLEET CONFIG
+                <span class="w-2 h-2 bg-[#aa66ff]"></span> FLEET CONFIG
               </h2>
               <p class="text-xs text-gray-500 mb-4 font-mono">
                 Global prompt prefix applied to all agents.
               </p>
-
-              <!-- Fleet Prompt Toggle -->
+              
+    <!-- Fleet Prompt Toggle -->
               <div class="flex items-center justify-between mb-3">
                 <label class="text-xs font-mono text-gray-500 uppercase tracking-wider">
                   Fleet Prompt
@@ -984,11 +1031,11 @@ defmodule LilbotsWeb.DashboardLive do
                       do: "bg-[#00ff88]/10 text-[#00ff88] border-[#00ff88]",
                       else: "bg-[#2a2a35]/50 text-gray-500 border-[#2a2a35]")}
                 >
-                  <%= if @fleet_config.fleet_prompt_enabled, do: "[ON]", else: "[OFF]" %>
+                  {if @fleet_config.fleet_prompt_enabled, do: "[ON]", else: "[OFF]"}
                 </button>
               </div>
-
-              <!-- Fleet Prompt Textarea -->
+              
+    <!-- Fleet Prompt Textarea -->
               <form phx-change="update_fleet_prompt">
                 <textarea
                   name="fleet_prompt"
@@ -998,8 +1045,8 @@ defmodule LilbotsWeb.DashboardLive do
                     if(@fleet_config.fleet_prompt_enabled, do: "border-[#aa66ff]", else: "opacity-50")}
                 ><%= @fleet_config.fleet_prompt %></textarea>
               </form>
-
-              <!-- Active Groups Summary -->
+              
+    <!-- Active Groups Summary -->
               <% active_groups = Fleet.active_groups(@fleet_config) %>
               <%= if length(active_groups) > 0 do %>
                 <div class="mt-4 pt-3 border-t border-[#2a2a35]">
@@ -1009,18 +1056,18 @@ defmodule LilbotsWeb.DashboardLive do
                   <div class="flex flex-wrap gap-2">
                     <%= for group <- active_groups do %>
                       <span class="px-2 py-1 bg-[#aa66ff]/10 text-[#aa66ff] text-xs font-mono border border-[#aa66ff]/30">
-                        <%= group %> (<%= length(Fleet.agents_in_group(@fleet_config, group)) %>)
+                        {group} ({length(Fleet.agents_in_group(@fleet_config, group))})
                       </span>
                     <% end %>
                   </div>
                 </div>
               <% end %>
-
-              <!-- Group Prompt Config (expandable for active groups) -->
+              
+    <!-- Group Prompt Config (expandable for active groups) -->
               <%= for group <- active_groups do %>
                 <div class="mt-3 p-2 bg-[#0a0a0f] border border-[#2a2a35]">
                   <div class="flex items-center justify-between mb-2">
-                    <span class="text-xs font-mono text-[#aa66ff]"><%= group %></span>
+                    <span class="text-xs font-mono text-[#aa66ff]">{group}</span>
                     <% group_config = Map.get(@fleet_config.groups, group, %{enabled: true}) %>
                     <button
                       phx-click="toggle_group"
@@ -1030,7 +1077,7 @@ defmodule LilbotsWeb.DashboardLive do
                           do: "text-[#00ff88]",
                           else: "text-gray-500")}
                     >
-                      <%= if Map.get(group_config, :enabled, true), do: "ON", else: "OFF" %>
+                      {if Map.get(group_config, :enabled, true), do: "ON", else: "OFF"}
                     </button>
                   </div>
                   <form phx-change="update_group_prompt">
@@ -1045,12 +1092,11 @@ defmodule LilbotsWeb.DashboardLive do
                 </div>
               <% end %>
             </div>
-
-            <!-- Step Execution Panel -->
+            
+    <!-- Step Execution Panel -->
             <div data-tutorial="broadcast-panel" class="neo-panel p-4 corner-brackets">
               <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider flex items-center gap-2 mb-4">
-                <span class="w-2 h-2 bg-[#00ffff]"></span>
-                BROADCAST COMMAND
+                <span class="w-2 h-2 bg-[#00ffff]"></span> BROADCAST COMMAND
               </h2>
               <p class="text-xs text-gray-500 mb-4 font-mono">
                 Transmit directive to all active units simultaneously.
@@ -1076,8 +1122,7 @@ defmodule LilbotsWeb.DashboardLive do
                 >
                   <%= if @stepping do %>
                     <span class="flex items-center justify-center gap-3">
-                      <span class="tech-spinner"></span>
-                      PROCESSING...
+                      <span class="tech-spinner"></span> PROCESSING...
                     </span>
                   <% else %>
                     [>] EXECUTE STEP
@@ -1085,29 +1130,34 @@ defmodule LilbotsWeb.DashboardLive do
                 </button>
               </form>
             </div>
-
-            <!-- System Diagnostics -->
+            
+    <!-- System Diagnostics -->
             <div class="neo-panel p-4">
               <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider flex items-center gap-2 mb-4">
-                <span class="w-2 h-2 bg-[#00ffff]"></span>
-                DIAGNOSTICS
+                <span class="w-2 h-2 bg-[#00ffff]"></span> DIAGNOSTICS
               </h2>
               <div class="space-y-3">
                 <div class="flex justify-between items-center py-2 border-b border-[#2a2a35]">
                   <span class="text-xs font-mono text-gray-500">UNITS ACTIVE</span>
-                  <span class="text-sm font-mono text-[#00ffff]"><%= length(@agents) %></span>
+                  <span class="text-sm font-mono text-[#00ffff]">{length(@agents)}</span>
                 </div>
                 <div class="flex justify-between items-center py-2 border-b border-[#2a2a35]">
                   <span class="text-xs font-mono text-gray-500">IDLE</span>
-                  <span class="text-sm font-mono text-[#00ff88]"><%= Enum.count(@agents, & &1.status == :idle) %></span>
+                  <span class="text-sm font-mono text-[#00ff88]">
+                    {Enum.count(@agents, &(&1.status == :idle))}
+                  </span>
                 </div>
                 <div class="flex justify-between items-center py-2 border-b border-[#2a2a35]">
                   <span class="text-xs font-mono text-gray-500">PROCESSING</span>
-                  <span class="text-sm font-mono text-[#ffaa00]"><%= Enum.count(@agents, & &1.status == :thinking) %></span>
+                  <span class="text-sm font-mono text-[#ffaa00]">
+                    {Enum.count(@agents, &(&1.status == :thinking))}
+                  </span>
                 </div>
                 <div class="flex justify-between items-center py-2 border-b border-[#2a2a35]">
                   <span class="text-xs font-mono text-gray-500">ERRORS</span>
-                  <span class="text-sm font-mono text-[#ff4444]"><%= Enum.count(@agents, & &1.status == :error) %></span>
+                  <span class="text-sm font-mono text-[#ff4444]">
+                    {Enum.count(@agents, &(&1.status == :error))}
+                  </span>
                 </div>
                 <div class="flex justify-between items-center py-2">
                   <span class="text-xs font-mono text-gray-500">CAPACITY</span>
@@ -1116,28 +1166,30 @@ defmodule LilbotsWeb.DashboardLive do
                       <div
                         class="h-full bg-[#00ffff] transition-all duration-300"
                         style={"width: #{length(@agents) / @max_agents * 100}%"}
-                      ></div>
+                      >
+                      </div>
                     </div>
-                    <span class="text-xs font-mono text-gray-400"><%= round(length(@agents) / @max_agents * 100) %>%</span>
+                    <span class="text-xs font-mono text-gray-400">
+                      {round(length(@agents) / @max_agents * 100)}%
+                    </span>
                   </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
-
-        <!-- Results Panel - Shows after step execution -->
+        
+    <!-- Results Panel - Shows after step execution -->
         <%= if map_size(@step_results) > 0 do %>
           <div data-tutorial="results-panel" class="mt-8 neo-panel p-6 corner-brackets cascade-reveal">
             <!-- Results Header -->
             <div class="flex items-center justify-between mb-6">
               <div class="flex items-center gap-3">
                 <h2 class="text-lg font-mono text-[#00ff88] uppercase tracking-wider flex items-center gap-2">
-                  <span class="w-3 h-3 bg-[#00ff88]"></span>
-                  RESULTS PANEL
+                  <span class="w-3 h-3 bg-[#00ff88]"></span> RESULTS PANEL
                 </h2>
                 <span class="text-xs font-mono text-gray-500">
-                  <%= map_size(@step_results) %> RESPONSE<%= if map_size(@step_results) != 1, do: "S" %>
+                  {map_size(@step_results)} RESPONSE{if map_size(@step_results) != 1, do: "S"}
                 </span>
               </div>
               <button
@@ -1147,16 +1199,18 @@ defmodule LilbotsWeb.DashboardLive do
                 [X] CLEAR RESULTS
               </button>
             </div>
-
-            <!-- Command Display -->
+            
+    <!-- Command Display -->
             <%= if @last_step_message do %>
               <div class="mb-6 p-4 bg-[#0a0a0f] border-l-4 border-[#00ffff]">
-                <div class="text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">COMMAND EXECUTED</div>
-                <div class="text-sm font-mono text-[#00ffff]"><%= @last_step_message %></div>
+                <div class="text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                  COMMAND EXECUTED
+                </div>
+                <div class="text-sm font-mono text-[#00ffff]">{@last_step_message}</div>
               </div>
             <% end %>
-
-            <!-- Agent Responses -->
+            
+    <!-- Agent Responses -->
             <div class="space-y-4">
               <%= for agent <- @agents do %>
                 <%= if result = @step_results[agent.id] do %>
@@ -1169,31 +1223,39 @@ defmodule LilbotsWeb.DashboardLive do
                             case result do
                               {:ok, _} -> "bg-[#00ff88]"
                               {:error, _} -> "bg-[#ff4444]"
-                            end}></span>
-                          <span class="font-bold text-gray-100"><%= agent.name %></span>
+                            end}>
+                          </span>
+                          <span class="font-bold text-gray-100">{agent.name}</span>
                         </div>
-                        <span class="text-xs font-mono text-gray-500"><%= truncate_id(agent.id) %></span>
-                        <span class="text-xs font-mono text-[#00ffff]/70"><%= agent.model %></span>
+                        <span class="text-xs font-mono text-gray-500">{truncate_id(agent.id)}</span>
+                        <span class="text-xs font-mono text-[#00ffff]/70">{agent.model}</span>
                       </div>
                       <div class="flex items-center gap-3">
                         <!-- Response Time -->
                         <div class="text-xs font-mono text-gray-500">
                           <span class="text-gray-600">TIME:</span>
-                          <span class="text-[#ffaa00] ml-1"><%= format_response_time(@step_timings[agent.id]) %></span>
+                          <span class="text-[#ffaa00] ml-1">
+                            {format_response_time(@step_timings[agent.id])}
+                          </span>
                         </div>
                         <!-- Copy Button -->
                         <button
                           id={"copy-btn-#{agent.id}"}
                           phx-hook="CopyToClipboard"
-                          data-content={case result do {:ok, r} -> r; {:error, e} -> inspect(e) end}
+                          data-content={
+                            case result do
+                              {:ok, r} -> r
+                              {:error, e} -> inspect(e)
+                            end
+                          }
                           class="neo-btn px-3 py-1 bg-[#aa66ff]/10 text-[#aa66ff] border-[#aa66ff] font-mono text-xs uppercase tracking-wider rounded-none hover:bg-[#aa66ff]/20 transition-colors"
                         >
                           COPY
                         </button>
                       </div>
                     </div>
-
-                    <!-- Response Content -->
+                    
+    <!-- Response Content -->
                     <%= case result do %>
                       <% {:ok, resp} -> %>
                         <div class="max-h-64 overflow-y-auto neo-scrollbar">
@@ -1201,7 +1263,9 @@ defmodule LilbotsWeb.DashboardLive do
                         </div>
                       <% {:error, err} -> %>
                         <div class="max-h-64 overflow-y-auto neo-scrollbar">
-                          <div class="text-xs font-mono text-[#ff4444] uppercase tracking-wider mb-2">ERROR RESPONSE</div>
+                          <div class="text-xs font-mono text-[#ff4444] uppercase tracking-wider mb-2">
+                            ERROR RESPONSE
+                          </div>
                           <pre class="text-sm text-[#ff4444] whitespace-pre-wrap font-mono"><%= inspect(err, pretty: true) %></pre>
                         </div>
                     <% end %>
@@ -1211,19 +1275,19 @@ defmodule LilbotsWeb.DashboardLive do
             </div>
           </div>
         <% end %>
-
-        <!-- Footer -->
+        
+    <!-- Footer -->
         <footer class="mt-12 py-4 border-t border-[#2a2a35] text-center space-y-1">
           <p class="text-xs font-mono text-gray-600">
             LILBOTS CONTROL SYSTEM // PHOENIX LIVEVIEW // ELIXIR OTP
           </p>
           <p class="text-xs font-mono text-gray-700">
-            BUILD: <span class="text-[#00ffff]/50"><%= @build_timestamp %></span>
+            BUILD: <span class="text-[#00ffff]/50">{@build_timestamp}</span>
           </p>
         </footer>
       </div>
-
-      <!-- Tutorial Modal -->
+      
+    <!-- Tutorial Modal -->
       <%= if @show_tutorial do %>
         <% current_step = get_current_tutorial_step(@tutorial_steps, @tutorial_step) %>
         <div
@@ -1234,8 +1298,8 @@ defmodule LilbotsWeb.DashboardLive do
         >
           <!-- Dark Overlay -->
           <div class="absolute inset-0 bg-black/80 backdrop-blur-sm" phx-click="hide_tutorial"></div>
-
-          <!-- Tutorial Content -->
+          
+    <!-- Tutorial Content -->
           <div class="relative z-10 w-full max-w-2xl mx-4 neo-panel p-0 border-2 border-[#ffaa00] shadow-[0_0_30px_rgba(255,170,0,0.3)]">
             <!-- Header -->
             <div class="p-4 border-b-2 border-[#2a2a35] bg-[#111118] flex items-center justify-between">
@@ -1243,45 +1307,135 @@ defmodule LilbotsWeb.DashboardLive do
                 <div class="w-10 h-10 bg-[#0a0a0f] border-2 border-[#ffaa00] flex items-center justify-center">
                   <%= case current_step.icon do %>
                     <% "terminal" -> %>
-                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="square" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                      <svg
+                        class="w-5 h-5 text-[#ffaa00]"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          stroke-linecap="square"
+                          stroke-width="2"
+                          d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
+                        />
                       </svg>
                     <% "chart" -> %>
-                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="square" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                      <svg
+                        class="w-5 h-5 text-[#ffaa00]"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          stroke-linecap="square"
+                          stroke-width="2"
+                          d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+                        />
                       </svg>
                     <% "bolt" -> %>
-                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg
+                        class="w-5 h-5 text-[#ffaa00]"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
                         <path stroke-linecap="square" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
                       </svg>
                     <% "gear" -> %>
-                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="square" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                        <path stroke-linecap="square" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      <svg
+                        class="w-5 h-5 text-[#ffaa00]"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          stroke-linecap="square"
+                          stroke-width="2"
+                          d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
+                        />
+                        <path
+                          stroke-linecap="square"
+                          stroke-width="2"
+                          d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                        />
                       </svg>
                     <% "grid" -> %>
-                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="square" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                      <svg
+                        class="w-5 h-5 text-[#ffaa00]"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          stroke-linecap="square"
+                          stroke-width="2"
+                          d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
+                        />
                       </svg>
                     <% "sliders" -> %>
-                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="square" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+                      <svg
+                        class="w-5 h-5 text-[#ffaa00]"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          stroke-linecap="square"
+                          stroke-width="2"
+                          d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"
+                        />
                       </svg>
                     <% "broadcast" -> %>
-                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="square" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
+                      <svg
+                        class="w-5 h-5 text-[#ffaa00]"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          stroke-linecap="square"
+                          stroke-width="2"
+                          d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"
+                        />
                       </svg>
                     <% "output" -> %>
-                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="square" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                      <svg
+                        class="w-5 h-5 text-[#ffaa00]"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          stroke-linecap="square"
+                          stroke-width="2"
+                          d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                        />
                       </svg>
                     <% "lightbulb" -> %>
-                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="square" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                      <svg
+                        class="w-5 h-5 text-[#ffaa00]"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          stroke-linecap="square"
+                          stroke-width="2"
+                          d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
+                        />
                       </svg>
                     <% "check" -> %>
-                      <svg class="w-5 h-5 text-[#00ff88]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="square" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      <svg
+                        class="w-5 h-5 text-[#00ff88]"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          stroke-linecap="square"
+                          stroke-width="2"
+                          d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+                        />
                       </svg>
                     <% _ -> %>
                       <div class="w-3 h-3 bg-[#ffaa00]"></div>
@@ -1289,10 +1443,10 @@ defmodule LilbotsWeb.DashboardLive do
                 </div>
                 <div>
                   <div class="text-xs font-mono text-gray-500 uppercase tracking-wider">
-                    MISSION BRIEFING // STEP <%= @tutorial_step %>/<%= length(@tutorial_steps) %>
+                    MISSION BRIEFING // STEP {@tutorial_step}/{length(@tutorial_steps)}
                   </div>
                   <h2 class="text-lg font-bold text-[#ffaa00] font-mono tracking-wide">
-                    <%= current_step.title %>
+                    {current_step.title}
                   </h2>
                 </div>
               </div>
@@ -1303,16 +1457,16 @@ defmodule LilbotsWeb.DashboardLive do
                 X
               </button>
             </div>
-
-            <!-- Body -->
+            
+    <!-- Body -->
             <div class="p-6 bg-[#0a0a0f]">
               <div class="min-h-[120px]">
                 <p class="text-gray-300 font-mono text-sm leading-relaxed whitespace-pre-line">
-                  <%= current_step.description %>
+                  {current_step.description}
                 </p>
               </div>
-
-              <!-- Progress Dots -->
+              
+    <!-- Progress Dots -->
               <div class="flex items-center justify-center gap-2 mt-6 pt-6 border-t border-[#2a2a35]">
                 <%= for step <- @tutorial_steps do %>
                   <button
@@ -1329,8 +1483,8 @@ defmodule LilbotsWeb.DashboardLive do
                 <% end %>
               </div>
             </div>
-
-            <!-- Footer Navigation -->
+            
+    <!-- Footer Navigation -->
             <div class="p-4 border-t-2 border-[#2a2a35] bg-[#111118] flex items-center justify-between">
               <button
                 phx-click="tutorial_prev"
