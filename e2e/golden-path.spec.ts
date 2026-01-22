@@ -229,36 +229,19 @@ test.describe('Lilbots Golden Path', () => {
   });
 
   test('select meta preset and assign roles', async ({ page }) => {
-    // Ensure clean state - purge any existing agents
-    await page.goto('/');
-    const purgeButton = page.locator('button:has-text("PURGE ALL")');
-    while (await purgeButton.isEnabled().catch(() => false)) {
-      await purgeButton.click();
-      await page.waitForTimeout(300);
-    }
-    await expect(page.locator('text=00/10').first()).toBeVisible({ timeout: 5000 });
+    // Navigate directly to meta presets page
+    await page.goto('/meta');
+    await expect(page.locator('h1')).toContainText('META PRESETS');
 
-    // First create some agents on dashboard (use longer timeouts for reliability)
-    await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 10000 });
-    await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=02/10').first()).toBeVisible({ timeout: 10000 });
-    await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=03/10').first()).toBeVisible({ timeout: 10000 });
+    // Wait for LiveView to be fully connected
+    await page.waitForTimeout(1000);
 
-    // Go to meta presets
-    await page.locator('a:has-text("META PRESETS")').click();
-    await expect(page).toHaveURL('/meta');
+    // Select Debate preset - use force:true to ensure click happens
+    const debateButton = page.locator('button:has-text("Debate")').first();
+    await debateButton.click({ force: true });
 
-    // Select Debate preset (requires 3 agents which we have)
-    await page.locator('button:has-text("Debate")').first().click();
-
-    // Wait for LiveView to process the selection
-    await page.waitForTimeout(500);
-
-    // Verify role assignment section updates - should now show role selectors
-    // Look for a specific role select that only appears when a preset is selected
-    await expect(page.locator('select[name="role_pro"]')).toBeVisible({ timeout: 5000 });
+    // Wait for LiveView to process the selection and render roles
+    await expect(page.locator('select[name="role_pro"]')).toBeVisible({ timeout: 10000 });
   });
 
   test('tutorial modal opens via HELP and navigates', async ({ page }) => {

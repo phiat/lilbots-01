@@ -20,8 +20,9 @@ if System.get_env("PHX_SERVER") do
   config :lilbots, LilbotsWeb.Endpoint, server: true
 end
 
-config :lilbots, LilbotsWeb.Endpoint,
-  http: [port: String.to_integer(System.get_env("PORT", "4000"))]
+# Allow PORT env var to override port (useful for running tests on separate port)
+port = String.to_integer(System.get_env("PORT") || "4000")
+config :lilbots, LilbotsWeb.Endpoint, http: [port: port]
 
 if config_env() == :prod do
   # The secret key base is used to sign/encrypt cookies and other secrets.

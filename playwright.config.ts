@@ -9,7 +9,7 @@ export default defineConfig({
   reporter: 'html',
 
   use: {
-    baseURL: process.env.BASE_URL || 'http://localhost:4000',
+    baseURL: 'http://localhost:4002', // Separate test server port
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
@@ -27,11 +27,13 @@ export default defineConfig({
     },
   ],
 
-  // Run Phoenix server before tests if not already running
-  webServer: process.env.CI ? {
-    command: 'mix phx.server',
-    url: 'http://localhost:4000',
-    reuseExistingServer: true,
-    timeout: 120 * 1000,
-  } : undefined,
+  // Start a separate Phoenix server on port 4002 for isolated testing
+  webServer: {
+    command: 'PORT=4002 mix phx.server',
+    url: 'http://localhost:4002',
+    reuseExistingServer: true, // Reuse if already running
+    timeout: 180 * 1000, // 3 minutes for first compile
+    stdout: 'ignore',
+    stderr: 'pipe',
+  },
 });
