@@ -113,7 +113,7 @@ defmodule LilbotsWeb.DashboardLive do
      |> assign(:show_new_agent_form, false)
      |> assign(:new_agent, default_agent_config())
      |> assign(:sidebar_open, false)
-     |> assign(:connected_at, DateTime.utc_now())
+     |> assign(:mounted_at, DateTime.utc_now())
      |> assign(:build_timestamp, @build_timestamp)
      |> assign(:show_tutorial, false)
      |> assign(:tutorial_step, 1)
@@ -494,7 +494,7 @@ defmodule LilbotsWeb.DashboardLive do
               <div class="w-2 h-2 rounded-full bg-[#00ff88] connection-pulse"></div>
               <span>CONNECTED</span>
               <span class="text-gray-600">|</span>
-              <span>{format_timestamp(@connected_at)} UTC</span>
+              <span>{format_timestamp(@mounted_at)} UTC</span>
             </div>
             
     <!-- Help Button -->
@@ -916,6 +916,7 @@ defmodule LilbotsWeb.DashboardLive do
                         </select>
                       </div>
                       <!-- Group Selector -->
+                      <% agent_group = Fleet.get_agent_group(@fleet_config, agent.id) %>
                       <div>
                         <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
                           Group
@@ -928,14 +929,14 @@ defmodule LilbotsWeb.DashboardLive do
                         >
                           <option
                             value=""
-                            selected={Fleet.get_agent_group(@fleet_config, agent.id) == nil}
+                            selected={agent_group == nil}
                           >
                             // No Group
                           </option>
                           <%= for group <- @available_groups do %>
                             <option
                               value={group}
-                              selected={Fleet.get_agent_group(@fleet_config, agent.id) == group}
+                              selected={agent_group == group}
                             >
                               {group}
                             </option>
