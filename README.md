@@ -28,7 +28,7 @@ Visit [`localhost:4000`](http://localhost:4000) to access the dashboard.
 
 ## Architecture
 
-See [docs/architecture.md](../docs/architecture.md) for the full system diagram.
+See [docs/architecture.md](docs/architecture.md) for the full system diagram.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -85,7 +85,7 @@ Structured patterns for multi-agent interactions:
 | **Story Chain** | Ring | Collaborative storytelling |
 | **Jeopardy** | Star | Quiz game with scoring |
 
-See [docs/meta-presets.md](../docs/meta-presets.md) for detailed pattern documentation.
+See [docs/meta-presets.md](docs/meta-presets.md) for detailed pattern documentation.
 
 ## Agent Tools (Planned)
 
@@ -96,7 +96,7 @@ See [docs/meta-presets.md](../docs/meta-presets.md) for detailed pattern documen
 - Voting & Consensus (polls, ranked choice)
 - Game mechanics (dice, timers, buzzers)
 
-See [docs/agent-tools.md](../docs/agent-tools.md) for the full catalog.
+See [docs/agent-tools.md](docs/agent-tools.md) for the full catalog.
 
 ## Configuration
 

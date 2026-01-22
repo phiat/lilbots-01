@@ -13,3 +13,20 @@
 # OS
 .DS_Store
 Thumbs.db
+
+# Elixir/Phoenix
+/_build/
+/cover/
+/deps/
+/doc/
+/.fetch
+erl_crash.dump
+*.ez
+/tmp/
+lilbots-*.tar
+
+# Phoenix assets
+/priv/static/assets/
+/priv/static/cache_manifest.json
+npm-debug.log
+/assets/node_modules/
