@@ -26,12 +26,12 @@ defmodule Lilbots.Agent do
   @type t :: %__MODULE__{}
   @type status :: :idle | :thinking | :responding | :error
 
-  # Available models
+  # Available models (default first)
   @models [
-    "groq/compound",
-    "groq/compound-mini",
     "openai/gpt-oss-20b",
     "openai/gpt-oss-120b",
+    "groq/compound",
+    "groq/compound-mini",
     "llama-3.3-70b-versatile",
     "qwen/qwen3-32b"
   ]
@@ -115,7 +115,7 @@ defmodule Lilbots.Agent do
     state = %__MODULE__{
       id: args.id,
       name: args[:name] || Lilbots.Names.generate(),
-      model: args[:model] || "groq/compound-mini",
+      model: args[:model] || "openai/gpt-oss-20b",
       system_prompt: args[:system_prompt] || "You are a helpful assistant.",
       temperature: args[:temperature] || 0.7,
       traits: args[:traits] || %{},

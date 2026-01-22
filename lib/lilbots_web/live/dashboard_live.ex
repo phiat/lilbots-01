@@ -416,7 +416,7 @@ defmodule LilbotsWeb.DashboardLive do
   end
 
   defp default_agent_config do
-    %{name: "", model: "groq/compound-mini", system_prompt: "", temperature: 0.7}
+    %{name: "", model: "openai/gpt-oss-20b", system_prompt: "", temperature: 0.7}
   end
 
   defp parse_float(str, default) do
