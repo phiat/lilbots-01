@@ -245,8 +245,13 @@ test.describe('Lilbots Golden Path', () => {
   });
 
   test('tutorial modal opens via HELP and navigates', async ({ page }) => {
+    // Wait for LiveView to be fully connected after beforeEach cleanup
+    await page.waitForTimeout(500);
+
     // Click HELP to open tutorial
-    await page.locator('button:has-text("HELP")').click();
+    const helpBtn = page.locator('button:has-text("HELP")');
+    await expect(helpBtn).toBeEnabled();
+    await helpBtn.click();
 
     // Verify tutorial modal appears
     await expect(page.locator('text=MISSION BRIEFING')).toBeVisible({ timeout: 5000 });
@@ -287,8 +292,13 @@ test.describe('Lilbots Golden Path', () => {
   });
 
   test('agent group assignment works', async ({ page }) => {
+    // Wait for LiveView to be fully connected after beforeEach cleanup
+    await page.waitForTimeout(500);
+
     // Create an agent
-    await page.locator('button:has-text("QUICK SPAWN")').click();
+    const quickSpawnBtn = page.locator('button:has-text("QUICK SPAWN")');
+    await expect(quickSpawnBtn).toBeEnabled();
+    await quickSpawnBtn.click();
     await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
 
     // Select the agent (click on agent card)
