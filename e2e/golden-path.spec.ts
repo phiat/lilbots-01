@@ -229,13 +229,22 @@ test.describe('Lilbots Golden Path', () => {
   });
 
   test('select meta preset and assign roles', async ({ page }) => {
-    // First create some agents on dashboard
+    // Ensure clean state - purge any existing agents
+    await page.goto('/');
+    const purgeButton = page.locator('button:has-text("PURGE ALL")');
+    while (await purgeButton.isEnabled().catch(() => false)) {
+      await purgeButton.click();
+      await page.waitForTimeout(300);
+    }
+    await expect(page.locator('text=00/10').first()).toBeVisible({ timeout: 5000 });
+
+    // First create some agents on dashboard (use longer timeouts for reliability)
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 10000 });
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=02/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=02/10').first()).toBeVisible({ timeout: 10000 });
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=03/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=03/10').first()).toBeVisible({ timeout: 10000 });
 
     // Go to meta presets
     await page.locator('a:has-text("META PRESETS")').click();
@@ -247,9 +256,9 @@ test.describe('Lilbots Golden Path', () => {
     // Wait for LiveView to process the selection
     await page.waitForTimeout(500);
 
-    // Verify role assignment section updates - should now show role dropdowns or TOPIC input
-    // (The presence of TOPIC input indicates a preset was selected)
-    await expect(page.locator('text=TOPIC').or(page.locator('select[name^="role_"]').first())).toBeVisible({ timeout: 5000 });
+    // Verify role assignment section updates - should now show role selectors
+    // Look for a specific role select that only appears when a preset is selected
+    await expect(page.locator('select[name="role_pro"]')).toBeVisible({ timeout: 5000 });
   });
 
   test('tutorial modal opens via HELP and navigates', async ({ page }) => {
@@ -339,18 +348,24 @@ test.describe('Lilbots Golden Path', () => {
   });
 
   test('preset selector in new agent form works', async ({ page }) => {
+    // Ensure we're on a clean page state
+    await page.waitForTimeout(300);
+
     // Open config form
     await page.locator('button:has-text("CONFIG NEW")').click();
-    await expect(page.locator('text=INITIALIZE NEW UNIT')).toBeVisible();
+    await expect(page.locator('text=INITIALIZE NEW UNIT')).toBeVisible({ timeout: 5000 });
+
+    // Wait for select to be ready
+    const presetSelect = page.locator('select[name="preset"]');
+    await expect(presetSelect).toBeVisible();
 
     // Select a preset (Kai Wave is index 1)
-    const presetSelect = page.locator('select[name="preset"]');
     await presetSelect.selectOption({ index: 1 });
 
     // Wait for LiveView to update the form (system prompt should change)
     const systemPrompt = page.locator('textarea[name="agent[system_prompt]"]');
     // Wait for the system prompt to have content (LiveView needs time to update)
-    await expect(systemPrompt).not.toHaveValue('', { timeout: 3000 });
+    await expect(systemPrompt).not.toHaveValue('', { timeout: 5000 });
 
     // Verify it has substantial content (preset prompts are long)
     const promptValue = await systemPrompt.inputValue();

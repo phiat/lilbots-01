@@ -1043,27 +1043,28 @@ defmodule LilbotsWeb.DashboardLive do
                         <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
                           Group
                         </label>
-                        <select
-                          name="group"
-                          phx-change="assign_agent_group"
-                          phx-value-agent-id={agent.id}
-                          class="neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm cursor-pointer border-[#aa66ff]/50"
-                        >
-                          <option
-                            value=""
-                            selected={agent_group == nil}
+                        <form phx-change="assign_agent_group">
+                          <input type="hidden" name="agent-id" value={agent.id} />
+                          <select
+                            name="group"
+                            class="neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm cursor-pointer border-[#aa66ff]/50"
                           >
-                            // No Group
-                          </option>
-                          <%= for group <- @available_groups do %>
                             <option
-                              value={group}
-                              selected={agent_group == group}
+                              value=""
+                              selected={agent_group == nil}
                             >
-                              {group}
+                              // No Group
                             </option>
+                            <%= for group <- @available_groups do %>
+                              <option
+                                value={group}
+                                selected={agent_group == group}
+                              >
+                                {group}
+                              </option>
                           <% end %>
-                        </select>
+                          </select>
+                        </form>
                         <p class="text-xs text-gray-600 mt-1 font-mono">
                           Assign to a group for shared prompts
                         </p>

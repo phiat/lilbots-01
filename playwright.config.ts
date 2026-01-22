@@ -13,12 +13,17 @@ export default defineConfig({
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
+    headless: true, // Always run headless, use Playwright's bundled browser
   },
 
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        // Use Playwright's bundled Chromium, not system Chrome
+        channel: undefined,
+      },
     },
   ],
 
