@@ -580,6 +580,12 @@ defmodule LilbotsWeb.DashboardLive do
             >
               [+] CONFIG NEW
             </button>
+            <a
+              href="/meta"
+              class="neo-btn px-4 py-2 bg-[#ff66aa]/10 text-[#ff66aa] border-[#ff66aa] font-mono text-sm uppercase tracking-wider rounded-none touch-target"
+            >
+              [M] META PRESETS
+            </a>
             <button
               phx-click="clear_all"
               class="neo-btn px-4 py-2 bg-[#ff4444]/10 text-[#ff4444] border-[#ff4444] font-mono text-sm uppercase tracking-wider rounded-none touch-target disabled:opacity-50 disabled:cursor-not-allowed"
