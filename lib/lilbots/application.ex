@@ -17,6 +17,8 @@ defmodule Lilbots.Application do
       {Registry, keys: :unique, name: Lilbots.AgentRegistry},
       # MetaPreset session registry
       {Registry, keys: :unique, name: Lilbots.MetaPresetRegistry},
+      # Task supervisor for agent async work (prevents orphaned tasks)
+      {Task.Supervisor, name: Lilbots.TaskSupervisor},
       # Dynamic supervisor for agents
       Lilbots.AgentSupervisor,
       # Start to serve requests, typically the last entry

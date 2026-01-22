@@ -12,7 +12,7 @@ defmodule LilbotsWeb.Components.Wire do
 
   def wire(assigns) do
     ~H"""
-    <svg class="absolute inset-0 pointer-events-none overflow-visible" style="z-index: 5;">
+    <svg class="absolute inset-0 pointer-events-none overflow-visible">
       <defs>
         <linearGradient id={"wire-gradient-#{@from.id}-#{@to.id}"} x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" style={"stop-color: #{@color}"} />
@@ -32,14 +32,15 @@ defmodule LilbotsWeb.Components.Wire do
         d={calculate_cable_path(@from, @to)}
         fill="none"
         stroke={"url(#wire-gradient-#{@from.id}-#{@to.id})"}
-        stroke-width="3"
+        stroke-width="2"
         stroke-linecap="round"
+        opacity="0.5"
         class={if @active, do: "wire-pulse", else: ""}
         filter={if @active, do: "url(#wire-glow-#{@from.id}-#{@to.id})", else: ""}
       />
       <!-- Connection ports -->
-      <circle cx={@from.x} cy={@from.y} r="6" fill={@color} class="wire-port" />
-      <circle cx={@to.x} cy={@to.y} r="6" fill={@color} class="wire-port" />
+      <circle cx={@from.x} cy={@from.y} r="4" fill={@color} opacity="0.7" class="wire-port" />
+      <circle cx={@to.x} cy={@to.y} r="4" fill={@color} opacity="0.7" class="wire-port" />
     </svg>
     """
   end
@@ -50,10 +51,11 @@ defmodule LilbotsWeb.Components.Wire do
   attr :connections, :list, required: true, doc: "List of {from_id, to_id} tuples"
   attr :positions, :map, required: true, doc: "Map of agent_id => {x, y}"
   attr :active_wires, :map, default: %{}, doc: "Map of {from_id, to_id} => true for active wires"
+  attr :in_front, :boolean, default: false, doc: "Whether wires render in front of cards"
 
   def wire_overlay(assigns) do
     ~H"""
-    <div class="absolute inset-0 pointer-events-none wire-overlay" style="z-index: 5;">
+    <div class="absolute inset-0 pointer-events-none wire-overlay" style={"z-index: #{if @in_front, do: 50, else: 1};"}>
       <%= for {from_id, to_id} <- @connections do %>
         <% from_pos = Map.get(@positions, from_id) %>
         <% to_pos = Map.get(@positions, to_id) %>

@@ -266,8 +266,8 @@ defmodule Lilbots.Agent do
     # Update status to thinking first, before spawning the task
     new_state = %{state | status: :thinking}
 
-    # Spawn task to handle async chat using captured agent_id
-    Task.start(fn ->
+    # Spawn supervised task to handle async chat (prevents orphaned processes)
+    Task.Supervisor.start_child(Lilbots.TaskSupervisor, fn ->
       result = chat_sync(agent_id, message)
       send(reply_to, {:agent_response, agent_id, result})
     end)
@@ -282,9 +282,9 @@ defmodule Lilbots.Agent do
   end
 
   def handle_cast({:send_to, to_id, message}, state) do
-    # Broadcast message to target agent's topic
+    # Broadcast message to target agent's topic (include sender name for context)
     Phoenix.PubSub.broadcast(Lilbots.PubSub, "agent:#{to_id}",
-      {:agent_message, state.id, message})
+      {:agent_message, state.id, state.name, message})
 
     # Notify UI of message sent
     Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents",
@@ -299,7 +299,7 @@ defmodule Lilbots.Agent do
 
   # Handle incoming messages from other agents
   @impl true
-  def handle_info({:agent_message, from_id, message}, state) do
+  def handle_info({:agent_message, from_id, from_name, message}, state) do
     # Only auto-respond if connected to sender and under depth limit
     if from_id in state.connections and state.conversation_depth < 10 do
       # Increment depth before responding
@@ -309,10 +309,13 @@ defmodule Lilbots.Agent do
       Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents",
         {:message_received, state.id, from_id, message})
 
-      # Process and respond asynchronously
+      # Inject sender context into the message
+      contextualized_message = build_agent_message_context(from_name, message)
+
+      # Process and respond asynchronously via supervised task
       agent_id = state.id
-      Task.start(fn ->
-        case chat_sync(agent_id, message) do
+      Task.Supervisor.start_child(Lilbots.TaskSupervisor, fn ->
+        case chat_sync(agent_id, contextualized_message) do
           {:ok, response} ->
             send_to(agent_id, from_id, response)
           {:error, reason} ->
@@ -327,6 +330,11 @@ defmodule Lilbots.Agent do
       end
       {:noreply, state}
     end
+  end
+
+  # Backwards compatibility for old message format (without sender name)
+  def handle_info({:agent_message, from_id, message}, state) when is_binary(message) do
+    handle_info({:agent_message, from_id, "Unknown Agent", message}, state)
   end
 
   @impl true
@@ -353,7 +361,24 @@ defmodule Lilbots.Agent do
         ""
       end
 
-    base_prompt = state.system_prompt <> traits_text
+    # Add multi-agent awareness for connected agents
+    multi_agent_text =
+      if length(state.connections) > 0 do
+        """
+
+        ---
+        [Multi-Agent Context]
+        You may receive messages from other AI agents. When this happens:
+        - Stay in character while engaging with their ideas
+        - Respond thoughtfully to their perspective
+        - Build on the conversation naturally
+        - You can agree, disagree, question, or explore ideas together
+        """
+      else
+        ""
+      end
+
+    base_prompt = state.system_prompt <> traits_text <> multi_agent_text
 
     # Prepend fleet/group prefix if provided
     case prompt_prefix do
@@ -361,5 +386,18 @@ defmodule Lilbots.Agent do
       "" -> base_prompt
       prefix -> prefix <> "\n\n" <> base_prompt
     end
+  end
+
+  # Build contextualized message when receiving from another agent
+  # This helps the agent understand who they're talking to
+  defp build_agent_message_context(sender_name, message) do
+    """
+    [Message from #{sender_name}]
+
+    #{message}
+
+    ---
+    Respond naturally in your character. You are having a conversation with another AI agent.
+    """
   end
 end

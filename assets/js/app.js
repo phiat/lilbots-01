@@ -64,6 +64,53 @@ const Hooks = {
     }
   },
 
+  // Wire position tracker - gets actual DOM positions of status indicators
+  WireTracker: {
+    mounted() {
+      this.updatePositions()
+      // Update on resize and zoom
+      this.resizeObserver = new ResizeObserver(() => this.updatePositions())
+      this.resizeObserver.observe(document.body)
+      window.addEventListener("resize", () => this.updatePositions())
+    },
+
+    updated() {
+      // Small delay to let DOM settle after LiveView update
+      setTimeout(() => this.updatePositions(), 50)
+    },
+
+    destroyed() {
+      if (this.resizeObserver) {
+        this.resizeObserver.disconnect()
+      }
+    },
+
+    updatePositions() {
+      const container = this.el
+      const containerRect = container.getBoundingClientRect()
+      const positions = {}
+
+      // Find all agent cards with connection ports
+      container.querySelectorAll("[data-agent-id]").forEach(card => {
+        const agentId = card.dataset.agentId
+        // Use connection-port instead of status-indicator
+        const port = card.querySelector(".connection-port")
+
+        if (port) {
+          const rect = port.getBoundingClientRect()
+          // Position relative to the wire container
+          positions[agentId] = {
+            x: rect.left - containerRect.left + rect.width / 2,
+            y: rect.top - containerRect.top + rect.height / 2
+          }
+        }
+      })
+
+      // Send positions to LiveView
+      this.pushEvent("wire_positions_updated", { positions })
+    }
+  },
+
   // Tutorial highlight hook - highlights UI elements during tutorial
   TutorialHighlight: {
     mounted() {

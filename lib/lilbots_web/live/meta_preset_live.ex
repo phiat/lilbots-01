@@ -10,6 +10,7 @@ defmodule LilbotsWeb.MetaPresetLive do
   alias Lilbots.AgentSupervisor
   alias Lilbots.MetaPresets.{Registry, Engine}
   alias LilbotsWeb.Helpers.Markdown
+  import LilbotsWeb.Components.Wire
 
   @impl true
   def mount(_params, _session, socket) do
@@ -30,7 +31,8 @@ defmodule LilbotsWeb.MetaPresetLive do
      |> assign(:session_state, nil)
      |> assign(:topic, "")
      |> assign(:running, false)
-     |> assign(:results, [])}
+     |> assign(:results, [])
+     |> assign(:wire_positions, %{})}
   end
 
   @impl true
@@ -151,6 +153,47 @@ defmodule LilbotsWeb.MetaPresetLive do
             <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider mb-4">
               SESSION
             </h2>
+
+            <!-- Topology Visualization (when roles assigned) -->
+            <%= if @selected_preset && map_size(@role_assignments) > 0 do %>
+              <div class="mb-4 p-3 bg-[#0a0a0f] border border-[#2a2a35]">
+                <div class="text-xs font-mono text-[#ff66aa] uppercase tracking-wider mb-2">
+                  TOPOLOGY: <%= @selected_preset.topology %>
+                </div>
+                <div class="relative" id="meta-wire-container" phx-hook="WireTracker">
+                  <!-- Wire overlay -->
+                  <.wire_overlay
+                    connections={topology_connections(@selected_preset, @role_assignments)}
+                    positions={@wire_positions}
+                    active_wires={%{}}
+                    in_front={true}
+                  />
+                  <!-- Agent nodes -->
+                  <div class="flex flex-wrap gap-3 justify-center py-4">
+                    <%= for {role_id, agent_id} <- @role_assignments do %>
+                      <% agent = get_agent(@agents, agent_id) %>
+                      <%= if agent do %>
+                        <div
+                          class="p-2 bg-[#111118] border border-[#ff66aa]/50 text-center min-w-[80px]"
+                          data-agent-id={agent_id}
+                        >
+                          <div class="flex items-center justify-center gap-1 mb-1">
+                            <span class="w-2 h-2 rounded-full bg-[#00ff88]"></span>
+                            <span class="connection-port w-3 h-3 rounded-full border-2 bg-[#ff66aa]/30 border-[#ff66aa]"></span>
+                          </div>
+                          <div class="text-xs font-mono text-gray-300 truncate max-w-[70px]">
+                            <%= agent.name %>
+                          </div>
+                          <div class="text-[10px] font-mono text-[#ffaa00]">
+                            <%= role_id %>
+                          </div>
+                        </div>
+                      <% end %>
+                    <% end %>
+                  </div>
+                </div>
+              </div>
+            <% end %>
 
             <%= if @session_state do %>
               <!-- Session Info -->
@@ -332,6 +375,15 @@ defmodule LilbotsWeb.MetaPresetLive do
     {:noreply, socket}
   end
 
+  def handle_event("wire_positions_updated", %{"positions" => positions}, socket) do
+    wire_positions =
+      positions
+      |> Enum.map(fn {id, %{"x" => x, "y" => y}} -> {id, %{x: x, y: y}} end)
+      |> Map.new()
+
+    {:noreply, assign(socket, :wire_positions, wire_positions)}
+  end
+
   @impl true
   def handle_info({:run_complete, {:ok, all_results}}, socket) do
     state = Engine.get_state(socket.assigns.session_id)
@@ -398,5 +450,69 @@ defmodule LilbotsWeb.MetaPresetLive do
       nil -> "Complete"
       phase -> phase.name
     end
+  end
+
+  # Compute connections based on topology and role assignments
+  # Returns list of {from_agent_id, to_agent_id} tuples
+  defp topology_connections(nil, _), do: []
+  defp topology_connections(_, assignments) when map_size(assignments) < 2, do: []
+
+  defp topology_connections(preset, assignments) do
+    agent_ids = Map.values(assignments) |> Enum.filter(&(&1 != nil))
+
+    case preset.topology do
+      :broadcast ->
+        # All agents connected to all others
+        for a <- agent_ids, b <- agent_ids, a < b, do: {a, b}
+
+      :chain ->
+        # Sequential: A→B→C (following role order)
+        ordered_ids = preset.roles
+          |> Enum.map(fn role -> Map.get(assignments, role.id) end)
+          |> Enum.filter(&(&1 != nil))
+
+        ordered_ids
+        |> Enum.chunk_every(2, 1, :discard)
+        |> Enum.map(fn [a, b] -> {a, b} end)
+
+      :ring ->
+        # Chain plus last→first
+        ordered_ids = preset.roles
+          |> Enum.map(fn role -> Map.get(assignments, role.id) end)
+          |> Enum.filter(&(&1 != nil))
+
+        chain = ordered_ids
+          |> Enum.chunk_every(2, 1, :discard)
+          |> Enum.map(fn [a, b] -> {a, b} end)
+
+        if length(ordered_ids) > 2 do
+          [{List.last(ordered_ids), List.first(ordered_ids)} | chain]
+        else
+          chain
+        end
+
+      :star ->
+        # First agent (hub) connects to all others
+        case agent_ids do
+          [hub | spokes] -> Enum.map(spokes, fn spoke -> {hub, spoke} end)
+          _ -> []
+        end
+
+      :tree ->
+        # First agent is root, connects to all immediate children
+        # Simplified: just connect root to all others for now
+        case agent_ids do
+          [root | children] -> Enum.map(children, fn child -> {root, child} end)
+          _ -> []
+        end
+
+      _ ->
+        []
+    end
+  end
+
+  # Get agent by ID from list
+  defp get_agent(agents, id) do
+    Enum.find(agents, fn a -> a.id == id end)
   end
 end

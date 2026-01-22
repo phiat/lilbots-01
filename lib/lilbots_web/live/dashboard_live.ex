@@ -120,7 +120,9 @@ defmodule LilbotsWeb.DashboardLive do
      |> assign(:tutorial_step, 1)
      |> assign(:tutorial_steps, @tutorial_steps)
      |> assign(:fleet_config, Fleet.default_config())
-     |> assign(:available_groups, Fleet.available_groups())}
+     |> assign(:available_groups, Fleet.available_groups())
+     |> assign(:wire_positions, %{})
+     |> assign(:wires_in_front, false)}
   end
 
   @impl true
@@ -376,6 +378,21 @@ defmodule LilbotsWeb.DashboardLive do
     {:noreply, socket}
   end
 
+  # Handle wire position updates from JS hook
+  def handle_event("wire_positions_updated", %{"positions" => positions}, socket) do
+    # Convert string keys to the format we need
+    wire_positions =
+      positions
+      |> Enum.map(fn {id, %{"x" => x, "y" => y}} -> {id, %{x: x, y: y}} end)
+      |> Map.new()
+
+    {:noreply, assign(socket, :wire_positions, wire_positions)}
+  end
+
+  def handle_event("toggle_wires_layer", _params, socket) do
+    {:noreply, assign(socket, :wires_in_front, !socket.assigns.wires_in_front)}
+  end
+
   @impl true
   def handle_info({:run_step, message}, socket) do
     agents = socket.assigns.agents
@@ -510,24 +527,6 @@ defmodule LilbotsWeb.DashboardLive do
 
   defp get_current_tutorial_step(steps, step_num) do
     Enum.find(steps, fn s -> s.id == step_num end) || List.first(steps)
-  end
-
-  # Calculate agent positions for wire rendering (based on grid layout)
-  defp calculate_agent_positions(agents) do
-    agents
-    |> Enum.with_index()
-    |> Enum.map(fn {agent, idx} ->
-      # 2-column grid on md+, approximate card center positions
-      col = rem(idx, 2)
-      row = div(idx, 2)
-
-      # Card dimensions: ~380px width, ~200px height with gaps
-      x = 190 + col * 400
-      y = 100 + row * 220
-
-      {agent.id, %{x: x, y: y}}
-    end)
-    |> Map.new()
   end
 
   # Get unique bidirectional connections (deduplicated)
@@ -806,21 +805,35 @@ defmodule LilbotsWeb.DashboardLive do
               <h2 class="text-sm font-mono text-gray-500 uppercase tracking-wider flex items-center gap-2">
                 <span class="w-2 h-2 bg-[#00ffff]"></span> ACTIVE UNITS
               </h2>
-              <span class="text-xs font-mono text-gray-600">
-                GRID VIEW // {length(@agents)} LOADED
+              <div class="flex items-center gap-3">
+                <span class="text-xs font-mono text-gray-600">
+                  GRID VIEW // {length(@agents)} LOADED
+                  <%= if length(get_unique_connections(@agents)) > 0 do %>
+                    | WIRES: {length(get_unique_connections(@agents))}
+                  <% end %>
+                </span>
                 <%= if length(get_unique_connections(@agents)) > 0 do %>
-                  | WIRES: {length(get_unique_connections(@agents))}
+                  <button
+                    phx-click="toggle_wires_layer"
+                    class={"text-xs font-mono px-2 py-1 border transition-colors " <>
+                      if(@wires_in_front,
+                        do: "text-[#ff66aa] border-[#ff66aa] bg-[#ff66aa]/10",
+                        else: "text-gray-500 border-[#2a2a35] hover:border-[#ff66aa]/50")}
+                  >
+                    {if @wires_in_front, do: "WIRES: FRONT", else: "WIRES: BACK"}
+                  </button>
                 <% end %>
-              </span>
+              </div>
             </div>
 
             <!-- Wire overlay and grid container -->
-            <div class="relative">
+            <div class="relative" id="wire-container" phx-hook="WireTracker">
               <!-- Wire connections overlay -->
               <.wire_overlay
                 connections={get_unique_connections(@agents)}
-                positions={calculate_agent_positions(@agents)}
+                positions={@wire_positions}
                 active_wires={%{}}
+                in_front={@wires_in_front}
               />
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -831,6 +844,7 @@ defmodule LilbotsWeb.DashboardLive do
                     " " <> status_glow(agent.status)}
                   phx-click="select_agent"
                   phx-value-id={agent.id}
+                  data-agent-id={agent.id}
                 >
                   <!-- Card Header -->
                   <div class="flex justify-between items-start mb-3">
@@ -838,6 +852,12 @@ defmodule LilbotsWeb.DashboardLive do
                       <div class="flex items-center gap-2 mb-1">
                         <h3 class="font-bold text-lg text-gray-100 truncate">{agent.name}</h3>
                         <span class={"status-indicator w-2 h-2 rounded-full " <> status_color(agent.status)}>
+                        </span>
+                        <!-- Connection Port (wire attachment point) -->
+                        <span class={"connection-port w-3 h-3 rounded-full border-2 transition-colors " <>
+                          if(length(agent.connections) > 0,
+                            do: "bg-[#ff66aa]/30 border-[#ff66aa]",
+                            else: "bg-transparent border-gray-600")}>
                         </span>
                         <!-- Group Badge -->
                         <%= if group = Fleet.get_agent_group(@fleet_config, agent.id) do %>
