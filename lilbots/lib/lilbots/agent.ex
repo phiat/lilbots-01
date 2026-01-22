@@ -191,13 +191,21 @@ defmodule Lilbots.Agent do
 
   @impl true
   def handle_cast({:chat, message, reply_to}, state) do
-    # Spawn task to handle async chat
+    # Capture agent_id before spawning to avoid race condition
+    # The state may change after the task is spawned, so we need to
+    # capture the id value before updating status to :thinking
+    agent_id = state.id
+
+    # Update status to thinking first, before spawning the task
+    new_state = %{state | status: :thinking}
+
+    # Spawn task to handle async chat using captured agent_id
     Task.start(fn ->
-      result = chat_sync(state.id, message)
-      send(reply_to, {:agent_response, state.id, result})
+      result = chat_sync(agent_id, message)
+      send(reply_to, {:agent_response, agent_id, result})
     end)
 
-    {:noreply, %{state | status: :thinking}}
+    {:noreply, new_state}
   end
 
   def handle_cast(:clear_history, state) do

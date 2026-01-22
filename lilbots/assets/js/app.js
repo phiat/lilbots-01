@@ -111,7 +111,8 @@ const Hooks = {
   }
 }
 
-const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
+const csrfTokenMeta = document.querySelector("meta[name='csrf-token']")
+const csrfToken = csrfTokenMeta ? csrfTokenMeta.getAttribute("content") : null
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},

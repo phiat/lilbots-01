@@ -142,7 +142,14 @@ defmodule LilbotsWeb.DashboardLive do
   end
 
   def handle_event("select_preset", %{"preset" => preset_id}, socket) do
-    case Presets.get(String.to_existing_atom(preset_id)) do
+    preset_atom =
+      try do
+        String.to_existing_atom(preset_id)
+      rescue
+        ArgumentError -> nil
+      end
+
+    case preset_atom && Presets.get(preset_atom) do
       {:ok, preset} ->
         new_agent = %{
           name: preset.name,
@@ -152,7 +159,7 @@ defmodule LilbotsWeb.DashboardLive do
         }
         {:noreply, assign(socket, :new_agent, new_agent)}
 
-      {:error, :not_found} ->
+      _ ->
         {:noreply, socket}
     end
   end
@@ -290,12 +297,12 @@ defmodule LilbotsWeb.DashboardLive do
     {:noreply, assign(socket, :fleet_config, fleet_config)}
   end
 
-  def handle_event("assign_agent_group", %{"agent_id" => agent_id, "group" => ""}, socket) do
+  def handle_event("assign_agent_group", %{"agent-id" => agent_id, "group" => ""}, socket) do
     fleet_config = Fleet.assign_agent_to_group(socket.assigns.fleet_config, agent_id, nil)
     {:noreply, assign(socket, :fleet_config, fleet_config)}
   end
 
-  def handle_event("assign_agent_group", %{"agent_id" => agent_id, "group" => group}, socket) do
+  def handle_event("assign_agent_group", %{"agent-id" => agent_id, "group" => group}, socket) do
     fleet_config = Fleet.assign_agent_to_group(socket.assigns.fleet_config, agent_id, group)
     # Also ensure the group exists in config
     fleet_config = Fleet.add_group(fleet_config, group)
@@ -475,6 +482,7 @@ defmodule LilbotsWeb.DashboardLive do
             <!-- Mobile sidebar toggle -->
             <button
               phx-click="toggle_sidebar"
+              aria-label="Toggle sidebar menu"
               class="lg:hidden neo-btn px-3 py-2 bg-[#111118] text-[#00ffff] border-[#00ffff] rounded"
             >
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -709,6 +717,7 @@ defmodule LilbotsWeb.DashboardLive do
                     <button
                       phx-click="remove_agent"
                       phx-value-id={agent.id}
+                      aria-label={"Remove agent #{agent.name}"}
                       class="w-8 h-8 flex items-center justify-center text-gray-600 hover:text-[#ff4444] hover:bg-[#ff4444]/10 border border-transparent hover:border-[#ff4444] transition-all touch-target"
                     >
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -821,6 +830,7 @@ defmodule LilbotsWeb.DashboardLive do
                     </h2>
                     <button
                       phx-click="deselect_agent"
+                      aria-label="Close agent configuration panel"
                       class="w-6 h-6 flex items-center justify-center text-gray-500 hover:text-white transition-colors"
                     >
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -866,18 +876,17 @@ defmodule LilbotsWeb.DashboardLive do
                         <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
                           Group
                         </label>
-                        <form phx-change="assign_agent_group">
-                          <input type="hidden" name="agent_id" value={agent.id} />
-                          <select
-                            name="group"
-                            class="neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm cursor-pointer border-[#aa66ff]/50"
-                          >
-                            <option value="" selected={Fleet.get_agent_group(@fleet_config, agent.id) == nil}>// No Group</option>
-                            <%= for group <- @available_groups do %>
-                              <option value={group} selected={Fleet.get_agent_group(@fleet_config, agent.id) == group}><%= group %></option>
-                            <% end %>
-                          </select>
-                        </form>
+                        <select
+                          name="group"
+                          phx-change="assign_agent_group"
+                          phx-value-agent-id={agent.id}
+                          class="neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm cursor-pointer border-[#aa66ff]/50"
+                        >
+                          <option value="" selected={Fleet.get_agent_group(@fleet_config, agent.id) == nil}>// No Group</option>
+                          <%= for group <- @available_groups do %>
+                            <option value={group} selected={Fleet.get_agent_group(@fleet_config, agent.id) == group}><%= group %></option>
+                          <% end %>
+                        </select>
                         <p class="text-xs text-gray-600 mt-1 font-mono">
                           Assign to a group for shared prompts
                         </p>

@@ -24,12 +24,44 @@ defmodule Lilbots.Orchestrator do
       end)
     end)
 
-    # Wait for all responses
-    results = Task.await_many(tasks, timeout + 5_000)
+    # Wait for all responses with proper error handling
+    # Task.await_many can raise if tasks crash, so we use safe_await_many
+    results = safe_await_many(tasks, timeout + 5_000)
 
-    # Build result map
-    Enum.into(results, %{}, fn {agent_id, result} ->
-      {agent_id, result}
+    # Build result map, handling both success and error cases
+    Enum.into(results, %{}, fn
+      {agent_id, {:ok, response}} ->
+        {agent_id, {:ok, response}}
+
+      {agent_id, {:error, reason}} ->
+        Logger.warning("Agent #{agent_id} returned error: #{inspect(reason)}")
+        {agent_id, {:error, reason}}
+    end)
+  end
+
+  # Safely await multiple tasks, catching crashes and timeouts
+  defp safe_await_many(tasks, timeout) do
+    Enum.map(tasks, fn task ->
+      try do
+        case Task.yield(task, timeout) || Task.shutdown(task) do
+          {:ok, result} ->
+            result
+
+          {:exit, reason} ->
+            # Task crashed - extract agent_id from task info if possible
+            Logger.error("Task crashed: #{inspect(reason)}")
+            {:unknown, {:error, {:task_crashed, reason}}}
+
+          nil ->
+            # Task timed out and was shut down
+            Logger.warning("Task timed out")
+            {:unknown, {:error, :timeout}}
+        end
+      rescue
+        e ->
+          Logger.error("Error awaiting task: #{inspect(e)}")
+          {:unknown, {:error, {:exception, e}}}
+      end
     end)
   end
 
@@ -44,12 +76,25 @@ defmodule Lilbots.Orchestrator do
 
     # Build context string from previous responses
     context_str = if map_size(context) > 0 do
-      context_lines = Enum.map_join(context, "\n", fn {id, {:ok, resp}} ->
-        state = Agent.get_state(id)
-        name = if is_map(state), do: state.name, else: id
-        "[#{name}]: #{resp}"
-      end)
-      "Previous responses:\n#{context_lines}\n\n"
+      context_lines =
+        context
+        |> Enum.filter(fn
+          {_id, {:ok, _resp}} -> true
+          {_id, {:error, _reason}} -> false
+        end)
+        |> Enum.map_join("\n", fn {id, {:ok, resp}} ->
+          case Agent.get_state(id) do
+            {:error, :not_found} -> "[#{id}]: #{resp}"
+            state when is_map(state) -> "[#{state.name}]: #{resp}"
+            _ -> "[#{id}]: #{resp}"
+          end
+        end)
+
+      if context_lines == "" do
+        ""
+      else
+        "Previous responses:\n#{context_lines}\n\n"
+      end
     else
       ""
     end
