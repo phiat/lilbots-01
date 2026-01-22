@@ -519,3 +519,37 @@
 .terminal-flicker {
   animation: subtleFlicker 4s linear infinite;
 }
+
+/* Tutorial Highlight Effect */
+@keyframes tutorialHighlight {
+  0%, 100% {
+    box-shadow: 0 0 0 4px rgba(255, 170, 0, 0.6), 0 0 30px rgba(255, 170, 0, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(255, 170, 0, 0.4), 0 0 50px rgba(255, 170, 0, 0.3);
+  }
+}
+
+.tutorial-highlight {
+  position: relative;
+  z-index: 99;
+  animation: tutorialHighlight 1.5s ease-in-out infinite;
+  outline: 3px solid var(--neo-amber);
+  outline-offset: 4px;
+}
+
+/* Tutorial Modal Animation */
+@keyframes tutorialModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+#tutorial-modal > div:last-child {
+  animation: tutorialModalIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

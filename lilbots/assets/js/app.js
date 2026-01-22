@@ -25,11 +25,97 @@ import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/lilbots"
 import topbar from "../vendor/topbar"
 
+// Custom hooks for Lilbots
+const Hooks = {
+  CopyToClipboard: {
+    mounted() {
+      this.el.addEventListener("click", () => {
+        const content = this.el.dataset.content
+        navigator.clipboard.writeText(content).then(() => {
+          // Visual feedback - change button text temporarily
+          const originalText = this.el.innerText
+          this.el.innerText = "COPIED!"
+          this.el.classList.remove("text-[#aa66ff]", "border-[#aa66ff]")
+          this.el.classList.add("text-[#00ff88]", "border-[#00ff88]")
+          setTimeout(() => {
+            this.el.innerText = originalText
+            this.el.classList.remove("text-[#00ff88]", "border-[#00ff88]")
+            this.el.classList.add("text-[#aa66ff]", "border-[#aa66ff]")
+          }, 1500)
+        }).catch(err => {
+          console.error("Failed to copy text: ", err)
+          this.el.innerText = "ERROR"
+          setTimeout(() => {
+            this.el.innerText = "COPY"
+          }, 1500)
+        })
+      })
+    }
+  },
+
+  // Tutorial hook - shows tutorial on first visit
+  Tutorial: {
+    mounted() {
+      const tutorialCompleted = localStorage.getItem("lilbots_tutorial_completed")
+      if (!tutorialCompleted) {
+        // Show tutorial on first visit by triggering the show_tutorial event
+        this.pushEvent("show_tutorial", {})
+      }
+    }
+  },
+
+  // Tutorial highlight hook - highlights UI elements during tutorial
+  TutorialHighlight: {
+    mounted() {
+      this.highlightElement = null
+      this.updateHighlight()
+    },
+
+    updated() {
+      this.updateHighlight()
+    },
+
+    destroyed() {
+      this.removeHighlight()
+      // Mark tutorial as completed when modal is destroyed (user finished/skipped)
+      localStorage.setItem("lilbots_tutorial_completed", "true")
+    },
+
+    updateHighlight() {
+      const selector = this.el.dataset.selector
+      this.removeHighlight()
+
+      if (selector) {
+        const targetEl = document.querySelector(selector)
+        if (targetEl) {
+          // Add highlight ring effect
+          this.highlightElement = targetEl
+          targetEl.classList.add("tutorial-highlight")
+
+          // Scroll element into view smoothly
+          targetEl.scrollIntoView({ behavior: "smooth", block: "center" })
+        }
+      }
+    },
+
+    removeHighlight() {
+      if (this.highlightElement) {
+        this.highlightElement.classList.remove("tutorial-highlight")
+        this.highlightElement = null
+      }
+      // Also clean up any lingering highlights
+      document.querySelectorAll(".tutorial-highlight").forEach(el => {
+        el.classList.remove("tutorial-highlight")
+      })
+    }
+  }
+}
+
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks},
+  hooks: {...colocatedHooks, ...Hooks},
 })
 
 // Show progress bar on live navigation and form submits

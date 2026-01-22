@@ -66,9 +66,23 @@ defmodule Lilbots.Agent do
     GenServer.cast(via_tuple(agent_id), {:chat, message, self()})
   end
 
-  @doc "Send a message and wait for response (sync)"
-  def chat_sync(agent_id, message, timeout \\ 60_000) do
-    GenServer.call(via_tuple(agent_id), {:chat_sync, message}, timeout)
+  @doc """
+  Send a message and wait for response (sync).
+
+  Options:
+    - :timeout - timeout in milliseconds (default: 60_000)
+    - :prompt_prefix - optional prefix to prepend to the system prompt (for fleet/group prompts)
+  """
+  def chat_sync(agent_id, message, opts \\ [])
+
+  def chat_sync(agent_id, message, timeout) when is_integer(timeout) do
+    chat_sync(agent_id, message, timeout: timeout)
+  end
+
+  def chat_sync(agent_id, message, opts) when is_list(opts) do
+    timeout = Keyword.get(opts, :timeout, 60_000)
+    prompt_prefix = Keyword.get(opts, :prompt_prefix)
+    GenServer.call(via_tuple(agent_id), {:chat_sync, message, prompt_prefix}, timeout)
   catch
     :exit, _ -> {:error, :not_found}
   end
@@ -140,16 +154,17 @@ defmodule Lilbots.Agent do
     {:reply, state.messages, state}
   end
 
-  def handle_call({:chat_sync, message}, _from, state) do
+  def handle_call({:chat_sync, message, prompt_prefix}, _from, state) do
     state = %{state | status: :thinking}
     Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_status, state.id, :thinking})
 
     # Add user message to history
     messages = state.messages ++ [%{role: "user", content: message}]
 
-    # Build full message list with system prompt
+    # Build full message list with system prompt (including optional prefix)
+    system_prompt = build_system_prompt(state, prompt_prefix)
     full_messages = [
-      %{role: "system", content: build_system_prompt(state)}
+      %{role: "system", content: system_prompt}
       | Enum.take(messages, -state.message_window)
     ]
 
@@ -206,7 +221,7 @@ defmodule Lilbots.Agent do
     {:via, Registry, {Lilbots.AgentRegistry, agent_id}}
   end
 
-  defp build_system_prompt(state) do
+  defp build_system_prompt(state, prompt_prefix \\ nil) do
     traits_text = if map_size(state.traits) > 0 do
       trait_list = Enum.map_join(state.traits, ", ", fn {k, v} -> "#{k}: #{v}" end)
       "\n\nYour traits: #{trait_list}"
@@ -214,6 +229,13 @@ defmodule Lilbots.Agent do
       ""
     end
 
-    state.system_prompt <> traits_text
+    base_prompt = state.system_prompt <> traits_text
+
+    # Prepend fleet/group prefix if provided
+    case prompt_prefix do
+      nil -> base_prompt
+      "" -> base_prompt
+      prefix -> prefix <> "\n\n" <> base_prompt
+    end
   end
 end

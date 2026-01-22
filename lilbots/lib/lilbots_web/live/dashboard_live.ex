@@ -1,9 +1,83 @@
 defmodule LilbotsWeb.DashboardLive do
   use LilbotsWeb, :live_view
 
-  alias Lilbots.{Agent, AgentSupervisor, Orchestrator}
+  alias Lilbots.{Agent, AgentSupervisor, Fleet, Presets}
 
   @max_agents 10
+  @build_timestamp NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second) |> NaiveDateTime.to_string()
+
+  @tutorial_steps [
+    %{
+      id: 1,
+      title: "WELCOME TO LILBOTS CONTROL SYSTEM",
+      description: "This is your command center for managing multiple AI agents. Each agent operates independently with its own model, personality, and conversation history. Let's walk through the key features of this control interface.",
+      highlight_selector: nil,
+      icon: "terminal"
+    },
+    %{
+      id: 2,
+      title: "SYSTEM STATUS BAR",
+      description: "The status bar displays real-time information about your deployed units. Monitor active agent count, status breakdown (idle, processing, error), and system capacity at a glance.",
+      highlight_selector: "[data-tutorial='status-bar']",
+      icon: "chart"
+    },
+    %{
+      id: 3,
+      title: "QUICK SPAWN",
+      description: "Deploy a new agent instantly with randomized parameters. Quick spawn creates a unit with default settings and an auto-generated designation. Ideal for rapid prototyping and testing.",
+      highlight_selector: "[data-tutorial='quick-spawn']",
+      icon: "bolt"
+    },
+    %{
+      id: 4,
+      title: "CONFIG NEW",
+      description: "Create a fully customized agent. Choose from preset personality templates, select your preferred model architecture, set a custom system directive, and fine-tune the entropy (temperature) level.",
+      highlight_selector: "[data-tutorial='config-new']",
+      icon: "gear"
+    },
+    %{
+      id: 5,
+      title: "AGENT GRID",
+      description: "Your deployed units appear here as interactive cards. Each card displays the agent's designation, model, status indicator, and a preview of their last response. Click any card to access its configuration panel.",
+      highlight_selector: "[data-tutorial='agent-grid']",
+      icon: "grid"
+    },
+    %{
+      id: 6,
+      title: "AGENT CONFIGURATION PANEL",
+      description: "When you select an agent, this panel lets you modify its parameters in real-time. Update the designation, swap models, rewrite the system directive, adjust entropy levels, or clear the memory buffer.",
+      highlight_selector: "[data-tutorial='config-panel']",
+      icon: "sliders"
+    },
+    %{
+      id: 7,
+      title: "BROADCAST COMMAND",
+      description: "Send a single message to ALL active agents simultaneously. Each agent will process the message independently based on its unique configuration. Results appear in the response panel below.",
+      highlight_selector: "[data-tutorial='broadcast-panel']",
+      icon: "broadcast"
+    },
+    %{
+      id: 8,
+      title: "RESULTS PANEL",
+      description: "After executing a broadcast, all agent responses are collected here. Compare outputs side-by-side, view response times, and copy individual responses to your clipboard.",
+      highlight_selector: "[data-tutorial='results-panel']",
+      icon: "output"
+    },
+    %{
+      id: 9,
+      title: "TIPS AND BEST PRACTICES",
+      description: "// Deploy diverse agents with different models and prompts for varied perspectives.\n// Use lower entropy (0.0-0.3) for factual tasks, higher (0.7-1.2) for creative output.\n// Clear memory buffers periodically to reset conversation context.\n// Monitor status indicators - amber means processing, red indicates errors.",
+      highlight_selector: nil,
+      icon: "lightbulb"
+    },
+    %{
+      id: 10,
+      title: "MISSION BRIEFING COMPLETE",
+      description: "You're ready to command your AI fleet. Deploy agents, configure their parameters, and broadcast messages to see them respond in parallel. Click the [?] HELP button in the header anytime to revisit this guide. Good luck, operator.",
+      highlight_selector: nil,
+      icon: "check"
+    }
+  ]
 
   @impl true
   def mount(_params, _session, socket) do
@@ -16,14 +90,23 @@ defmodule LilbotsWeb.DashboardLive do
     {:ok,
      socket
      |> assign(:agents, agents)
+     |> assign(:max_agents, @max_agents)
      |> assign(:step_message, "")
      |> assign(:step_results, %{})
+     |> assign(:step_timings, %{})
+     |> assign(:last_step_message, nil)
      |> assign(:stepping, false)
      |> assign(:selected_agent, nil)
      |> assign(:show_new_agent_form, false)
      |> assign(:new_agent, default_agent_config())
      |> assign(:sidebar_open, false)
-     |> assign(:connected_at, DateTime.utc_now())}
+     |> assign(:connected_at, DateTime.utc_now())
+     |> assign(:build_timestamp, @build_timestamp)
+     |> assign(:show_tutorial, false)
+     |> assign(:tutorial_step, 1)
+     |> assign(:tutorial_steps, @tutorial_steps)
+     |> assign(:fleet_config, Fleet.default_config())
+     |> assign(:available_groups, Fleet.available_groups())}
   end
 
   @impl true
@@ -52,6 +135,26 @@ defmodule LilbotsWeb.DashboardLive do
       temperature: parse_float(params["temperature"], 0.7)
     }
     {:noreply, assign(socket, :new_agent, new_agent)}
+  end
+
+  def handle_event("select_preset", %{"preset" => "custom"}, socket) do
+    {:noreply, assign(socket, :new_agent, default_agent_config())}
+  end
+
+  def handle_event("select_preset", %{"preset" => preset_id}, socket) do
+    case Presets.get(String.to_existing_atom(preset_id)) do
+      {:ok, preset} ->
+        new_agent = %{
+          name: preset.name,
+          model: socket.assigns.new_agent.model,
+          system_prompt: String.trim(preset.system_prompt),
+          temperature: preset.temperature
+        }
+        {:noreply, assign(socket, :new_agent, new_agent)}
+
+      {:error, :not_found} ->
+        {:noreply, socket}
+    end
   end
 
   def handle_event("create_agent", _params, socket) do
@@ -128,10 +231,113 @@ defmodule LilbotsWeb.DashboardLive do
     {:noreply, socket}
   end
 
+  def handle_event("clear_results", _params, socket) do
+    {:noreply, assign(socket, step_results: %{}, step_timings: %{}, last_step_message: nil)}
+  end
+
+  def handle_event("show_tutorial", _params, socket) do
+    {:noreply, assign(socket, show_tutorial: true, tutorial_step: 1)}
+  end
+
+  def handle_event("hide_tutorial", _params, socket) do
+    {:noreply, assign(socket, show_tutorial: false)}
+  end
+
+  def handle_event("tutorial_next", _params, socket) do
+    total_steps = length(@tutorial_steps)
+    current_step = socket.assigns.tutorial_step
+
+    if current_step >= total_steps do
+      {:noreply, assign(socket, show_tutorial: false)}
+    else
+      {:noreply, assign(socket, tutorial_step: current_step + 1)}
+    end
+  end
+
+  def handle_event("tutorial_prev", _params, socket) do
+    current_step = socket.assigns.tutorial_step
+
+    if current_step > 1 do
+      {:noreply, assign(socket, tutorial_step: current_step - 1)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("tutorial_goto", %{"step" => step}, socket) do
+    step_num = String.to_integer(step)
+    total_steps = length(@tutorial_steps)
+
+    if step_num >= 1 and step_num <= total_steps do
+      {:noreply, assign(socket, tutorial_step: step_num)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("tutorial_complete", _params, socket) do
+    {:noreply, assign(socket, show_tutorial: false)}
+  end
+
+  # Fleet/Group event handlers
+  def handle_event("update_fleet_prompt", %{"fleet_prompt" => prompt}, socket) do
+    fleet_config = Fleet.update_fleet_prompt(socket.assigns.fleet_config, prompt)
+    {:noreply, assign(socket, :fleet_config, fleet_config)}
+  end
+
+  def handle_event("toggle_fleet_prompt", _params, socket) do
+    fleet_config = Fleet.toggle_fleet_prompt(socket.assigns.fleet_config)
+    {:noreply, assign(socket, :fleet_config, fleet_config)}
+  end
+
+  def handle_event("assign_agent_group", %{"agent_id" => agent_id, "group" => ""}, socket) do
+    fleet_config = Fleet.assign_agent_to_group(socket.assigns.fleet_config, agent_id, nil)
+    {:noreply, assign(socket, :fleet_config, fleet_config)}
+  end
+
+  def handle_event("assign_agent_group", %{"agent_id" => agent_id, "group" => group}, socket) do
+    fleet_config = Fleet.assign_agent_to_group(socket.assigns.fleet_config, agent_id, group)
+    # Also ensure the group exists in config
+    fleet_config = Fleet.add_group(fleet_config, group)
+    {:noreply, assign(socket, :fleet_config, fleet_config)}
+  end
+
+  def handle_event("update_group_prompt", %{"group" => group, "prompt" => prompt}, socket) do
+    fleet_config = Fleet.update_group_prompt(socket.assigns.fleet_config, group, prompt)
+    {:noreply, assign(socket, :fleet_config, fleet_config)}
+  end
+
+  def handle_event("toggle_group", %{"group" => group}, socket) do
+    fleet_config = Fleet.toggle_group(socket.assigns.fleet_config, group)
+    {:noreply, assign(socket, :fleet_config, fleet_config)}
+  end
+
   @impl true
   def handle_info({:run_step, message}, socket) do
-    results = Orchestrator.step(message)
-    {:noreply, assign(socket, step_results: results, stepping: false)}
+    agents = socket.assigns.agents
+    fleet_config = socket.assigns.fleet_config
+
+    # Track timing for each agent by running them sequentially with timing
+    # Apply fleet/group prompt prefix to each agent
+    results_with_timing =
+      agents
+      |> Enum.map(fn agent ->
+        prompt_prefix = Fleet.build_prompt_prefix(fleet_config, agent.id)
+        agent_start = System.monotonic_time(:millisecond)
+        result = Agent.chat_sync(agent.id, message, prompt_prefix: prompt_prefix)
+        agent_end = System.monotonic_time(:millisecond)
+        {agent.id, result, agent_end - agent_start}
+      end)
+
+    results = Map.new(results_with_timing, fn {id, result, _time} -> {id, result} end)
+    timings = Map.new(results_with_timing, fn {id, _result, time} -> {id, time} end)
+
+    {:noreply, assign(socket,
+      step_results: results,
+      step_timings: timings,
+      last_step_message: message,
+      stepping: false
+    )}
   end
 
   def handle_info({:agent_created, _agent}, socket) do
@@ -215,6 +421,14 @@ defmodule LilbotsWeb.DashboardLive do
     Calendar.strftime(dt, "%H:%M:%S")
   end
 
+  defp format_response_time(nil), do: "---"
+  defp format_response_time(ms) when ms < 1000, do: "#{ms}ms"
+  defp format_response_time(ms), do: "#{Float.round(ms / 1000, 2)}s"
+
+  defp get_current_tutorial_step(steps, step_num) do
+    Enum.find(steps, fn s -> s.id == step_num end) || List.first(steps)
+  end
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -248,6 +462,16 @@ defmodule LilbotsWeb.DashboardLive do
               <span><%= format_timestamp(@connected_at) %> UTC</span>
             </div>
 
+            <!-- Help Button -->
+            <button
+              phx-click="show_tutorial"
+              id="tutorial-trigger"
+              phx-hook="Tutorial"
+              class="neo-btn px-3 py-2 bg-[#ffaa00]/10 text-[#ffaa00] border-[#ffaa00] font-mono text-sm uppercase tracking-wider rounded-none touch-target"
+            >
+              [?] HELP
+            </button>
+
             <!-- Mobile sidebar toggle -->
             <button
               phx-click="toggle_sidebar"
@@ -263,7 +487,7 @@ defmodule LilbotsWeb.DashboardLive do
 
       <div class="max-w-7xl mx-auto px-4 py-6 md:px-6">
         <!-- System Status Bar -->
-        <div class="mb-6 p-4 neo-panel rounded-none flex flex-wrap items-center justify-between gap-4">
+        <div data-tutorial="status-bar" class="mb-6 p-4 neo-panel rounded-none flex flex-wrap items-center justify-between gap-4">
           <div class="flex items-center gap-6 flex-wrap">
             <!-- Agent Count -->
             <div class="flex items-center gap-3">
@@ -303,6 +527,7 @@ defmodule LilbotsWeb.DashboardLive do
           <div class="flex gap-2 flex-wrap">
             <button
               phx-click="spawn_agent"
+              data-tutorial="quick-spawn"
               class="neo-btn px-4 py-2 bg-[#00ffff]/10 text-[#00ffff] border-[#00ffff] font-mono text-sm uppercase tracking-wider rounded-none touch-target disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={length(@agents) >= 10}
             >
@@ -310,6 +535,7 @@ defmodule LilbotsWeb.DashboardLive do
             </button>
             <button
               phx-click="show_new_form"
+              data-tutorial="config-new"
               class="neo-btn px-4 py-2 bg-[#aa66ff]/10 text-[#aa66ff] border-[#aa66ff] font-mono text-sm uppercase tracking-wider rounded-none touch-target disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={length(@agents) >= 10}
             >
@@ -342,7 +568,31 @@ defmodule LilbotsWeb.DashboardLive do
               </div>
               <form phx-change="update_new_agent" phx-submit="create_agent">
                 <div class="space-y-5">
+                  <!-- Preset Selector -->
                   <div>
+                    <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                      Preset Template
+                    </label>
+                    <select
+                      name="preset"
+                      phx-change="select_preset"
+                      class="neo-input w-full bg-[#0a0a0f] rounded-none px-4 py-3 text-gray-100 font-mono cursor-pointer"
+                    >
+                      <option value="custom">// Custom Configuration</option>
+                      <%= for category <- Presets.categories() do %>
+                        <optgroup label={category |> Atom.to_string() |> String.upcase()}>
+                          <%= for preset <- Presets.by_category(category) do %>
+                            <option value={preset.id}><%= preset.name %> - <%= preset.description %></option>
+                          <% end %>
+                        </optgroup>
+                      <% end %>
+                    </select>
+                    <p class="text-xs text-gray-600 mt-1 font-mono">
+                      Select a preset to auto-fill configuration
+                    </p>
+                  </div>
+
+                  <div class="border-t border-[#2a2a35] pt-5">
                     <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
                       Designation (Optional)
                     </label>
@@ -421,7 +671,7 @@ defmodule LilbotsWeb.DashboardLive do
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <!-- Agent Grid -->
-          <div class="lg:col-span-2 space-y-4">
+          <div data-tutorial="agent-grid" class="lg:col-span-2 space-y-4">
             <div class="flex items-center justify-between">
               <h2 class="text-sm font-mono text-gray-500 uppercase tracking-wider flex items-center gap-2">
                 <span class="w-2 h-2 bg-[#00ffff]"></span>
@@ -447,6 +697,12 @@ defmodule LilbotsWeb.DashboardLive do
                       <div class="flex items-center gap-2 mb-1">
                         <h3 class="font-bold text-lg text-gray-100 truncate"><%= agent.name %></h3>
                         <span class={"status-indicator w-2 h-2 rounded-full " <> status_color(agent.status)}></span>
+                        <!-- Group Badge -->
+                        <%= if group = Fleet.get_agent_group(@fleet_config, agent.id) do %>
+                          <span class="px-1.5 py-0.5 bg-[#aa66ff]/20 text-[#aa66ff] text-xs font-mono border border-[#aa66ff]/30">
+                            <%= group %>
+                          </span>
+                        <% end %>
                       </div>
                       <p class="text-xs font-mono text-[#00ffff]/70 truncate"><%= agent.model %></p>
                     </div>
@@ -557,7 +813,7 @@ defmodule LilbotsWeb.DashboardLive do
             <%= if @selected_agent do %>
               <% agent = Enum.find(@agents, & &1.id == @selected_agent) %>
               <%= if agent do %>
-                <div class="neo-panel p-4 corner-brackets">
+                <div data-tutorial="config-panel" class="neo-panel p-4 corner-brackets">
                   <div class="flex justify-between items-center mb-4">
                     <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider flex items-center gap-2">
                       <span class="w-2 h-2 bg-[#00ffff]"></span>
@@ -605,6 +861,27 @@ defmodule LilbotsWeb.DashboardLive do
                           <% end %>
                         </select>
                       </div>
+                      <!-- Group Selector -->
+                      <div>
+                        <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                          Group
+                        </label>
+                        <form phx-change="assign_agent_group">
+                          <input type="hidden" name="agent_id" value={agent.id} />
+                          <select
+                            name="group"
+                            class="neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm cursor-pointer border-[#aa66ff]/50"
+                          >
+                            <option value="" selected={Fleet.get_agent_group(@fleet_config, agent.id) == nil}>// No Group</option>
+                            <%= for group <- @available_groups do %>
+                              <option value={group} selected={Fleet.get_agent_group(@fleet_config, agent.id) == group}><%= group %></option>
+                            <% end %>
+                          </select>
+                        </form>
+                        <p class="text-xs text-gray-600 mt-1 font-mono">
+                          Assign to a group for shared prompts
+                        </p>
+                      </div>
                       <div>
                         <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
                           System Directive
@@ -643,8 +920,92 @@ defmodule LilbotsWeb.DashboardLive do
               <% end %>
             <% end %>
 
-            <!-- Step Execution Panel -->
+            <!-- Fleet Config Panel -->
             <div class="neo-panel p-4 corner-brackets">
+              <h2 class="text-sm font-mono text-[#aa66ff] uppercase tracking-wider flex items-center gap-2 mb-4">
+                <span class="w-2 h-2 bg-[#aa66ff]"></span>
+                FLEET CONFIG
+              </h2>
+              <p class="text-xs text-gray-500 mb-4 font-mono">
+                Global prompt prefix applied to all agents.
+              </p>
+
+              <!-- Fleet Prompt Toggle -->
+              <div class="flex items-center justify-between mb-3">
+                <label class="text-xs font-mono text-gray-500 uppercase tracking-wider">
+                  Fleet Prompt
+                </label>
+                <button
+                  phx-click="toggle_fleet_prompt"
+                  class={"neo-btn px-3 py-1 font-mono text-xs uppercase tracking-wider rounded-none " <>
+                    if(@fleet_config.fleet_prompt_enabled,
+                      do: "bg-[#00ff88]/10 text-[#00ff88] border-[#00ff88]",
+                      else: "bg-[#2a2a35]/50 text-gray-500 border-[#2a2a35]")}
+                >
+                  <%= if @fleet_config.fleet_prompt_enabled, do: "[ON]", else: "[OFF]" %>
+                </button>
+              </div>
+
+              <!-- Fleet Prompt Textarea -->
+              <form phx-change="update_fleet_prompt">
+                <textarea
+                  name="fleet_prompt"
+                  rows="3"
+                  placeholder="Enter fleet-wide system prompt prefix..."
+                  class={"neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm resize-none placeholder:text-gray-600 " <>
+                    if(@fleet_config.fleet_prompt_enabled, do: "border-[#aa66ff]", else: "opacity-50")}
+                ><%= @fleet_config.fleet_prompt %></textarea>
+              </form>
+
+              <!-- Active Groups Summary -->
+              <% active_groups = Fleet.active_groups(@fleet_config) %>
+              <%= if length(active_groups) > 0 do %>
+                <div class="mt-4 pt-3 border-t border-[#2a2a35]">
+                  <div class="text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                    Active Groups
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    <%= for group <- active_groups do %>
+                      <span class="px-2 py-1 bg-[#aa66ff]/10 text-[#aa66ff] text-xs font-mono border border-[#aa66ff]/30">
+                        <%= group %> (<%= length(Fleet.agents_in_group(@fleet_config, group)) %>)
+                      </span>
+                    <% end %>
+                  </div>
+                </div>
+              <% end %>
+
+              <!-- Group Prompt Config (expandable for active groups) -->
+              <%= for group <- active_groups do %>
+                <div class="mt-3 p-2 bg-[#0a0a0f] border border-[#2a2a35]">
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-mono text-[#aa66ff]"><%= group %></span>
+                    <% group_config = Map.get(@fleet_config.groups, group, %{enabled: true}) %>
+                    <button
+                      phx-click="toggle_group"
+                      phx-value-group={group}
+                      class={"px-2 py-0.5 font-mono text-xs rounded-none " <>
+                        if(Map.get(group_config, :enabled, true),
+                          do: "text-[#00ff88]",
+                          else: "text-gray-500")}
+                    >
+                      <%= if Map.get(group_config, :enabled, true), do: "ON", else: "OFF" %>
+                    </button>
+                  </div>
+                  <form phx-change="update_group_prompt">
+                    <input type="hidden" name="group" value={group} />
+                    <textarea
+                      name="prompt"
+                      rows="2"
+                      placeholder="Group prompt prefix..."
+                      class="neo-input w-full bg-[#111118] rounded-none px-2 py-1 text-gray-100 font-mono text-xs resize-none placeholder:text-gray-600"
+                    ><%= Map.get(Map.get(@fleet_config.groups, group, %{}), :prompt, "") %></textarea>
+                  </form>
+                </div>
+              <% end %>
+            </div>
+
+            <!-- Step Execution Panel -->
+            <div data-tutorial="broadcast-panel" class="neo-panel p-4 corner-brackets">
               <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider flex items-center gap-2 mb-4">
                 <span class="w-2 h-2 bg-[#00ffff]"></span>
                 BROADCAST COMMAND
@@ -723,13 +1084,249 @@ defmodule LilbotsWeb.DashboardLive do
           </div>
         </div>
 
+        <!-- Results Panel - Shows after step execution -->
+        <%= if map_size(@step_results) > 0 do %>
+          <div data-tutorial="results-panel" class="mt-8 neo-panel p-6 corner-brackets cascade-reveal">
+            <!-- Results Header -->
+            <div class="flex items-center justify-between mb-6">
+              <div class="flex items-center gap-3">
+                <h2 class="text-lg font-mono text-[#00ff88] uppercase tracking-wider flex items-center gap-2">
+                  <span class="w-3 h-3 bg-[#00ff88]"></span>
+                  RESULTS PANEL
+                </h2>
+                <span class="text-xs font-mono text-gray-500">
+                  <%= map_size(@step_results) %> RESPONSE<%= if map_size(@step_results) != 1, do: "S" %>
+                </span>
+              </div>
+              <button
+                phx-click="clear_results"
+                class="neo-btn px-4 py-2 bg-[#ff4444]/10 text-[#ff4444] border-[#ff4444] font-mono text-sm uppercase tracking-wider rounded-none"
+              >
+                [X] CLEAR RESULTS
+              </button>
+            </div>
+
+            <!-- Command Display -->
+            <%= if @last_step_message do %>
+              <div class="mb-6 p-4 bg-[#0a0a0f] border-l-4 border-[#00ffff]">
+                <div class="text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">COMMAND EXECUTED</div>
+                <div class="text-sm font-mono text-[#00ffff]"><%= @last_step_message %></div>
+              </div>
+            <% end %>
+
+            <!-- Agent Responses -->
+            <div class="space-y-4">
+              <%= for agent <- @agents do %>
+                <%= if result = @step_results[agent.id] do %>
+                  <div class="neo-panel p-4 bg-[#0a0a0f] cascade-reveal">
+                    <!-- Agent Response Header -->
+                    <div class="flex items-center justify-between mb-3 pb-3 border-b border-[#2a2a35]">
+                      <div class="flex items-center gap-3">
+                        <div class="flex items-center gap-2">
+                          <span class={"w-2 h-2 rounded-full " <>
+                            case result do
+                              {:ok, _} -> "bg-[#00ff88]"
+                              {:error, _} -> "bg-[#ff4444]"
+                            end}></span>
+                          <span class="font-bold text-gray-100"><%= agent.name %></span>
+                        </div>
+                        <span class="text-xs font-mono text-gray-500"><%= truncate_id(agent.id) %></span>
+                        <span class="text-xs font-mono text-[#00ffff]/70"><%= agent.model %></span>
+                      </div>
+                      <div class="flex items-center gap-3">
+                        <!-- Response Time -->
+                        <div class="text-xs font-mono text-gray-500">
+                          <span class="text-gray-600">TIME:</span>
+                          <span class="text-[#ffaa00] ml-1"><%= format_response_time(@step_timings[agent.id]) %></span>
+                        </div>
+                        <!-- Copy Button -->
+                        <button
+                          id={"copy-btn-#{agent.id}"}
+                          phx-hook="CopyToClipboard"
+                          data-content={case result do {:ok, r} -> r; {:error, e} -> inspect(e) end}
+                          class="neo-btn px-3 py-1 bg-[#aa66ff]/10 text-[#aa66ff] border-[#aa66ff] font-mono text-xs uppercase tracking-wider rounded-none hover:bg-[#aa66ff]/20 transition-colors"
+                        >
+                          COPY
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- Response Content -->
+                    <%= case result do %>
+                      <% {:ok, resp} -> %>
+                        <div class="max-h-64 overflow-y-auto neo-scrollbar">
+                          <pre class="text-sm text-gray-300 whitespace-pre-wrap font-mono leading-relaxed"><%= resp %></pre>
+                        </div>
+                      <% {:error, err} -> %>
+                        <div class="max-h-64 overflow-y-auto neo-scrollbar">
+                          <div class="text-xs font-mono text-[#ff4444] uppercase tracking-wider mb-2">ERROR RESPONSE</div>
+                          <pre class="text-sm text-[#ff4444] whitespace-pre-wrap font-mono"><%= inspect(err, pretty: true) %></pre>
+                        </div>
+                    <% end %>
+                  </div>
+                <% end %>
+              <% end %>
+            </div>
+          </div>
+        <% end %>
+
         <!-- Footer -->
-        <footer class="mt-12 py-4 border-t border-[#2a2a35] text-center">
+        <footer class="mt-12 py-4 border-t border-[#2a2a35] text-center space-y-1">
           <p class="text-xs font-mono text-gray-600">
             LILBOTS CONTROL SYSTEM // PHOENIX LIVEVIEW // ELIXIR OTP
           </p>
+          <p class="text-xs font-mono text-gray-700">
+            BUILD: <span class="text-[#00ffff]/50"><%= @build_timestamp %></span>
+          </p>
         </footer>
       </div>
+
+      <!-- Tutorial Modal -->
+      <%= if @show_tutorial do %>
+        <% current_step = get_current_tutorial_step(@tutorial_steps, @tutorial_step) %>
+        <div
+          id="tutorial-modal"
+          phx-hook="TutorialHighlight"
+          data-selector={current_step.highlight_selector}
+          class="fixed inset-0 z-[100] flex items-center justify-center"
+        >
+          <!-- Dark Overlay -->
+          <div class="absolute inset-0 bg-black/80 backdrop-blur-sm" phx-click="hide_tutorial"></div>
+
+          <!-- Tutorial Content -->
+          <div class="relative z-10 w-full max-w-2xl mx-4 neo-panel p-0 border-2 border-[#ffaa00] shadow-[0_0_30px_rgba(255,170,0,0.3)]">
+            <!-- Header -->
+            <div class="p-4 border-b-2 border-[#2a2a35] bg-[#111118] flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-[#0a0a0f] border-2 border-[#ffaa00] flex items-center justify-center">
+                  <%= case current_step.icon do %>
+                    <% "terminal" -> %>
+                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="square" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                      </svg>
+                    <% "chart" -> %>
+                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="square" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                      </svg>
+                    <% "bolt" -> %>
+                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="square" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                      </svg>
+                    <% "gear" -> %>
+                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="square" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                        <path stroke-linecap="square" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                    <% "grid" -> %>
+                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="square" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                      </svg>
+                    <% "sliders" -> %>
+                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="square" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+                      </svg>
+                    <% "broadcast" -> %>
+                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="square" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
+                      </svg>
+                    <% "output" -> %>
+                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="square" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                      </svg>
+                    <% "lightbulb" -> %>
+                      <svg class="w-5 h-5 text-[#ffaa00]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="square" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                      </svg>
+                    <% "check" -> %>
+                      <svg class="w-5 h-5 text-[#00ff88]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="square" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                    <% _ -> %>
+                      <div class="w-3 h-3 bg-[#ffaa00]"></div>
+                  <% end %>
+                </div>
+                <div>
+                  <div class="text-xs font-mono text-gray-500 uppercase tracking-wider">
+                    MISSION BRIEFING // STEP <%= @tutorial_step %>/<%= length(@tutorial_steps) %>
+                  </div>
+                  <h2 class="text-lg font-bold text-[#ffaa00] font-mono tracking-wide">
+                    <%= current_step.title %>
+                  </h2>
+                </div>
+              </div>
+              <button
+                phx-click="hide_tutorial"
+                class="w-8 h-8 flex items-center justify-center text-gray-500 hover:text-[#ff4444] hover:bg-[#ff4444]/10 border border-[#2a2a35] hover:border-[#ff4444] transition-colors"
+              >
+                X
+              </button>
+            </div>
+
+            <!-- Body -->
+            <div class="p-6 bg-[#0a0a0f]">
+              <div class="min-h-[120px]">
+                <p class="text-gray-300 font-mono text-sm leading-relaxed whitespace-pre-line">
+                  <%= current_step.description %>
+                </p>
+              </div>
+
+              <!-- Progress Dots -->
+              <div class="flex items-center justify-center gap-2 mt-6 pt-6 border-t border-[#2a2a35]">
+                <%= for step <- @tutorial_steps do %>
+                  <button
+                    phx-click="tutorial_goto"
+                    phx-value-step={step.id}
+                    class={"w-3 h-3 border transition-all duration-200 " <>
+                      cond do
+                        step.id == @tutorial_step -> "bg-[#ffaa00] border-[#ffaa00] scale-125"
+                        step.id < @tutorial_step -> "bg-[#00ff88] border-[#00ff88]"
+                        true -> "bg-[#2a2a35] border-[#2a2a35] hover:border-[#ffaa00]/50"
+                      end}
+                  >
+                  </button>
+                <% end %>
+              </div>
+            </div>
+
+            <!-- Footer Navigation -->
+            <div class="p-4 border-t-2 border-[#2a2a35] bg-[#111118] flex items-center justify-between">
+              <button
+                phx-click="tutorial_prev"
+                class={"neo-btn px-4 py-2 font-mono text-sm uppercase tracking-wider rounded-none " <>
+                  if(@tutorial_step > 1,
+                    do: "bg-[#2a2a35]/50 text-gray-400 border-[#2a2a35] hover:border-[#00ffff] hover:text-[#00ffff]",
+                    else: "opacity-30 cursor-not-allowed bg-[#2a2a35]/50 text-gray-600 border-[#2a2a35]")}
+                disabled={@tutorial_step <= 1}
+              >
+                [&lt;] BACK
+              </button>
+
+              <button
+                phx-click="hide_tutorial"
+                class="neo-btn px-4 py-2 bg-[#ff4444]/10 text-[#ff4444] border-[#ff4444] font-mono text-sm uppercase tracking-wider rounded-none"
+              >
+                SKIP TUTORIAL
+              </button>
+
+              <%= if @tutorial_step >= length(@tutorial_steps) do %>
+                <button
+                  phx-click="tutorial_complete"
+                  class="neo-btn px-4 py-2 bg-[#00ff88]/10 text-[#00ff88] border-[#00ff88] font-mono text-sm uppercase tracking-wider rounded-none"
+                >
+                  COMPLETE [X]
+                </button>
+              <% else %>
+                <button
+                  phx-click="tutorial_next"
+                  class="neo-btn px-4 py-2 bg-[#ffaa00]/10 text-[#ffaa00] border-[#ffaa00] font-mono text-sm uppercase tracking-wider rounded-none"
+                >
+                  NEXT [&gt;]
+                </button>
+              <% end %>
+            </div>
+          </div>
+        </div>
+      <% end %>
     </div>
     """
   end
