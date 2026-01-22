@@ -6,12 +6,15 @@ A multi-agent orchestration system built with Phoenix LiveView. Create, configur
 
 ## Features
 
-- **Agent Management**: Spawn up to 12 concurrent AI agents with individual configurations
-- **Presets Library**: 40+ personality presets (philosophers, scientists, characters, specialists)
+- **Agent Management**: Spawn up to 10 concurrent AI agents with individual configurations
+- **Agent-to-Agent Communication**: Connect agents for autonomous conversations with context-aware messaging
+- **Wire Visualization**: Visual cables show agent connections with topology-based routing
+- **Presets Library**: 28 personality presets across 5 categories (historical, fictional, professional, personality, fun)
 - **Fleet Configuration**: Group agents, apply shared prompts, coordinate responses
 - **Real-time Dashboard**: LiveView-powered UI with instant updates
 - **Meta Presets**: Structured multi-agent interaction patterns (Debate, Telephone, Panel, etc.)
-- **Multiple LLM Support**: Groq API integration with model selection per agent
+- **Multiple LLM Support**: Groq/OpenRouter API integration with model selection per agent
+- **Supervised Tasks**: Robust async processing with OTP supervision
 
 ## Quick Start
 
@@ -31,16 +34,18 @@ Visit [`localhost:4000`](http://localhost:4000) to access the dashboard.
 ## Architecture
 
 See [docs/architecture.md](docs/architecture.md) for the full system diagram.
+See [docs/prompt-diagram.md](docs/prompt-diagram.md) for prompt flow details.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                    Phoenix LiveView                         │
-│                   (Dashboard UI)                            │
+│              (Dashboard + Meta Presets UI)                  │
+│                   Wire Visualization                        │
 └─────────────────────┬───────────────────────────────────────┘
                       │ PubSub
 ┌─────────────────────▼───────────────────────────────────────┐
-│                    Orchestrator                             │
-│         (Coordinates multi-agent interactions)              │
+│              Orchestrator / MetaPreset Engine               │
+│    (Coordinates interactions, manages topologies)           │
 └─────────────────────┬───────────────────────────────────────┘
                       │
 ┌─────────────────────▼───────────────────────────────────────┐
@@ -49,14 +54,19 @@ See [docs/architecture.md](docs/architecture.md) for the full system diagram.
 └───┬─────────┬─────────┬─────────┬─────────┬────────────────┘
     │         │         │         │         │
 ┌───▼───┐ ┌───▼───┐ ┌───▼───┐ ┌───▼───┐ ┌───▼───┐
-│Agent 1│ │Agent 2│ │Agent 3│ │Agent 4│ │Agent N│
-│(GenSrv)│ │(GenSrv)│ │(GenSrv)│ │(GenSrv)│ │(GenSrv)│
-└───┬───┘ └───┬───┘ └───┬───┘ └───┬───┘ └───┬───┘
+│Agent 1│◄──────►│Agent 2│◄──────►│Agent 3│ │Agent 4│ │Agent N│
+│(GenSrv)│ PubSub │(GenSrv)│ PubSub │(GenSrv)│ │(GenSrv)│ │(GenSrv)│
+└───┬───┘        └───┬───┘        └───┬───┘ └───┬───┘ └───┬───┘
     └─────────┴─────────┴────┬────┴─────────┘
+                             │
+┌────────────────────────────▼────────────────────────────────┐
+│                    TaskSupervisor                           │
+│           (Supervised async LLM calls)                      │
+└────────────────────────────┬────────────────────────────────┘
                              │
                     ┌────────▼────────┐
                     │    LLM Module   │
-                    │   (Groq API)    │
+                    │  (Groq/OpenRouter)│
                     └─────────────────┘
 ```
 
@@ -64,13 +74,16 @@ See [docs/architecture.md](docs/architecture.md) for the full system diagram.
 
 | Module | Purpose |
 |--------|---------|
-| `Lilbots.Agent` | GenServer managing individual agent state and chat |
+| `Lilbots.Agent` | GenServer managing individual agent state, chat, and connections |
 | `Lilbots.AgentSupervisor` | DynamicSupervisor for agent lifecycle |
 | `Lilbots.Orchestrator` | Coordinates parallel/sequential agent interactions |
 | `Lilbots.Fleet` | Group management, shared prompts, agent configuration |
-| `Lilbots.Presets` | 40+ agent personality definitions |
-| `Lilbots.LLM` | Groq API integration |
-| `LilbotsWeb.DashboardLive` | Real-time dashboard UI |
+| `Lilbots.Presets` | 28 agent personality definitions |
+| `Lilbots.MetaPresets.Engine` | State machine for structured multi-agent sessions |
+| `Lilbots.LLM` | Groq/OpenRouter API integration |
+| `LilbotsWeb.DashboardLive` | Real-time dashboard UI with wire visualization |
+| `LilbotsWeb.MetaPresetLive` | Meta preset session management UI |
+| `LilbotsWeb.Components.Wire` | SVG wire component for connection visualization |
 
 ## Meta Presets (Interaction Patterns)
 
@@ -140,25 +153,33 @@ iex -S mix phx.server
 lilbots/
 ├── lib/
 │   ├── lilbots/
-│   │   ├── agent.ex           # Agent GenServer
-│   │   ├── agent_supervisor.ex
-│   │   ├── application.ex
-│   │   ├── fleet.ex           # Fleet configuration
-│   │   ├── llm.ex             # Groq API client
-│   │   ├── names.ex           # Random name generator
-│   │   ├── orchestrator.ex    # Multi-agent coordination
-│   │   └── presets.ex         # Agent personalities
+│   │   ├── agent.ex              # Agent GenServer with connections
+│   │   ├── agent_supervisor.ex   # DynamicSupervisor
+│   │   ├── application.ex        # OTP application + TaskSupervisor
+│   │   ├── fleet.ex              # Fleet/group configuration
+│   │   ├── llm.ex                # LLM API client
+│   │   ├── names.ex              # Random name generator
+│   │   ├── orchestrator.ex       # Multi-agent coordination
+│   │   ├── presets.ex            # Agent personalities
+│   │   └── meta_presets/
+│   │       ├── engine.ex         # Session state machine
+│   │       ├── registry.ex       # Preset definitions
+│   │       └── topology.ex       # Message routing
 │   └── lilbots_web/
+│       ├── components/
+│       │   └── wire.ex           # SVG wire visualization
 │       ├── live/
-│       │   └── dashboard_live.ex
+│       │   ├── dashboard_live.ex # Main dashboard
+│       │   └── meta_preset_live.ex
 │       └── router.ex
 ├── assets/
-│   └── js/
-│       └── app.js
+│   ├── css/app.css               # Neubrutalist styling
+│   └── js/app.js                 # Hooks (WireTracker, etc.)
 └── docs/
-    ├── agent-tools.md
+    ├── architecture.md
+    ├── prompt-diagram.md         # Prompt flow documentation
     ├── meta-presets.md
-    └── architecture.md
+    └── agent-tools.md
 ```
 
 ## License

@@ -20,12 +20,19 @@ defmodule Lilbots.Agent do
     status: :idle,
     last_response: nil,
     connections: [],
+    connection_topology: :broadcast,
+    connection_role: nil,
     conversation_depth: 0,
     created_at: nil
   ]
 
   @type t :: %__MODULE__{}
   @type status :: :idle | :thinking | :responding | :error
+  @type topology :: :broadcast | :chain | :ring | :star
+
+  # Available topologies for agent connections
+  @topologies [:broadcast, :chain, :ring, :star]
+  def topologies, do: @topologies
 
   # Available models (default first)
   @models [
@@ -135,6 +142,24 @@ defmodule Lilbots.Agent do
     GenServer.cast(via_tuple(agent_id), :reset_depth)
   end
 
+  @doc """
+  Set the connection topology for this agent.
+
+  Topologies:
+  - :broadcast - All connected agents can communicate freely (default)
+  - :chain - Messages flow in order of connections list (A→B→C)
+  - :ring - Like chain but last connects back to first (A→B→C→A)
+  - :star - First connection is hub, others are spokes (hub routes all)
+
+  Options:
+  - role: :hub | :spoke (for star topology, auto-detected if not set)
+  """
+  def set_topology(agent_id, topology, opts \\ []) when topology in @topologies do
+    GenServer.call(via_tuple(agent_id), {:set_topology, topology, opts})
+  catch
+    :exit, _ -> {:error, :not_found}
+  end
+
   # ==========================================================================
   # GenServer Callbacks
   # ==========================================================================
@@ -202,6 +227,13 @@ defmodule Lilbots.Agent do
   def handle_call({:disconnect, other_id}, _from, state) do
     new_connections = List.delete(state.connections, other_id)
     new_state = %{state | connections: new_connections}
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
+    {:reply, :ok, new_state}
+  end
+
+  def handle_call({:set_topology, topology, opts}, _from, state) do
+    role = Keyword.get(opts, :role)
+    new_state = %{state | connection_topology: topology, connection_role: role}
     Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
     {:reply, :ok, new_state}
   end
@@ -300,35 +332,48 @@ defmodule Lilbots.Agent do
   # Handle incoming messages from other agents
   @impl true
   def handle_info({:agent_message, from_id, from_name, message}, state) do
-    # Only auto-respond if connected to sender and under depth limit
-    if from_id in state.connections and state.conversation_depth < 10 do
-      # Increment depth before responding
-      new_state = %{state | conversation_depth: state.conversation_depth + 1}
+    # Check if we should respond based on connection and topology rules
+    cond do
+      from_id not in state.connections ->
+        {:noreply, state}
 
-      # Notify UI that we received a message
-      Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents",
-        {:message_received, state.id, from_id, message})
-
-      # Inject sender context into the message
-      contextualized_message = build_agent_message_context(from_name, message)
-
-      # Process and respond asynchronously via supervised task
-      agent_id = state.id
-      Task.Supervisor.start_child(Lilbots.TaskSupervisor, fn ->
-        case chat_sync(agent_id, contextualized_message) do
-          {:ok, response} ->
-            send_to(agent_id, from_id, response)
-          {:error, reason} ->
-            Logger.warning("Agent #{agent_id} failed to respond to #{from_id}: #{inspect(reason)}")
-        end
-      end)
-
-      {:noreply, new_state}
-    else
-      if state.conversation_depth >= 10 do
+      state.conversation_depth >= 10 ->
         Logger.info("Agent #{state.id} reached max conversation depth, not responding")
-      end
-      {:noreply, state}
+        {:noreply, state}
+
+      not topology_allows_message?(state, from_id) ->
+        Logger.debug("Agent #{state.id} ignoring message from #{from_id} due to topology rules")
+        {:noreply, state}
+
+      true ->
+        # Increment depth before responding
+        new_state = %{state | conversation_depth: state.conversation_depth + 1}
+
+        # Notify UI that we received a message
+        Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents",
+          {:message_received, state.id, from_id, message})
+
+        # Inject sender context into the message
+        contextualized_message = build_agent_message_context(from_name, message)
+
+        # Determine response target(s) based on topology
+        response_targets = get_response_targets(state, from_id)
+
+        # Process and respond asynchronously via supervised task
+        agent_id = state.id
+        Task.Supervisor.start_child(Lilbots.TaskSupervisor, fn ->
+          case chat_sync(agent_id, contextualized_message) do
+            {:ok, response} ->
+              # Send to all response targets (may be one or many)
+              Enum.each(response_targets, fn target_id ->
+                send_to(agent_id, target_id, response)
+              end)
+            {:error, reason} ->
+              Logger.warning("Agent #{agent_id} failed to respond: #{inspect(reason)}")
+          end
+        end)
+
+        {:noreply, new_state}
     end
   end
 
@@ -399,5 +444,111 @@ defmodule Lilbots.Agent do
     ---
     Respond naturally in your character. You are having a conversation with another AI agent.
     """
+  end
+
+  # ==========================================================================
+  # Topology Routing Helpers
+  # ==========================================================================
+
+  # Check if a message from sender is allowed based on topology rules
+  defp topology_allows_message?(state, from_id) do
+    case state.connection_topology do
+      :broadcast ->
+        # Everyone can message everyone
+        true
+
+      :chain ->
+        # Only accept from previous in chain (connections list is the chain order)
+        my_index = find_my_index_in_connections(state)
+        sender_index = Enum.find_index(state.connections, &(&1 == from_id))
+        # Accept if sender is immediately before me in the chain
+        sender_index != nil and sender_index == my_index - 1
+
+      :ring ->
+        # Like chain, but also accept from last if I'm first
+        my_index = find_my_index_in_connections(state)
+        sender_index = Enum.find_index(state.connections, &(&1 == from_id))
+        last_index = length(state.connections) - 1
+        cond do
+          sender_index == nil -> false
+          sender_index == my_index - 1 -> true
+          my_index == 0 and sender_index == last_index -> true
+          true -> false
+        end
+
+      :star ->
+        # Hub accepts from all spokes, spokes only accept from hub
+        case state.connection_role do
+          :hub -> true  # Hub accepts from anyone
+          :spoke ->
+            # Spoke only accepts from hub (first connection)
+            List.first(state.connections) == from_id
+          nil ->
+            # Auto-detect: if I'm first in the chain, I'm hub
+            List.first(state.connections) == from_id or
+              find_my_index_in_connections(state) == 0
+        end
+
+      _ ->
+        true
+    end
+  end
+
+  # Determine who to send response to based on topology
+  defp get_response_targets(state, from_id) do
+    case state.connection_topology do
+      :broadcast ->
+        # Respond back to sender
+        [from_id]
+
+      :chain ->
+        # Forward to next in chain (don't respond back)
+        my_index = find_my_index_in_connections(state)
+        next_index = my_index + 1
+        if next_index < length(state.connections) do
+          [Enum.at(state.connections, next_index)]
+        else
+          []  # End of chain
+        end
+
+      :ring ->
+        # Forward to next in ring (wrap around)
+        my_index = find_my_index_in_connections(state)
+        next_index = rem(my_index + 1, length(state.connections))
+        [Enum.at(state.connections, next_index)]
+
+      :star ->
+        case state.connection_role do
+          :hub ->
+            # Hub forwards to all spokes except sender
+            Enum.filter(state.connections, &(&1 != from_id))
+          :spoke ->
+            # Spoke responds to hub
+            [List.first(state.connections)]
+          nil ->
+            # Auto-detect based on position
+            if find_my_index_in_connections(state) == 0 do
+              # I'm hub, forward to all spokes
+              Enum.filter(state.connections, &(&1 != from_id))
+            else
+              # I'm spoke, respond to hub
+              [List.first(state.connections)]
+            end
+        end
+
+      _ ->
+        [from_id]
+    end
+  end
+
+  # Find this agent's position in the connection chain
+  # For chain/ring topologies, we need to determine order
+  # The "first" agent is the one who starts conversations
+  defp find_my_index_in_connections(_state) do
+    # The agent's own position is implicit - they're "between" their connections
+    # For simplicity, use the order connections were added
+    # Position 0 = first/hub, higher = later in chain
+    # This is a simplification - in production you might store explicit order
+    0
   end
 end

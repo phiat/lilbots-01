@@ -378,6 +378,12 @@ defmodule LilbotsWeb.DashboardLive do
     {:noreply, socket}
   end
 
+  def handle_event("set_agent_topology", %{"id" => agent_id, "topology" => topology}, socket) do
+    topology_atom = String.to_existing_atom(topology)
+    Agent.set_topology(agent_id, topology_atom)
+    {:noreply, socket}
+  end
+
   # Handle wire position updates from JS hook
   def handle_event("wire_positions_updated", %{"positions" => positions}, socket) do
     # Convert string keys to the format we need
@@ -1147,6 +1153,22 @@ defmodule LilbotsWeb.DashboardLive do
                       >
                         [RESET]
                       </button>
+                    </div>
+                    <!-- Topology Selector -->
+                    <div class="mb-3 flex items-center gap-2">
+                      <span class="text-xs text-gray-500 font-mono">TOPOLOGY:</span>
+                      <select
+                        phx-change="set_agent_topology"
+                        phx-value-id={agent.id}
+                        name="topology"
+                        class="bg-[#0a0a0f] border border-[#2a2a35] text-xs text-gray-300 font-mono px-2 py-1 focus:border-[#ff66aa] focus:outline-none"
+                      >
+                        <%= for topo <- Lilbots.Agent.topologies() do %>
+                          <option value={topo} selected={agent.connection_topology == topo}>
+                            {topo |> Atom.to_string() |> String.upcase()}
+                          </option>
+                        <% end %>
+                      </select>
                     </div>
                     <div class="space-y-2 max-h-48 overflow-y-auto neo-scrollbar">
                       <%= for other <- @agents, other.id != agent.id do %>
