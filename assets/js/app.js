@@ -53,14 +53,11 @@ const Hooks = {
     }
   },
 
-  // Tutorial hook - shows tutorial on first visit
+  // Tutorial hook - tracks tutorial completion state
+  // Tutorial only shows when user clicks HELP button
   Tutorial: {
     mounted() {
-      const tutorialCompleted = localStorage.getItem("lilbots_tutorial_completed")
-      if (!tutorialCompleted) {
-        // Show tutorial on first visit by triggering the show_tutorial event
-        this.pushEvent("show_tutorial", {})
-      }
+      // No auto-show - tutorial only opens via HELP button click
     }
   },
 
