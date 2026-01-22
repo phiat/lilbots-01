@@ -178,6 +178,7 @@ lilbots/
 └── docs/
     ├── architecture.md
     ├── prompt-diagram.md         # Prompt flow documentation
+    ├── theater-design.md         # Theater mode design (planned)
     ├── meta-presets.md
     └── agent-tools.md
 ```
