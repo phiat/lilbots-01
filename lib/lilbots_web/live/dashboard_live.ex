@@ -3,6 +3,7 @@ defmodule LilbotsWeb.DashboardLive do
 
   alias Lilbots.{Agent, AgentSupervisor, Fleet, Presets}
   alias LilbotsWeb.Helpers.Markdown
+  import LilbotsWeb.Components.Wire
 
   @max_agents 10
   @build_timestamp NaiveDateTime.utc_now()
@@ -341,6 +342,40 @@ defmodule LilbotsWeb.DashboardLive do
     {:noreply, assign(socket, :fleet_config, fleet_config)}
   end
 
+  # Agent connection events
+  def handle_event("connect_agents", %{"target" => target_id}, socket) do
+    selected_id = socket.assigns.selected_agent
+    if selected_id && selected_id != target_id do
+      # Bidirectional connection
+      Agent.connect(selected_id, target_id)
+      Agent.connect(target_id, selected_id)
+    end
+    {:noreply, socket}
+  end
+
+  def handle_event("disconnect_agents", %{"target" => target_id}, socket) do
+    selected_id = socket.assigns.selected_agent
+    if selected_id do
+      # Bidirectional disconnect
+      Agent.disconnect(selected_id, target_id)
+      Agent.disconnect(target_id, selected_id)
+    end
+    {:noreply, socket}
+  end
+
+  def handle_event("send_agent_message", %{"target" => target_id, "message" => message}, socket) do
+    selected_id = socket.assigns.selected_agent
+    if selected_id && message != "" do
+      Agent.send_to(selected_id, target_id, message)
+    end
+    {:noreply, socket}
+  end
+
+  def handle_event("reset_conversation_depth", %{"id" => agent_id}, socket) do
+    Agent.reset_depth(agent_id)
+    {:noreply, socket}
+  end
+
   @impl true
   def handle_info({:run_step, message}, socket) do
     agents = socket.assigns.agents
@@ -408,6 +443,19 @@ defmodule LilbotsWeb.DashboardLive do
     {:noreply, assign(socket, :agents, agents)}
   end
 
+  # Handle agent-to-agent message events
+  def handle_info({:message_sent, _from_id, _to_id, _message}, socket) do
+    # Refresh agents to get updated state
+    agents = load_agents()
+    {:noreply, assign(socket, :agents, agents)}
+  end
+
+  def handle_info({:message_received, _to_id, _from_id, _message}, socket) do
+    # Refresh agents to get updated state
+    agents = load_agents()
+    {:noreply, assign(socket, :agents, agents)}
+  end
+
   defp load_agents do
     AgentSupervisor.list_agents()
     |> Enum.map(&Agent.get_state/1)
@@ -462,6 +510,41 @@ defmodule LilbotsWeb.DashboardLive do
 
   defp get_current_tutorial_step(steps, step_num) do
     Enum.find(steps, fn s -> s.id == step_num end) || List.first(steps)
+  end
+
+  # Calculate agent positions for wire rendering (based on grid layout)
+  defp calculate_agent_positions(agents) do
+    agents
+    |> Enum.with_index()
+    |> Enum.map(fn {agent, idx} ->
+      # 2-column grid on md+, approximate card center positions
+      col = rem(idx, 2)
+      row = div(idx, 2)
+
+      # Card dimensions: ~380px width, ~200px height with gaps
+      x = 190 + col * 400
+      y = 100 + row * 220
+
+      {agent.id, %{x: x, y: y}}
+    end)
+    |> Map.new()
+  end
+
+  # Get unique bidirectional connections (deduplicated)
+  defp get_unique_connections(agents) do
+    agents
+    |> Enum.flat_map(fn agent ->
+      agent.connections
+      |> Enum.map(fn target_id ->
+        # Normalize to ensure consistent ordering (smaller id first)
+        if agent.id < target_id do
+          {agent.id, target_id}
+        else
+          {target_id, agent.id}
+        end
+      end)
+    end)
+    |> Enum.uniq()
   end
 
   @impl true
@@ -725,10 +808,22 @@ defmodule LilbotsWeb.DashboardLive do
               </h2>
               <span class="text-xs font-mono text-gray-600">
                 GRID VIEW // {length(@agents)} LOADED
+                <%= if length(get_unique_connections(@agents)) > 0 do %>
+                  | WIRES: {length(get_unique_connections(@agents))}
+                <% end %>
               </span>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Wire overlay and grid container -->
+            <div class="relative">
+              <!-- Wire connections overlay -->
+              <.wire_overlay
+                connections={get_unique_connections(@agents)}
+                positions={calculate_agent_positions(@agents)}
+                active_wires={%{}}
+              />
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <%= for agent <- @agents do %>
                 <div
                   class={"neo-panel p-4 cursor-pointer transition-all duration-300 agent-card-enter " <>
@@ -847,8 +942,9 @@ defmodule LilbotsWeb.DashboardLive do
                 </div>
               <% end %>
             </div>
+            </div> <!-- end relative wire container -->
           </div>
-          
+
     <!-- Sidebar -->
           <div class={"lg:block space-y-6 " <>
             if(@sidebar_open, do: "fixed lg:relative inset-0 lg:inset-auto z-50 lg:z-auto bg-[#0a0a0f] lg:bg-transparent p-4 lg:p-0 overflow-y-auto", else: "hidden lg:block")}>
@@ -1015,10 +1111,62 @@ defmodule LilbotsWeb.DashboardLive do
                       </div>
                     </div>
                   <% end %>
+
+                  <!-- Agent Connections Panel -->
+                  <div class="mt-4 border-t border-[#2a2a35] pt-4">
+                    <h4 class="text-xs font-mono text-[#ff66aa] uppercase tracking-wider mb-3 flex items-center gap-2">
+                      <span class="w-1.5 h-1.5 bg-[#ff66aa]"></span>
+                      CONNECTIONS
+                    </h4>
+                    <div class="text-xs text-gray-500 mb-3 font-mono">
+                      Depth: {agent.conversation_depth}/10
+                      <button
+                        phx-click="reset_conversation_depth"
+                        phx-value-id={agent.id}
+                        class="ml-2 text-[#ffaa00] hover:text-[#00ffff]"
+                      >
+                        [RESET]
+                      </button>
+                    </div>
+                    <div class="space-y-2 max-h-48 overflow-y-auto neo-scrollbar">
+                      <%= for other <- @agents, other.id != agent.id do %>
+                        <div class="flex items-center justify-between p-2 bg-[#0a0a0f] border border-[#2a2a35]">
+                          <div class="flex items-center gap-2">
+                            <span class={"w-2 h-2 rounded-full " <> status_color(other.status)}></span>
+                            <span class="text-sm font-mono text-gray-300 truncate max-w-[100px]">
+                              {other.name}
+                            </span>
+                          </div>
+                          <%= if other.id in agent.connections do %>
+                            <button
+                              phx-click="disconnect_agents"
+                              phx-value-target={other.id}
+                              class="neo-btn px-2 py-1 text-xs font-mono bg-[#ff4444]/10 text-[#ff4444] border-[#ff4444] rounded-none"
+                            >
+                              UNPLUG
+                            </button>
+                          <% else %>
+                            <button
+                              phx-click="connect_agents"
+                              phx-value-target={other.id}
+                              class="neo-btn px-2 py-1 text-xs font-mono bg-[#ff66aa]/10 text-[#ff66aa] border-[#ff66aa] rounded-none"
+                            >
+                              PLUG IN
+                            </button>
+                          <% end %>
+                        </div>
+                      <% end %>
+                    </div>
+                    <%= if length(agent.connections) > 0 do %>
+                      <div class="mt-3 text-xs font-mono text-gray-500">
+                        Connected to {length(agent.connections)} agent{if length(agent.connections) != 1, do: "s"}
+                      </div>
+                    <% end %>
+                  </div>
                 </div>
               <% end %>
             <% end %>
-            
+
     <!-- Fleet Config Panel -->
             <div class="neo-panel p-4 corner-brackets">
               <h2 class="text-sm font-mono text-[#aa66ff] uppercase tracking-wider flex items-center gap-2 mb-4">

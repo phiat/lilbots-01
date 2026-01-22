@@ -20,6 +20,7 @@ defmodule Lilbots.Agent do
     status: :idle,
     last_response: nil,
     connections: [],
+    conversation_depth: 0,
     created_at: nil
   ]
 
@@ -107,6 +108,34 @@ defmodule Lilbots.Agent do
   end
 
   # ==========================================================================
+  # Agent-to-Agent Communication API
+  # ==========================================================================
+
+  @doc "Send a message to another agent"
+  def send_to(from_id, to_id, message) do
+    GenServer.cast(via_tuple(from_id), {:send_to, to_id, message})
+  end
+
+  @doc "Connect this agent to another (bidirectional)"
+  def connect(agent_id, other_id) do
+    GenServer.call(via_tuple(agent_id), {:connect, other_id})
+  catch
+    :exit, _ -> {:error, :not_found}
+  end
+
+  @doc "Disconnect this agent from another"
+  def disconnect(agent_id, other_id) do
+    GenServer.call(via_tuple(agent_id), {:disconnect, other_id})
+  catch
+    :exit, _ -> {:error, :not_found}
+  end
+
+  @doc "Reset conversation depth counter"
+  def reset_depth(agent_id) do
+    GenServer.cast(via_tuple(agent_id), :reset_depth)
+  end
+
+  # ==========================================================================
   # GenServer Callbacks
   # ==========================================================================
 
@@ -120,8 +149,12 @@ defmodule Lilbots.Agent do
       temperature: args[:temperature] || 0.7,
       traits: args[:traits] || %{},
       connections: args[:connections] || [],
+      conversation_depth: 0,
       created_at: DateTime.utc_now()
     }
+
+    # Subscribe to agent's direct message topic
+    Phoenix.PubSub.subscribe(Lilbots.PubSub, "agent:#{state.id}")
 
     Logger.info("Agent started: #{state.name} (#{state.id})")
 
@@ -153,6 +186,24 @@ defmodule Lilbots.Agent do
 
   def handle_call(:get_messages, _from, state) do
     {:reply, state.messages, state}
+  end
+
+  def handle_call({:connect, other_id}, _from, state) do
+    if other_id in state.connections do
+      {:reply, {:ok, :already_connected}, state}
+    else
+      new_connections = [other_id | state.connections]
+      new_state = %{state | connections: new_connections}
+      Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
+      {:reply, :ok, new_state}
+    end
+  end
+
+  def handle_call({:disconnect, other_id}, _from, state) do
+    new_connections = List.delete(state.connections, other_id)
+    new_state = %{state | connections: new_connections}
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
+    {:reply, :ok, new_state}
   end
 
   def handle_call({:chat_sync, message, prompt_prefix}, _from, state) do
@@ -228,6 +279,54 @@ defmodule Lilbots.Agent do
     new_state = %{state | messages: [], last_response: nil}
     Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
     {:noreply, new_state}
+  end
+
+  def handle_cast({:send_to, to_id, message}, state) do
+    # Broadcast message to target agent's topic
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agent:#{to_id}",
+      {:agent_message, state.id, message})
+
+    # Notify UI of message sent
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents",
+      {:message_sent, state.id, to_id, message})
+
+    {:noreply, state}
+  end
+
+  def handle_cast(:reset_depth, state) do
+    {:noreply, %{state | conversation_depth: 0}}
+  end
+
+  # Handle incoming messages from other agents
+  @impl true
+  def handle_info({:agent_message, from_id, message}, state) do
+    # Only auto-respond if connected to sender and under depth limit
+    if from_id in state.connections and state.conversation_depth < 10 do
+      # Increment depth before responding
+      new_state = %{state | conversation_depth: state.conversation_depth + 1}
+
+      # Notify UI that we received a message
+      Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents",
+        {:message_received, state.id, from_id, message})
+
+      # Process and respond asynchronously
+      agent_id = state.id
+      Task.start(fn ->
+        case chat_sync(agent_id, message) do
+          {:ok, response} ->
+            send_to(agent_id, from_id, response)
+          {:error, reason} ->
+            Logger.warning("Agent #{agent_id} failed to respond to #{from_id}: #{inspect(reason)}")
+        end
+      end)
+
+      {:noreply, new_state}
+    else
+      if state.conversation_depth >= 10 do
+        Logger.info("Agent #{state.id} reached max conversation depth, not responding")
+      end
+      {:noreply, state}
+    end
   end
 
   @impl true

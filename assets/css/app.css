@@ -690,3 +690,55 @@
 .max-w-none {
   max-width: none;
 }
+
+/* ==========================================================================
+   Wire / Cable Animations
+   ========================================================================== */
+
+/* Wire pulse animation for active connections */
+@keyframes wirePulse {
+  0% {
+    stroke-dashoffset: 100;
+    filter: drop-shadow(0 0 2px var(--neo-pink));
+  }
+  50% {
+    filter: drop-shadow(0 0 8px var(--neo-pink));
+  }
+  100% {
+    stroke-dashoffset: 0;
+    filter: drop-shadow(0 0 2px var(--neo-pink));
+  }
+}
+
+.wire-pulse {
+  stroke-dasharray: 10 5;
+  animation: wirePulse 1s ease-in-out infinite;
+}
+
+.wire-port {
+  filter: drop-shadow(0 0 4px currentColor);
+}
+
+/* Message traveling animation */
+@keyframes messageTravel {
+  0% {
+    offset-distance: 0%;
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+.message-dot {
+  animation: messageTravel 0.5s ease-out forwards;
+}
+
+/* Wire overlay container */
+.wire-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
