@@ -9,6 +9,7 @@ defmodule LilbotsWeb.MetaPresetLive do
   alias Lilbots.Agent
   alias Lilbots.AgentSupervisor
   alias Lilbots.MetaPresets.{Registry, Engine}
+  alias LilbotsWeb.Helpers.Markdown
 
   @impl true
   def mount(_params, _session, socket) do
@@ -201,7 +202,9 @@ defmodule LilbotsWeb.MetaPresetLive do
                       <span class="text-gray-600"><%= result.phase_id %></span>
                     </div>
                     <%= if Map.has_key?(result, :content) do %>
-                      <p class="text-gray-300 whitespace-pre-wrap"><%= String.slice(result.content, 0..500) %></p>
+                      <div class="text-gray-300 prose prose-invert prose-sm max-w-none">
+                        {Markdown.render_truncated(result.content, 500)}
+                      </div>
                     <% else %>
                       <p class="text-[#ff4444]">Error: <%= inspect(result.error) %></p>
                     <% end %>

@@ -2,6 +2,7 @@ defmodule LilbotsWeb.DashboardLive do
   use LilbotsWeb, :live_view
 
   alias Lilbots.{Agent, AgentSupervisor, Fleet, Presets}
+  alias LilbotsWeb.Helpers.Markdown
 
   @max_agents 10
   @build_timestamp NaiveDateTime.utc_now()
@@ -817,9 +818,9 @@ defmodule LilbotsWeb.DashboardLive do
                         <% {:ok, resp} -> %>
                           <div class="border-[#00ff88]">
                             <div class="text-xs font-mono text-[#00ff88] mb-1">OUTPUT:</div>
-                            <span class="text-sm text-gray-300">
-                              {String.slice(resp, 0..400)}{if String.length(resp) > 400, do: "..."}
-                            </span>
+                            <div class="text-sm text-gray-300 prose prose-invert prose-sm max-w-none">
+                              {Markdown.render_truncated(resp, 400)}
+                            </div>
                           </div>
                         <% {:error, err} -> %>
                           <div class="border-[#ff4444]">
@@ -1004,8 +1005,8 @@ defmodule LilbotsWeb.DashboardLive do
                                 [COPY]
                               </button>
                             </div>
-                            <div class="text-gray-300 whitespace-pre-wrap break-words">
-                              {msg["content"]}
+                            <div class="text-gray-300 break-words prose prose-invert prose-sm max-w-none">
+                              {Markdown.render(msg["content"])}
                             </div>
                           </div>
                         <% end %>
@@ -1264,8 +1265,8 @@ defmodule LilbotsWeb.DashboardLive do
     <!-- Response Content -->
                     <%= case result do %>
                       <% {:ok, resp} -> %>
-                        <div class="max-h-64 overflow-y-auto neo-scrollbar">
-                          <pre class="text-sm text-gray-300 whitespace-pre-wrap font-mono leading-relaxed"><%= resp %></pre>
+                        <div class="max-h-64 overflow-y-auto neo-scrollbar prose prose-invert prose-sm max-w-none">
+                          {Markdown.render(resp)}
                         </div>
                       <% {:error, err} -> %>
                         <div class="max-h-64 overflow-y-auto neo-scrollbar">

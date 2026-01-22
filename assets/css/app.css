@@ -553,3 +553,140 @@
 #tutorial-modal > div:last-child {
   animation: tutorialModalIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+/* Markdown Prose Styles - Neubrutalist Theme */
+.prose {
+  line-height: 1.6;
+  font-size: 0.875rem;
+}
+
+.prose-sm {
+  font-size: 0.8125rem;
+}
+
+.prose-invert {
+  color: #e5e7eb;
+}
+
+.prose h1, .prose h2, .prose h3, .prose h4 {
+  color: var(--neo-cyan);
+  font-weight: 700;
+  margin-top: 1.25em;
+  margin-bottom: 0.5em;
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+}
+
+.prose h1 { font-size: 1.5em; }
+.prose h2 { font-size: 1.25em; }
+.prose h3 { font-size: 1.1em; }
+.prose h4 { font-size: 1em; }
+
+.prose p {
+  margin-top: 0.75em;
+  margin-bottom: 0.75em;
+}
+
+.prose strong {
+  color: var(--neo-amber);
+  font-weight: 600;
+}
+
+.prose em {
+  color: var(--neo-green);
+  font-style: italic;
+}
+
+.prose code {
+  background: rgba(0, 255, 255, 0.1);
+  color: var(--neo-cyan);
+  padding: 0.125em 0.375em;
+  border-radius: 0;
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-size: 0.875em;
+  border: 1px solid rgba(0, 255, 255, 0.2);
+}
+
+.prose pre {
+  background: var(--neo-dark);
+  border: 2px solid var(--neo-border);
+  padding: 1em;
+  overflow-x: auto;
+  margin: 1em 0;
+}
+
+.prose pre code {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #e5e7eb;
+}
+
+.prose ul, .prose ol {
+  padding-left: 1.5em;
+  margin: 0.75em 0;
+}
+
+.prose li {
+  margin: 0.25em 0;
+}
+
+.prose ul > li::marker {
+  color: var(--neo-cyan);
+}
+
+.prose ol > li::marker {
+  color: var(--neo-amber);
+}
+
+.prose blockquote {
+  border-left: 3px solid var(--neo-purple);
+  padding-left: 1em;
+  margin: 1em 0;
+  color: #9ca3af;
+  font-style: italic;
+}
+
+.prose a {
+  color: var(--neo-cyan);
+  text-decoration: underline;
+}
+
+.prose a:hover {
+  color: var(--neo-green);
+}
+
+.prose hr {
+  border: none;
+  border-top: 2px solid var(--neo-border);
+  margin: 1.5em 0;
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1em 0;
+}
+
+.prose th, .prose td {
+  border: 1px solid var(--neo-border);
+  padding: 0.5em;
+  text-align: left;
+}
+
+.prose th {
+  background: var(--neo-panel);
+  color: var(--neo-cyan);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75em;
+  text-transform: uppercase;
+}
+
+.prose img {
+  max-width: 100%;
+  height: auto;
+  border: 2px solid var(--neo-border);
+}
+
+.max-w-none {
+  max-width: none;
+}
