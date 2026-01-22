@@ -751,7 +751,7 @@ defmodule LilbotsWeb.DashboardLive do
                     <%= if agent.last_response do %>
                       <div class="text-sm text-gray-300 line-clamp-2 cascade-reveal">
                         <span class="text-[#00ffff] font-mono text-xs">&gt;</span>
-                        <%= String.slice(agent.last_response, 0..100) %><%= if String.length(agent.last_response) > 100, do: "..." %>
+                        <%= String.slice(agent.last_response, 0..300) %><%= if String.length(agent.last_response) > 300, do: "..." %>
                       </div>
                     <% else %>
                       <div class="text-sm text-gray-600 italic font-mono">
@@ -767,7 +767,7 @@ defmodule LilbotsWeb.DashboardLive do
                         <% {:ok, resp} -> %>
                           <div class="border-[#00ff88]">
                             <div class="text-xs font-mono text-[#00ff88] mb-1">OUTPUT:</div>
-                            <span class="text-sm text-gray-300"><%= String.slice(resp, 0..150) %><%= if String.length(resp) > 150, do: "..." %></span>
+                            <span class="text-sm text-gray-300"><%= String.slice(resp, 0..400) %><%= if String.length(resp) > 400, do: "..." %></span>
                           </div>
                         <% {:error, err} -> %>
                           <div class="border-[#ff4444]">
@@ -916,6 +916,39 @@ defmodule LilbotsWeb.DashboardLive do
                       </button>
                     </div>
                   </form>
+
+                  <!-- Conversation History -->
+                  <%= if length(agent.messages || []) > 0 do %>
+                    <div class="mt-4 border-t border-[#2a2a35] pt-4">
+                      <h4 class="text-xs font-mono text-[#00ffff] uppercase tracking-wider mb-3 flex items-center gap-2">
+                        <span class="w-1.5 h-1.5 bg-[#00ffff]"></span>
+                        COMMS LOG (<%= length(agent.messages) %> messages)
+                      </h4>
+                      <div class="space-y-2 max-h-64 overflow-y-auto neo-scrollbar">
+                        <%= for {msg, idx} <- Enum.with_index(agent.messages || []) do %>
+                          <div class={"p-3 text-sm font-mono " <>
+                            if msg["role"] == "user", do: "bg-[#1a1a25] border-l-2 border-[#00ffff]", else: "bg-[#0f0f18] border-l-2 border-[#00ff88]"}>
+                            <div class="flex items-center justify-between mb-1">
+                              <span class={"text-xs uppercase tracking-wider " <>
+                                if msg["role"] == "user", do: "text-[#00ffff]", else: "text-[#00ff88]"}>
+                                <%= if msg["role"] == "user", do: "> INPUT", else: "< OUTPUT" %>
+                              </span>
+                              <button
+                                id={"copy-msg-#{agent.id}-#{idx}"}
+                                phx-hook="CopyToClipboard"
+                                data-content={msg["content"]}
+                                class="text-xs text-gray-500 hover:text-[#aa66ff] transition-colors"
+                                aria-label="Copy message"
+                              >
+                                [COPY]
+                              </button>
+                            </div>
+                            <div class="text-gray-300 whitespace-pre-wrap break-words"><%= msg["content"] %></div>
+                          </div>
+                        <% end %>
+                      </div>
+                    </div>
+                  <% end %>
                 </div>
               <% end %>
             <% end %>
