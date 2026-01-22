@@ -607,6 +607,7 @@ defmodule LilbotsWeb.DashboardLive do
                 </h2>
                 <button
                   phx-click="hide_new_form"
+                  aria-label="Close new agent form"
                   class="w-8 h-8 flex items-center justify-center text-gray-500 hover:text-[#ff4444] hover:bg-[#ff4444]/10 border border-[#2a2a35] hover:border-[#ff4444] transition-colors"
                 >
                   X
@@ -1459,12 +1460,13 @@ defmodule LilbotsWeb.DashboardLive do
               </div>
               <button
                 phx-click="hide_tutorial"
+                aria-label="Close tutorial"
                 class="w-8 h-8 flex items-center justify-center text-gray-500 hover:text-[#ff4444] hover:bg-[#ff4444]/10 border border-[#2a2a35] hover:border-[#ff4444] transition-colors"
               >
                 X
               </button>
             </div>
-            
+
     <!-- Body -->
             <div class="p-6 bg-[#0a0a0f]">
               <div class="min-h-[120px]">

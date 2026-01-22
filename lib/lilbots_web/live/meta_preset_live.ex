@@ -85,6 +85,7 @@ defmodule LilbotsWeb.MetaPresetLive do
 
             <%= if @selected_preset do %>
               <div class="space-y-4">
+              <form phx-change="form_change">
                 <%= for role <- @selected_preset.roles do %>
                   <div class="p-3 bg-[#0a0a0f] border border-[#2a2a35]">
                     <div class="flex items-center justify-between mb-2">
@@ -97,7 +98,6 @@ defmodule LilbotsWeb.MetaPresetLive do
                     </div>
                     <p class="text-xs text-gray-500 mb-2"><%= role.description %></p>
                     <select
-                      phx-change="assign_role"
                       name={"role_#{role.id}"}
                       class="w-full bg-[#111118] border border-[#2a2a35] text-gray-100 p-2 font-mono text-sm"
                     >
@@ -121,17 +121,17 @@ defmodule LilbotsWeb.MetaPresetLive do
                     type="text"
                     name="topic"
                     value={@topic}
-                    phx-change="update_topic"
                     placeholder="Enter debate topic or initial message..."
                     class="w-full bg-[#111118] border border-[#2a2a35] text-gray-100 p-2 font-mono text-sm"
                   />
                 </div>
+              </form>
 
-                <!-- Start Button -->
-                <button
-                  phx-click="start_session"
-                  disabled={not can_start?(@selected_preset, @role_assignments)}
-                  class={"w-full py-3 font-mono uppercase tracking-wider transition-all " <>
+              <!-- Start Button -->
+              <button
+                phx-click="start_session"
+                disabled={not can_start?(@selected_preset, @role_assignments)}
+                class={"w-full py-3 font-mono uppercase tracking-wider transition-all mt-4 " <>
                     if can_start?(@selected_preset, @role_assignments) do
                       "bg-[#00ff88]/20 text-[#00ff88] border border-[#00ff88] hover:bg-[#00ff88]/30"
                     else
@@ -240,36 +240,28 @@ defmodule LilbotsWeb.MetaPresetLive do
     end
   end
 
-  def handle_event("assign_role", params, socket) do
-    # Extract role_id from param name like "role_pro"
-    {role_id, agent_id} =
-      params
-      |> Enum.find(fn {k, _v} -> String.starts_with?(k, "role_") end)
-      |> case do
-        {key, value} ->
-          role = key |> String.replace_prefix("role_", "") |> String.to_existing_atom()
-          {role, if(value == "", do: nil, else: value)}
-
-        nil ->
-          {nil, nil}
-      end
-
-    if role_id do
-      assignments =
-        if agent_id do
-          Map.put(socket.assigns.role_assignments, role_id, agent_id)
-        else
-          Map.delete(socket.assigns.role_assignments, role_id)
-        end
-
-      {:noreply, assign(socket, :role_assignments, assignments)}
+  def handle_event("form_change", params, socket) do
+    # Handle topic change
+    socket = if Map.has_key?(params, "topic") do
+      assign(socket, :topic, params["topic"])
     else
-      {:noreply, socket}
+      socket
     end
-  end
 
-  def handle_event("update_topic", %{"topic" => topic}, socket) do
-    {:noreply, assign(socket, :topic, topic)}
+    # Handle role assignments
+    socket = params
+      |> Enum.filter(fn {k, _v} -> String.starts_with?(k, "role_") end)
+      |> Enum.reduce(socket, fn {key, value}, acc ->
+        role_id = key |> String.replace_prefix("role_", "") |> String.to_existing_atom()
+        assignments = if value == "" do
+          Map.delete(acc.assigns.role_assignments, role_id)
+        else
+          Map.put(acc.assigns.role_assignments, role_id, value)
+        end
+        assign(acc, :role_assignments, assignments)
+      end)
+
+    {:noreply, socket}
   end
 
   def handle_event("start_session", _params, socket) do

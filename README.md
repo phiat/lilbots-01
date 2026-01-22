@@ -1,5 +1,7 @@
 # Lilbots
 
+![Lilbots Dashboard](docs/dashboard.png)
+
 A multi-agent orchestration system built with Phoenix LiveView. Create, configure, and coordinate multiple AI agents in real-time collaborative or competitive interactions.
 
 ## Features
