@@ -438,17 +438,25 @@ defmodule LilbotsWeb.DashboardLive do
     {:noreply, assign(socket, :agents, agents)}
   end
 
-  def handle_info({:agent_removed, _id}, socket) do
+  def handle_info({:agent_removed, id}, socket) do
     agents = load_agents()
+    agent_ids = MapSet.new(Enum.map(agents, & &1.id))
 
+    # Clear selection if deleted agent was selected
     selected =
-      if socket.assigns.selected_agent in Enum.map(agents, & &1.id) do
+      if socket.assigns.selected_agent in agent_ids do
         socket.assigns.selected_agent
       else
         nil
       end
 
-    {:noreply, assign(socket, agents: agents, selected_agent: selected)}
+    # Clean up wire_positions for deleted agents
+    wire_positions =
+      socket.assigns.wire_positions
+      |> Map.drop([id])
+      |> Map.filter(fn {agent_id, _pos} -> agent_id in agent_ids end)
+
+    {:noreply, assign(socket, agents: agents, selected_agent: selected, wire_positions: wire_positions)}
   end
 
   def handle_info({:agent_responded, _agent}, socket) do

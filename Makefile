@@ -1,4 +1,4 @@
-.PHONY: help setup dev server test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug clean deps reset db-reset db-migrate console iex routes lint format check stop
+.PHONY: help setup dev server test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug clean deps reset db-reset db-migrate console iex routes lint format check stop status
 
 # Default target
 help:
@@ -13,6 +13,7 @@ help:
 	@echo "  make dev          - Start server with iex console"
 	@echo "  make server       - Start server (background-friendly)"
 	@echo "  make stop         - Stop running server on port 4000"
+	@echo "  make status       - Check if server is running"
 	@echo "  make console      - Open iex console (no server)"
 	@echo "  make routes       - List all routes"
 	@echo ""
@@ -54,6 +55,9 @@ server:
 
 stop:
 	@lsof -ti:4000 | xargs -r kill 2>/dev/null && echo "Stopped server on port 4000" || echo "No server running on port 4000"
+
+status:
+	@sleep 1 && curl -s -o /dev/null -w "Server status: HTTP %{http_code}\n" http://localhost:4000 || echo "Server not running"
 
 console:
 	iex -S mix

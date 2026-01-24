@@ -387,6 +387,16 @@ defmodule Lilbots.Agent do
   @impl true
   def terminate(reason, state) do
     Logger.info("Agent stopping: #{state.name} (#{reason})")
+
+    # Clean up: disconnect this agent from all others
+    for other_id <- state.connections do
+      try do
+        disconnect(other_id, state.id)
+      catch
+        :exit, _ -> :ok  # Other agent may already be gone
+      end
+    end
+
     Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_removed, state.id})
     :ok
   end
