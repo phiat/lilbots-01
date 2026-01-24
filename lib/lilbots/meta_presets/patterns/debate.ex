@@ -56,11 +56,15 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
           turns: 1,
           turn_order: :sequential,
           prompt_template: """
-          This is the OPENING STATEMENTS phase of the debate.
-          Topic: {{topic}}
+          DEBATE - OPENING STATEMENTS
+          Topic: "{{topic}}"
+          Your assigned position: {{role}}
 
-          Present your opening argument clearly and concisely.
-          You have one turn to make your initial case.
+          IMPORTANT: You MUST argue the position assigned to you:
+          - If your position is "pro": Argue IN FAVOR - the proposition is TRUE and beneficial
+          - If your position is "con": Argue AGAINST - the proposition is FALSE or harmful
+
+          Present your opening argument. Make your strongest case for your assigned position.
           """
         },
         %{
@@ -70,12 +74,18 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
           turns: 2,
           turn_order: :sequential,
           prompt_template: """
-          This is the REBUTTAL phase.
-          Respond to your opponent's arguments.
-          Address their key points and reinforce your position.
+          DEBATE - REBUTTAL PHASE
+          Topic: "{{topic}}"
+          Your assigned position: {{role}}
 
-          Previous argument:
+          Remember your position:
+          - "pro" = Argue IN FAVOR (proposition is true/good)
+          - "con" = Argue AGAINST (proposition is false/harmful)
+
+          Your opponent said:
           {{last_response}}
+
+          Counter their arguments and reinforce YOUR assigned position.
           """
         },
         %{
@@ -85,9 +95,14 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
           turns: 3,
           turn_order: :sequential,
           prompt_template: """
-          This is CROSS-EXAMINATION.
-          Ask pointed questions to expose weaknesses in your opponent's argument.
-          Keep questions focused and direct.
+          DEBATE - CROSS-EXAMINATION
+          Topic: "{{topic}}"
+          Your assigned position: {{role}}
+
+          Remember: "pro" argues FOR, "con" argues AGAINST.
+
+          Ask 2-3 pointed questions to expose weaknesses in your opponent's arguments.
+          Your questions should support YOUR position by challenging theirs.
           """
         },
         %{
@@ -97,10 +112,15 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
           turns: 1,
           turn_order: :sequential,
           prompt_template: """
-          This is your CLOSING STATEMENT.
-          Summarize your strongest arguments.
-          Address key rebuttals.
-          Make your final appeal.
+          DEBATE - CLOSING STATEMENT
+          Topic: "{{topic}}"
+          Your assigned position: {{role}}
+
+          This is your final statement.
+          - If "pro": Summarize why the proposition is TRUE and should be ACCEPTED
+          - If "con": Summarize why the proposition is FALSE and should be REJECTED
+
+          Make your most compelling final appeal for YOUR assigned position.
           """
         }
       ]
