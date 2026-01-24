@@ -5,7 +5,16 @@ defmodule Lilbots.AgentSupervisor do
   """
   use DynamicSupervisor
 
+  # Counter key for persistent_term
+  @counter_key {__MODULE__, :spawn_counter}
+
   def start_link(init_arg) do
+    # Initialize spawn counter (atomics ref stored in persistent_term)
+    unless :persistent_term.get(@counter_key, nil) do
+      counter = :atomics.new(1, signed: false)
+      :persistent_term.put(@counter_key, counter)
+    end
+
     DynamicSupervisor.start_link(__MODULE__, init_arg, name: __MODULE__)
   end
 
@@ -60,7 +69,19 @@ defmodule Lilbots.AgentSupervisor do
     |> Enum.each(&stop_agent/1)
   end
 
+  @doc """
+  Reset the spawn counter. Useful for testing or fresh starts.
+  """
+  def reset_counter do
+    counter = :persistent_term.get(@counter_key)
+    :atomics.put(counter, 1, 0)
+  end
+
+  # Generate sequential ID like a001, a002, etc.
+  # IDs sort lexicographically in spawn order.
   defp generate_id do
-    :crypto.strong_rand_bytes(8) |> Base.url_encode64(padding: false)
+    counter = :persistent_term.get(@counter_key)
+    n = :atomics.add_get(counter, 1, 1)
+    "a#{String.pad_leading(Integer.to_string(n), 3, "0")}"
   end
 end

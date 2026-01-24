@@ -483,7 +483,7 @@ defmodule LilbotsWeb.DashboardLive do
     AgentSupervisor.list_agents()
     |> Enum.map(&Agent.get_state/1)
     |> Enum.filter(&is_map/1)
-    |> Enum.sort_by(& &1.created_at)
+    |> Enum.sort_by(& &1.id)
   end
 
   defp default_agent_config do
