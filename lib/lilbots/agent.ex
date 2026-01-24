@@ -22,6 +22,7 @@ defmodule Lilbots.Agent do
     connections: [],
     connection_topology: :broadcast,
     connection_role: nil,
+    topology_position: 0,
     conversation_depth: 0,
     created_at: nil
   ]
@@ -233,7 +234,8 @@ defmodule Lilbots.Agent do
 
   def handle_call({:set_topology, topology, opts}, _from, state) do
     role = Keyword.get(opts, :role)
-    new_state = %{state | connection_topology: topology, connection_role: role}
+    position = Keyword.get(opts, :position, state.topology_position)
+    new_state = %{state | connection_topology: topology, connection_role: role, topology_position: position}
     Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
     {:reply, :ok, new_state}
   end
@@ -544,11 +546,8 @@ defmodule Lilbots.Agent do
   # Find this agent's position in the connection chain
   # For chain/ring topologies, we need to determine order
   # The "first" agent is the one who starts conversations
-  defp find_my_index_in_connections(_state) do
-    # The agent's own position is implicit - they're "between" their connections
-    # For simplicity, use the order connections were added
-    # Position 0 = first/hub, higher = later in chain
-    # This is a simplification - in production you might store explicit order
-    0
+  # Position is set via set_topology(agent_id, topology, position: n)
+  defp find_my_index_in_connections(state) do
+    state.topology_position
   end
 end
