@@ -166,9 +166,11 @@ defmodule Mix.Tasks.Debate do
   end
 
   defp print_results(results, log_file) do
+    # Use chunk_by to preserve chronological order (group_by returns unordered map)
     results
-    |> Enum.group_by(& &1.phase_id)
-    |> Enum.each(fn {phase, responses} ->
+    |> Enum.chunk_by(& &1.phase_id)
+    |> Enum.each(fn responses ->
+      phase = hd(responses).phase_id
       log(log_file, "=== #{String.upcase(to_string(phase))} ===")
       print_responses(responses, log_file)
       log(log_file, "")
