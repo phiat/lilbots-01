@@ -853,16 +853,18 @@ defmodule LilbotsWeb.DashboardLive do
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <%= for agent <- @agents do %>
                 <div
-                  class={"neo-panel p-4 cursor-pointer transition-all duration-300 agent-card-enter " <>
+                  class={"neo-panel p-4 transition-all duration-300 agent-card-enter " <>
                     if(@selected_agent == agent.id, do: "neo-panel-selected", else: "hover:border-[#00ffff]/50") <>
                     " " <> status_glow(agent.status)}
-                  phx-click="select_agent"
-                  phx-value-id={agent.id}
                   data-agent-id={agent.id}
                 >
                   <!-- Card Header -->
                   <div class="flex justify-between items-start mb-3">
-                    <div class="flex-1 min-w-0">
+                    <div
+                      class="flex-1 min-w-0 cursor-pointer"
+                      phx-click="select_agent"
+                      phx-value-id={agent.id}
+                    >
                       <div class="flex items-center gap-2 mb-1">
                         <h3 class="font-bold text-lg text-gray-100 truncate">{agent.name}</h3>
                         <span class={"status-indicator w-2 h-2 rounded-full " <> status_color(agent.status)}>

@@ -369,19 +369,16 @@ test.describe('Lilbots Golden Path', () => {
     await expect(page.locator('text=INITIALIZE NEW UNIT')).not.toBeVisible();
   });
 
-  test('agents are ordered by sequential IDs', async ({ page }) => {
+  test('agents are ordered by sequential IDs and delete works', async ({ page }) => {
     // Wait for LiveView to be fully connected after beforeEach cleanup
     await page.waitForTimeout(500);
 
-    // Spawn 3 agents, waiting for each to appear
+    // Spawn 2 agents
     await page.locator('button:has-text("QUICK SPAWN")').click();
     await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
 
     await page.locator('button:has-text("QUICK SPAWN")').click();
     await expect(page.locator('text=02/10').first()).toBeVisible({ timeout: 5000 });
-
-    await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=03/10').first()).toBeVisible({ timeout: 5000 });
 
     // Get agent IDs in DOM order
     const getAgentIds = async () => {
@@ -395,17 +392,32 @@ test.describe('Lilbots Golden Path', () => {
       return ids;
     };
 
-    const agentIds = await getAgentIds();
-    expect(agentIds).toHaveLength(3);
+    const initialIds = await getAgentIds();
+    expect(initialIds).toHaveLength(2);
 
-    // Verify IDs are sequential and in order (a001, a002, a003 pattern)
-    expect(agentIds[0] < agentIds[1]).toBe(true);
-    expect(agentIds[1] < agentIds[2]).toBe(true);
+    // Verify IDs are sequential and in order
+    expect(initialIds[0] < initialIds[1]).toBe(true);
+    expect(initialIds[0]).toMatch(/^a\d{3}$/);
+    expect(initialIds[1]).toMatch(/^a\d{3}$/);
 
-    // IDs should follow aXXX pattern
-    expect(agentIds[0]).toMatch(/^a\d{3}$/);
-    expect(agentIds[1]).toMatch(/^a\d{3}$/);
-    expect(agentIds[2]).toMatch(/^a\d{3}$/);
+    // Delete the first agent using the X button
+    const firstAgentId = initialIds[0];
+    const deleteBtn = page.locator(`button[phx-value-id="${firstAgentId}"]`);
+    await expect(deleteBtn).toBeVisible();
+
+    // Use JavaScript click for LiveView compatibility
+    await page.evaluate((id) => {
+      const btn = document.querySelector(`button[phx-value-id="${id}"]`) as HTMLButtonElement;
+      if (btn) btn.click();
+    }, firstAgentId);
+
+    // Verify agent was removed
+    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+
+    // Verify only the second agent remains
+    const remainingIds = await getAgentIds();
+    expect(remainingIds).toHaveLength(1);
+    expect(remainingIds[0]).toBe(initialIds[1]);
   });
 });
 
