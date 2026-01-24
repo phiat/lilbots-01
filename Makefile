@@ -67,17 +67,17 @@ status:
 restart:
 	@lsof -ti:4000 | xargs -r kill 2>/dev/null || true
 	@sleep 1
-	@mix phx.server & sleep 3 && curl -s -o /dev/null -w "Server restarted: HTTP %{http_code}\n" http://localhost:4000
+	@set -a && . ./.env && set +a && mix phx.server & sleep 3 && curl -s -o /dev/null -w "Server restarted: HTTP %{http_code}\n" http://localhost:4000
 
 server-log:
 	@echo "" > /tmp/lilbots.log
-	@nohup mix phx.server >> /tmp/lilbots.log 2>&1 & sleep 2 && make status
+	@set -a && . ./.env && set +a && nohup mix phx.server >> /tmp/lilbots.log 2>&1 & sleep 2 && make status
 
 restart-log:
 	@lsof -ti:4000 | xargs -r kill 2>/dev/null || true
 	@sleep 1
 	@echo "" > /tmp/lilbots.log
-	@nohup mix phx.server >> /tmp/lilbots.log 2>&1 & sleep 2 && make status
+	@set -a && . ./.env && set +a && nohup mix phx.server >> /tmp/lilbots.log 2>&1 & sleep 2 && make status
 
 logs:
 	@tail -f /tmp/lilbots.log
