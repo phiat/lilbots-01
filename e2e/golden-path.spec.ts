@@ -368,6 +368,45 @@ test.describe('Lilbots Golden Path', () => {
     await page.locator('button:has-text("ABORT")').click();
     await expect(page.locator('text=INITIALIZE NEW UNIT')).not.toBeVisible();
   });
+
+  test('agents are ordered by sequential IDs', async ({ page }) => {
+    // Wait for LiveView to be fully connected after beforeEach cleanup
+    await page.waitForTimeout(500);
+
+    // Spawn 3 agents, waiting for each to appear
+    await page.locator('button:has-text("QUICK SPAWN")').click();
+    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+
+    await page.locator('button:has-text("QUICK SPAWN")').click();
+    await expect(page.locator('text=02/10').first()).toBeVisible({ timeout: 5000 });
+
+    await page.locator('button:has-text("QUICK SPAWN")').click();
+    await expect(page.locator('text=03/10').first()).toBeVisible({ timeout: 5000 });
+
+    // Get agent IDs in DOM order
+    const getAgentIds = async () => {
+      const cards = page.locator('[data-agent-id]');
+      const count = await cards.count();
+      const ids: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const id = await cards.nth(i).getAttribute('data-agent-id');
+        if (id) ids.push(id);
+      }
+      return ids;
+    };
+
+    const agentIds = await getAgentIds();
+    expect(agentIds).toHaveLength(3);
+
+    // Verify IDs are sequential and in order (a001, a002, a003 pattern)
+    expect(agentIds[0] < agentIds[1]).toBe(true);
+    expect(agentIds[1] < agentIds[2]).toBe(true);
+
+    // IDs should follow aXXX pattern
+    expect(agentIds[0]).toMatch(/^a\d{3}$/);
+    expect(agentIds[1]).toMatch(/^a\d{3}$/);
+    expect(agentIds[2]).toMatch(/^a\d{3}$/);
+  });
 });
 
 // Helper function to wait for agent to be created
