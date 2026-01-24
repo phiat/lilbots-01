@@ -419,6 +419,126 @@ test.describe('Lilbots Golden Path', () => {
     expect(remainingIds).toHaveLength(1);
     expect(remainingIds[0]).toBe(initialIds[1]);
   });
+
+  test('debate meta preset full flow with all 4 phases', async ({ page }) => {
+    // Increase timeout for LLM calls - 4 phases with multiple turns
+    test.setTimeout(180000);
+
+    // Wait for LiveView socket to be fully connected
+    await page.waitForTimeout(1000);
+
+    // Step 1: Create 2 agents on dashboard first
+    const spawnBtn = page.locator('button:has-text("QUICK SPAWN")');
+    await expect(spawnBtn).toBeEnabled();
+    await spawnBtn.click();
+    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+
+    await page.locator('button:has-text("QUICK SPAWN")').click();
+    await expect(page.locator('text=02/10').first()).toBeVisible({ timeout: 5000 });
+
+    // Get agent names for later verification
+    const agentCards = page.locator('[data-tutorial="agent-grid"] h3');
+    const agent1Name = await agentCards.nth(0).textContent();
+    const agent2Name = await agentCards.nth(1).textContent();
+
+    // Step 2: Navigate to meta presets
+    await page.locator('a:has-text("META PRESETS")').click();
+    await expect(page).toHaveURL('/meta');
+    await expect(page.locator('h1')).toContainText('META PRESETS');
+
+    // Wait for LiveView connection
+    await page.waitForTimeout(1000);
+
+    // Step 3: Select Debate preset using phx-click value
+    const debateButton = page.locator('button[phx-value-id="debate"]');
+    await expect(debateButton).toBeVisible();
+
+    // Use JavaScript click for LiveView compatibility
+    await page.evaluate(() => {
+      const btn = document.querySelector('button[phx-value-id="debate"]') as HTMLButtonElement;
+      if (btn) btn.click();
+    });
+
+    // Wait for LiveView to process selection and render role form
+    await expect(page.locator('select[name="role_pro"]')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('select[name="role_con"]')).toBeVisible();
+    await expect(page.locator('select[name="role_moderator"]')).toBeVisible();
+
+    // Verify START button is disabled (no roles assigned)
+    const startButton = page.locator('button:has-text("START INTERACTION")');
+    await expect(startButton).toBeDisabled();
+
+    // Step 4: Assign agents to required roles
+    const proSelect = page.locator('select[name="role_pro"]');
+    const conSelect = page.locator('select[name="role_con"]');
+
+    // Select first agent as Pro
+    await proSelect.selectOption({ index: 1 }); // index 0 is "-- Select Agent --"
+    await page.waitForTimeout(300);
+
+    // Select second agent as Con
+    await conSelect.selectOption({ index: 2 });
+    await page.waitForTimeout(300);
+
+    // Step 5: Enter a debate topic
+    const topicInput = page.locator('input[name="topic"]');
+    await topicInput.fill('AI will benefit humanity more than harm it');
+
+    // Verify START button is now enabled
+    await expect(startButton).toBeEnabled({ timeout: 3000 });
+
+    // Verify topology visualization shows 2 connected nodes
+    await expect(page.locator('#meta-wire-container [data-agent-id]')).toHaveCount(2);
+
+    // Step 6: Start the session
+    console.log('Clicking START button...');
+    await startButton.click();
+
+    // Wait for LiveView to process
+    await page.waitForTimeout(2000);
+
+    // Debug: take screenshot before checking
+    await page.screenshot({ path: 'test-results/debug-after-start.png' });
+
+    // Verify session panel shows ready state - look for session info container
+    await expect(page.locator('text=STATUS').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('text=ready')).toBeVisible();
+    await expect(page.locator('text=Opening Statements')).toBeVisible();
+
+    // Get the STEP button
+    const stepButton = page.locator('button:has-text("STEP")');
+    await expect(stepButton).toBeEnabled();
+
+    // Use RUN ALL to execute entire debate (7 turns total)
+    const runAllButton = page.locator('button:has-text("RUN ALL")');
+    await runAllButton.click();
+
+    // Wait for completion (may take several minutes for all LLM calls)
+    await expect(page.locator('text=completed')).toBeVisible({ timeout: 300000 });
+
+    // Verify we have responses from all phases
+    await expect(page.locator('text=opening').first()).toBeVisible();
+    await expect(page.locator('text=rebuttal').first()).toBeVisible();
+    await expect(page.locator('text=cross').first()).toBeVisible();
+    await expect(page.locator('text=closing').first()).toBeVisible();
+
+    // Verify we have results from all phases
+    const results = page.locator('.space-y-2.max-h-96 > div');
+    const resultCount = await results.count();
+
+    // Should have 7 turns worth of responses (1+2+3+1) * 2 speakers per turn = 14 responses
+    // Actually phases have multiple speakers per turn, so:
+    // Opening: 1 turn * 2 speakers = 2
+    // Rebuttal: 2 turns * 2 speakers = 4
+    // Cross: 3 turns * 2 speakers = 6
+    // Closing: 1 turn * 2 speakers = 2
+    // Total = 14 responses
+    expect(resultCount).toBeGreaterThanOrEqual(7); // At minimum 7 turns
+
+    // Navigate back to dashboard
+    await page.locator('a[href="/"]').click();
+    await expect(page).toHaveURL('/');
+  });
 });
 
 // Helper function to wait for agent to be created

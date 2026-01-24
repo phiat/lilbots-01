@@ -330,6 +330,6 @@ defmodule Lilbots.MetaPresets.Engine do
   end
 
   defp via_tuple(session_id) do
-    {:via, Registry, {Lilbots.MetaPresetRegistry, session_id}}
+    {:via, Elixir.Registry, {Lilbots.MetaPresetRegistry, session_id}}
   end
 end

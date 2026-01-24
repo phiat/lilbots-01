@@ -308,24 +308,35 @@ defmodule LilbotsWeb.MetaPresetLive do
   end
 
   def handle_event("start_session", _params, socket) do
+    require Logger
     preset = socket.assigns.selected_preset
     assignments = socket.assigns.role_assignments
     topic = socket.assigns.topic
 
+    Logger.warning("START_SESSION: preset=#{inspect(preset.id)}, assignments=#{inspect(assignments)}")
+
     opts = if topic != "", do: [topic: topic], else: []
 
-    case Engine.start_session(preset.id, assignments, opts) do
-      {:ok, session_id} ->
-        state = Engine.get_state(session_id)
+    try do
+      case Engine.start_session(preset.id, assignments, opts) do
+        {:ok, session_id} ->
+          Logger.warning("START_SESSION: success, session_id=#{session_id}")
+          state = Engine.get_state(session_id)
 
-        {:noreply,
-         socket
-         |> assign(:session_id, session_id)
-         |> assign(:session_state, state)
-         |> assign(:results, [])}
+          {:noreply,
+           socket
+           |> assign(:session_id, session_id)
+           |> assign(:session_state, state)
+           |> assign(:results, [])}
 
-      {:error, reason} ->
-        {:noreply, put_flash(socket, :error, "Failed to start: #{inspect(reason)}")}
+        {:error, reason} ->
+          Logger.warning("START_SESSION: error=#{inspect(reason)}")
+          {:noreply, put_flash(socket, :error, "Failed to start: #{inspect(reason)}")}
+      end
+    rescue
+      e ->
+        Logger.error("START_SESSION: exception=#{inspect(e)}")
+        {:noreply, put_flash(socket, :error, "Exception: #{inspect(e)}")}
     end
   end
 
@@ -363,13 +374,14 @@ defmodule LilbotsWeb.MetaPresetLive do
 
   def handle_event("run_all", _params, socket) do
     session_id = socket.assigns.session_id
+    liveview_pid = self()
 
     socket = assign(socket, :running, true)
 
-    # Run in a task to not block
+    # Run in a task to not block (send result to LiveView, not Task)
     Task.start(fn ->
       result = Engine.run_to_completion(session_id)
-      send(self(), {:run_complete, result})
+      send(liveview_pid, {:run_complete, result})
     end)
 
     {:noreply, socket}

@@ -1,4 +1,4 @@
-.PHONY: help setup dev server test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug clean deps reset db-reset db-migrate console iex routes lint format check stop status restart
+.PHONY: help setup dev server server-log test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug clean deps reset db-reset db-migrate console iex routes lint format check stop status restart restart-log logs
 
 # Default target
 help:
@@ -11,9 +11,12 @@ help:
 	@echo ""
 	@echo "Development:"
 	@echo "  make dev          - Start server with iex console"
-	@echo "  make server       - Start server (background-friendly)"
+	@echo "  make server       - Start server (foreground)"
+	@echo "  make server-log   - Start server with logging to /tmp/lilbots.log"
 	@echo "  make stop         - Stop running server on port 4000"
 	@echo "  make restart      - Stop and start server fresh"
+	@echo "  make restart-log  - Restart with fresh logs"
+	@echo "  make logs         - Tail server logs"
 	@echo "  make status       - Check if server is running"
 	@echo "  make console      - Open iex console (no server)"
 	@echo "  make routes       - List all routes"
@@ -64,6 +67,19 @@ restart:
 	@lsof -ti:4000 | xargs -r kill 2>/dev/null || true
 	@sleep 1
 	@mix phx.server & sleep 3 && curl -s -o /dev/null -w "Server restarted: HTTP %{http_code}\n" http://localhost:4000
+
+server-log:
+	@echo "" > /tmp/lilbots.log
+	@nohup mix phx.server >> /tmp/lilbots.log 2>&1 & sleep 2 && make status
+
+restart-log:
+	@lsof -ti:4000 | xargs -r kill 2>/dev/null || true
+	@sleep 1
+	@echo "" > /tmp/lilbots.log
+	@nohup mix phx.server >> /tmp/lilbots.log 2>&1 & sleep 2 && make status
+
+logs:
+	@tail -f /tmp/lilbots.log
 
 console:
 	iex -S mix

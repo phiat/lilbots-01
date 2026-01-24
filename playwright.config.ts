@@ -29,11 +29,11 @@ export default defineConfig({
 
   // Start a separate Phoenix server on port 4002 for isolated testing
   webServer: {
-    command: 'PORT=4002 mix phx.server',
+    command: 'set -a && . ./.env && set +a && PORT=4002 mix phx.server',
     url: 'http://localhost:4002',
-    reuseExistingServer: true, // Reuse if already running
+    reuseExistingServer: false, // Always start fresh server
     timeout: 180 * 1000, // 3 minutes for first compile
-    stdout: 'ignore',
+    stdout: 'pipe',
     stderr: 'pipe',
   },
 });

@@ -127,8 +127,11 @@ defmodule LilbotsWeb.DashboardLive do
 
   @impl true
   def handle_event("spawn_agent", _params, socket) do
+    require Logger
+    Logger.warning("SPAWN_AGENT: current count=#{length(socket.assigns.agents)}")
     if length(socket.assigns.agents) < @max_agents do
-      {:ok, _pid, _id} = AgentSupervisor.spawn_agent()
+      {:ok, _pid, id} = AgentSupervisor.spawn_agent()
+      Logger.warning("SPAWN_AGENT: spawned id=#{id}")
       {:noreply, socket}
     else
       {:noreply, put_flash(socket, :error, "Maximum #{@max_agents} agents allowed")}
@@ -203,7 +206,11 @@ defmodule LilbotsWeb.DashboardLive do
   end
 
   def handle_event("remove_agent", %{"id" => id}, socket) do
-    AgentSupervisor.stop_agent(id)
+    require Logger
+    agent_ids = Enum.map(socket.assigns.agents, & &1.id)
+    Logger.warning("REMOVE_AGENT: id=#{id}, current_agents=#{inspect(agent_ids)}")
+    result = AgentSupervisor.stop_agent(id)
+    Logger.warning("REMOVE_AGENT: result=#{inspect(result)}")
     {:noreply, socket}
   end
 

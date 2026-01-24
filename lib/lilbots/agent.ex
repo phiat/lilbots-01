@@ -3,7 +3,7 @@ defmodule Lilbots.Agent do
   GenServer representing a single LLM-powered agent.
   Each agent has its own configuration, personality traits, and conversation memory.
   """
-  use GenServer
+  use GenServer, restart: :temporary
   require Logger
 
   alias Lilbots.{LLM, ChatLogger}
@@ -35,14 +35,19 @@ defmodule Lilbots.Agent do
   @topologies [:broadcast, :chain, :ring, :star]
   def topologies, do: @topologies
 
-  # Available models (default first)
+  # Available Groq models (default first)
   @models [
     "openai/gpt-oss-20b",
     "openai/gpt-oss-120b",
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
     "groq/compound",
     "groq/compound-mini",
-    "llama-3.3-70b-versatile",
-    "qwen/qwen3-32b"
+    "qwen/qwen3-32b",
+    "meta-llama/llama-4-maverick-17b-128e-instruct",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "moonshotai/kimi-k2-instruct",
+    "mixtral-8x7b-32768"
   ]
 
   def models, do: @models
@@ -386,7 +391,7 @@ defmodule Lilbots.Agent do
 
   @impl true
   def terminate(reason, state) do
-    Logger.info("Agent stopping: #{state.name} (#{reason})")
+    Logger.info("Agent stopping: #{state.name} (#{inspect(reason)})")
 
     # Clean up: disconnect this agent from all others
     for other_id <- state.connections do
