@@ -152,6 +152,7 @@ defmodule Lilbots.ChatLogger do
     }
   end
 
+  defp format_response({:ok, text, metrics}), do: %{status: "ok", content: text, metrics: metrics}
   defp format_response({:ok, text}), do: %{status: "ok", content: text}
   defp format_response({:error, reason}), do: %{status: "error", error: inspect(reason)}
   defp format_response(text) when is_binary(text), do: %{status: "ok", content: text}

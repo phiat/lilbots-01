@@ -271,14 +271,15 @@ defmodule Lilbots.MetaPresets.Engine do
     end
   end
 
-  defp build_response(role_id, agent_id, phase_id, turn, {:ok, response}) do
+  defp build_response(role_id, agent_id, phase_id, turn, {:ok, response, metrics}) do
     %{
       role_id: role_id,
       agent_id: agent_id,
       content: response,
       phase_id: phase_id,
       turn: turn + 1,
-      timestamp: DateTime.utc_now()
+      timestamp: DateTime.utc_now(),
+      metrics: metrics
     }
   end
 

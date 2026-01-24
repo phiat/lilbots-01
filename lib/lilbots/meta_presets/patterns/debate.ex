@@ -1,17 +1,22 @@
 defmodule Lilbots.MetaPresets.Patterns.Debate do
   @moduledoc """
-  Debate pattern: Two opposing sides argue a topic with optional moderator.
+  Debate pattern: Structured argument between opposing sides with moderation and adjudication.
 
   Structure:
-  - Pro agent argues in favor
-  - Con agent argues against
-  - Optional moderator introduces topic and manages flow
+  - Pro: Argues in favor of the proposition
+  - Con: Argues against the proposition
+  - Moderator: Introduces topic, manages flow, enforces rules
+  - Adjudicator(s): Evaluates arguments, scores, declares winner
 
   Phases:
-  1. Opening - Each side presents their position
-  2. Rebuttal - Sides respond to each other's arguments
-  3. Cross-examination - Direct questioning
-  4. Closing - Final statements
+  1. Introduction - Moderator sets the stage
+  2. Opening - Each side presents their position
+  3. Rebuttal - Sides respond to each other's arguments
+  4. Cross-examination - Direct questioning
+  5. Closing - Final statements
+  6. Verdict - Adjudicator(s) score and declare winner
+
+  Note: Currently supports 1 adjudicator. Future: support panel of 1-17 (odd numbers).
   """
 
   alias Lilbots.MetaPresets.MetaPreset
@@ -23,11 +28,11 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
     MetaPreset.new!(%{
       id: :debate,
       name: "Debate",
-      description: "Two sides argue opposing positions on a topic",
+      description: "Structured argument with moderator and adjudicator",
       topology: :broadcast,
       turn_order: :phased,
-      min_agents: 2,
-      max_agents: 3,
+      min_agents: 4,
+      max_agents: 4,
       roles: [
         %{
           id: :pro,
@@ -44,11 +49,38 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
         %{
           id: :moderator,
           name: "Moderator",
-          description: "Introduces topic, enforces rules, summarizes",
-          required: false
+          description: "Introduces topic, manages flow, enforces rules",
+          required: true
+        },
+        %{
+          id: :adjudicator,
+          name: "Adjudicator",
+          description: "Evaluates arguments, scores both sides, declares winner",
+          required: true
         }
       ],
       phases: [
+        %{
+          id: :introduction,
+          name: "Introduction",
+          speakers: [:moderator],
+          turns: 1,
+          turn_order: :sequential,
+          prompt_template: """
+          DEBATE - INTRODUCTION
+          Topic: "{{topic}}"
+          Your role: Moderator
+
+          You are the moderator of this formal debate. Your tasks:
+          1. Welcome the audience
+          2. State the proposition being debated: "{{topic}}"
+          3. Explain the format: Opening statements, Rebuttals, Cross-examination, Closing statements, then Verdict
+          4. Introduce the debaters (Pro argues in favor, Con argues against)
+          5. Remind everyone of debate etiquette
+
+          Keep it professional and concise. Set the stage for a rigorous intellectual exchange.
+          """
+        },
         %{
           id: :opening,
           name: "Opening Statements",
@@ -65,6 +97,7 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
           - If your position is "con": Argue AGAINST - the proposition is FALSE or harmful
 
           Present your opening argument. Make your strongest case for your assigned position.
+          Be clear, logical, and persuasive. Use evidence and reasoning.
           """
         },
         %{
@@ -86,6 +119,7 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
           {{last_response}}
 
           Counter their arguments and reinforce YOUR assigned position.
+          Address their strongest points directly. Don't strawman.
           """
         },
         %{
@@ -103,6 +137,7 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
 
           Ask 2-3 pointed questions to expose weaknesses in your opponent's arguments.
           Your questions should support YOUR position by challenging theirs.
+          Be incisive but fair.
           """
         },
         %{
@@ -120,7 +155,44 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
           - If "pro": Summarize why the proposition is TRUE and should be ACCEPTED
           - If "con": Summarize why the proposition is FALSE and should be REJECTED
 
-          Make your most compelling final appeal for YOUR assigned position.
+          Highlight your strongest arguments, address the best counterpoints raised,
+          and make your most compelling final appeal for YOUR assigned position.
+          """
+        },
+        %{
+          id: :verdict,
+          name: "Verdict",
+          speakers: [:adjudicator],
+          turns: 1,
+          turn_order: :sequential,
+          prompt_template: """
+          DEBATE - ADJUDICATOR VERDICT
+          Topic: "{{topic}}"
+          Your role: Adjudicator
+
+          You have observed the entire debate. Now deliver your verdict.
+
+          Score BOTH sides on a scale of 1-10 for each criterion:
+          1. LOGIC: Strength of reasoning, internal consistency
+          2. EVIDENCE: Quality of facts, examples, data cited
+          3. PERSUASION: Rhetorical effectiveness, audience appeal
+          4. REBUTTAL: How well they addressed opponent's arguments
+
+          Format your verdict as:
+
+          ## Scores
+          | Criterion   | Pro | Con |
+          |-------------|-----|-----|
+          | Logic       |  X  |  X  |
+          | Evidence    |  X  |  X  |
+          | Persuasion  |  X  |  X  |
+          | Rebuttal    |  X  |  X  |
+          | **TOTAL**   |  X  |  X  |
+
+          ## Winner: [PRO/CON]
+
+          ## Reasoning
+          Explain your decision in 2-3 paragraphs. Be specific about what swayed your judgment.
           """
         }
       ]

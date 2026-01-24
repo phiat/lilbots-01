@@ -6,6 +6,7 @@ defmodule Lilbots.LLM do
   require Logger
 
   @groq_api_url "https://api.groq.com/openai/v1/chat/completions"
+  @provider "groq"
 
   @doc """
   Send a chat completion request.
@@ -13,6 +14,10 @@ defmodule Lilbots.LLM do
   ## Options
     - `:temperature` - Sampling temperature (0.0-2.0, default 0.7)
     - `:max_tokens` - Maximum tokens to generate (default 4096)
+
+  ## Returns
+    - `{:ok, response, metrics}` on success, where metrics contains timing and token info
+    - `{:error, reason}` on failure
   """
   def chat(model, messages, opts \\ []) do
     temperature = Keyword.get(opts, :temperature, 0.7)
@@ -30,10 +35,27 @@ defmodule Lilbots.LLM do
       {"content-type", "application/json"}
     ]
 
+    start_time = System.monotonic_time(:millisecond)
+
     case Req.post(@groq_api_url, json: body, headers: headers, receive_timeout: 60_000) do
       {:ok, %{status: 200, body: body}} ->
+        end_time = System.monotonic_time(:millisecond)
+        duration_ms = end_time - start_time
+
         response = get_in(body, ["choices", Access.at(0), "message", "content"])
-        {:ok, response}
+        usage = Map.get(body, "usage", %{})
+
+        metrics = %{
+          provider: @provider,
+          model: model,
+          duration_ms: duration_ms,
+          prompt_tokens: Map.get(usage, "prompt_tokens", 0),
+          completion_tokens: Map.get(usage, "completion_tokens", 0),
+          total_tokens: Map.get(usage, "total_tokens", 0),
+          tokens_per_second: calculate_tokens_per_second(usage, duration_ms)
+        }
+
+        {:ok, response, metrics}
 
       {:ok, %{status: status, body: body}} ->
         error_msg = get_in(body, ["error", "message"]) || "Unknown error"
@@ -45,6 +67,13 @@ defmodule Lilbots.LLM do
         {:error, "Request failed: #{inspect(reason)}"}
     end
   end
+
+  defp calculate_tokens_per_second(usage, duration_ms) when duration_ms > 0 do
+    completion_tokens = Map.get(usage, "completion_tokens", 0)
+    Float.round(completion_tokens / (duration_ms / 1000), 1)
+  end
+
+  defp calculate_tokens_per_second(_, _), do: 0.0
 
   @doc """
   List available models.

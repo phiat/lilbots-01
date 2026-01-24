@@ -1,6 +1,6 @@
 defmodule Mix.Tasks.Debate do
   @moduledoc """
-  Run a debate between two agents.
+  Run a formal debate with 4 agents: Pro, Con, Moderator, and Adjudicator.
 
   ## Usage
 
@@ -14,7 +14,7 @@ defmodule Mix.Tasks.Debate do
   alias Lilbots.{Agent, AgentSupervisor}
   alias Lilbots.MetaPresets.Engine
 
-  @shortdoc "Run a debate between two agents"
+  @shortdoc "Run a formal debate with 4 agents"
   @logs_dir "logs"
 
   @impl Mix.Task
@@ -37,21 +37,32 @@ defmodule Mix.Tasks.Debate do
     log(log_file, "Mode: #{if step_mode, do: "Step-by-step", else: "Run all"}")
     log(log_file, "")
 
-    # Spawn two agents
-    log(log_file, "Spawning agents...")
-    {:ok, _pid1, id1} = AgentSupervisor.spawn_agent()
-    {:ok, _pid2, id2} = AgentSupervisor.spawn_agent()
+    # Spawn 4 agents for the debate
+    log(log_file, "=== PARTICIPANTS ===")
+    {:ok, _pid1, pro_id} = AgentSupervisor.spawn_agent()
+    {:ok, _pid2, con_id} = AgentSupervisor.spawn_agent()
+    {:ok, _pid3, mod_id} = AgentSupervisor.spawn_agent()
+    {:ok, _pid4, adj_id} = AgentSupervisor.spawn_agent()
 
-    agent1 = Agent.get_state(id1)
-    agent2 = Agent.get_state(id2)
+    pro = Agent.get_state(pro_id)
+    con = Agent.get_state(con_id)
+    mod = Agent.get_state(mod_id)
+    adj = Agent.get_state(adj_id)
 
-    log(log_file, "  Pro:  #{agent1.name} (#{id1})")
-    log(log_file, "  Con:  #{agent2.name} (#{id2})")
+    log_agent(log_file, "Pro", pro)
+    log_agent(log_file, "Con", con)
+    log_agent(log_file, "Moderator", mod)
+    log_agent(log_file, "Adjudicator", adj)
     log(log_file, "")
 
     # Start debate session
     log(log_file, "Starting debate session...")
-    assignments = %{pro: id1, con: id2}
+    assignments = %{
+      pro: pro_id,
+      con: con_id,
+      moderator: mod_id,
+      adjudicator: adj_id
+    }
 
     result = case Engine.start_session(:debate, assignments, topic: topic) do
       {:ok, session_id} ->
@@ -72,15 +83,22 @@ defmodule Mix.Tasks.Debate do
     # Cleanup
     log(log_file, "")
     log(log_file, "Cleaning up...")
-    AgentSupervisor.stop_agent(id1)
-    AgentSupervisor.stop_agent(id2)
+    AgentSupervisor.stop_agent(pro_id)
+    AgentSupervisor.stop_agent(con_id)
+    AgentSupervisor.stop_agent(mod_id)
+    AgentSupervisor.stop_agent(adj_id)
 
     end_time = System.monotonic_time(:millisecond)
     duration = (end_time - start_time) / 1000
 
+    # Calculate aggregate metrics
+    {total_tokens, total_time_ms} = aggregate_metrics(result)
+
     log(log_file, "")
     log(log_file, "=== SUMMARY ===")
     log(log_file, "Duration: #{Float.round(duration, 1)}s")
+    log(log_file, "Total tokens: #{total_tokens}")
+    log(log_file, "Avg tokens/s: #{if total_time_ms > 0, do: Float.round(total_tokens / (total_time_ms / 1000), 1), else: 0}")
     log(log_file, "Result: #{if match?({:ok, _}, result), do: "SUCCESS", else: "FAILED"}")
     log(log_file, "Ended: #{DateTime.utc_now() |> DateTime.to_string()}")
 
@@ -106,14 +124,20 @@ defmodule Mix.Tasks.Debate do
   end
 
   defp log(file, text) do
-    # Write to both console and file
-    # Strip ANSI codes for file, keep for console
     IO.puts(text)
     IO.write(file, strip_ansi(text) <> "\n")
   end
 
   defp strip_ansi(text) do
     String.replace(text, ~r/\e\[[0-9;]*m/, "")
+  end
+
+  defp log_agent(file, role, agent) do
+    log(file, "  #{role}:")
+    log(file, "    Name: #{agent.name}")
+    log(file, "    ID: #{agent.id}")
+    log(file, "    Model: #{agent.model}")
+    log(file, "    Provider: groq")
   end
 
   defp run_all(session_id, log_file) do
@@ -129,7 +153,7 @@ defmodule Mix.Tasks.Debate do
         log(log_file, "Debate completed in #{Float.round(duration, 1)}s")
         log(log_file, "")
         print_results(List.flatten(results), log_file)
-        {:ok, results}
+        {:ok, List.flatten(results)}
 
       {:error, reason, partial} ->
         log(log_file, "ERROR: Debate failed: #{inspect(reason)}")
@@ -166,7 +190,6 @@ defmodule Mix.Tasks.Debate do
   end
 
   defp print_results(results, log_file) do
-    # Use chunk_by to preserve chronological order (group_by returns unordered map)
     results
     |> Enum.chunk_by(& &1.phase_id)
     |> Enum.each(fn responses ->
@@ -180,12 +203,20 @@ defmodule Mix.Tasks.Debate do
   defp print_responses(responses, log_file) do
     Enum.each(responses, fn resp ->
       role = String.upcase(to_string(resp.role_id))
-      color = if resp.role_id == :pro, do: IO.ANSI.green(), else: IO.ANSI.red()
+      color = role_color(resp.role_id)
+
+      # Build metrics string if available
+      metrics_str = if Map.has_key?(resp, :metrics) do
+        m = resp.metrics
+        " [#{m.duration_ms}ms | #{m.completion_tokens} tokens | #{m.tokens_per_second} tok/s]"
+      else
+        ""
+      end
 
       # Console with color
-      IO.puts("\n#{color}[#{role}]#{IO.ANSI.reset()}")
+      IO.puts("\n#{color}[#{role}]#{IO.ANSI.reset()}#{IO.ANSI.faint()}#{metrics_str}#{IO.ANSI.reset()}")
       # File without color
-      IO.write(log_file, "\n[#{role}]\n")
+      IO.write(log_file, "\n[#{role}]#{metrics_str}\n")
 
       if Map.has_key?(resp, :content) do
         resp.content
@@ -201,4 +232,21 @@ defmodule Mix.Tasks.Debate do
       end
     end)
   end
+
+  defp role_color(:pro), do: IO.ANSI.green()
+  defp role_color(:con), do: IO.ANSI.red()
+  defp role_color(:moderator), do: IO.ANSI.cyan()
+  defp role_color(:adjudicator), do: IO.ANSI.yellow()
+  defp role_color(_), do: IO.ANSI.white()
+
+  defp aggregate_metrics({:ok, results}) when is_list(results) do
+    results
+    |> Enum.filter(&Map.has_key?(&1, :metrics))
+    |> Enum.reduce({0, 0}, fn resp, {tokens, time} ->
+      m = resp.metrics
+      {tokens + m.total_tokens, time + m.duration_ms}
+    end)
+  end
+
+  defp aggregate_metrics(_), do: {0, 0}
 end

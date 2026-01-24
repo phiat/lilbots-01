@@ -411,20 +411,26 @@ defmodule LilbotsWeb.DashboardLive do
     agents = socket.assigns.agents
     fleet_config = socket.assigns.fleet_config
 
-    # Track timing for each agent by running them sequentially with timing
+    # Track timing for each agent by running them sequentially
     # Apply fleet/group prompt prefix to each agent
-    results_with_timing =
+    results_with_metrics =
       agents
       |> Enum.map(fn agent ->
         prompt_prefix = Fleet.build_prompt_prefix(fleet_config, agent.id)
-        agent_start = System.monotonic_time(:millisecond)
         result = Agent.chat_sync(agent.id, message, prompt_prefix: prompt_prefix)
-        agent_end = System.monotonic_time(:millisecond)
-        {agent.id, result, agent_end - agent_start}
+        {agent.id, result}
       end)
 
-    results = Map.new(results_with_timing, fn {id, result, _time} -> {id, result} end)
-    timings = Map.new(results_with_timing, fn {id, _result, time} -> {id, time} end)
+    # Extract results (just content) and timings from metrics
+    results = Map.new(results_with_metrics, fn
+      {id, {:ok, response, _metrics}} -> {id, {:ok, response}}
+      {id, {:error, reason}} -> {id, {:error, reason}}
+    end)
+
+    timings = Map.new(results_with_metrics, fn
+      {id, {:ok, _response, metrics}} -> {id, metrics.duration_ms}
+      {id, {:error, _reason}} -> {id, 0}
+    end)
 
     {:noreply,
      assign(socket,

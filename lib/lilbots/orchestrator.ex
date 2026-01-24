@@ -30,9 +30,10 @@ defmodule Lilbots.Orchestrator do
     results = safe_await_many(tasks, timeout + 5_000)
 
     # Build result map, handling both success and error cases
+    # Note: Agent.chat_sync now returns {:ok, response, metrics} on success
     Enum.into(results, %{}, fn
-      {agent_id, {:ok, response}} ->
-        {agent_id, {:ok, response}}
+      {agent_id, {:ok, response, metrics}} ->
+        {agent_id, {:ok, response, metrics}}
 
       {agent_id, {:error, reason}} ->
         Logger.warning("Agent #{agent_id} returned error: #{inspect(reason)}")
@@ -91,8 +92,14 @@ defmodule Lilbots.Orchestrator do
     if context_lines == "", do: "", else: "Previous responses:\n#{context_lines}\n\n"
   end
 
+  defp successful_response?({_id, {:ok, _resp, _metrics}}), do: true
   defp successful_response?({_id, {:ok, _resp}}), do: true
   defp successful_response?(_), do: false
+
+  defp format_response({id, {:ok, resp, _metrics}}) do
+    label = get_agent_label(id)
+    "[#{label}]: #{resp}"
+  end
 
   defp format_response({id, {:ok, resp}}) do
     label = get_agent_label(id)
