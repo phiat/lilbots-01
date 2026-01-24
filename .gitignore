@@ -40,5 +40,8 @@ npm-debug.log
 # Chat logs (contain conversation data)
 /priv/logs/
 
+# CLI test logs
+/logs/
+
 # Debug files
 .debug/

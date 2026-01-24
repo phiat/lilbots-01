@@ -1,4 +1,4 @@
-.PHONY: help setup dev server server-log test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug clean deps reset db-reset db-migrate console iex routes lint format check stop status restart restart-log logs
+.PHONY: help setup dev server server-log test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug clean deps reset db-reset db-migrate console iex routes lint format check stop status restart restart-log logs debate
 
 # Default target
 help:
@@ -27,6 +27,7 @@ help:
 	@echo "  make test-e2e-ui  - Run e2e tests with Playwright UI"
 	@echo "  make test-e2e-headed - Run e2e tests in headed browser"
 	@echo "  make test-e2e-debug  - Run e2e tests in debug mode"
+	@echo "  make debate       - Run CLI debate test (logs to logs/)"
 	@echo ""
 	@echo "Code Quality:"
 	@echo "  make format       - Format Elixir code"
@@ -102,6 +103,9 @@ test-e2e-headed:
 
 test-e2e-debug:
 	npx playwright test --debug
+
+debate:
+	@. ./.env && mix debate "AI will benefit humanity"
 
 # Code Quality
 format:
