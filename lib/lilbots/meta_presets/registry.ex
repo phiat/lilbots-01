@@ -4,15 +4,17 @@ defmodule Lilbots.MetaPresets.Registry do
   Similar to Lilbots.Presets but for interaction patterns.
   """
 
-  alias Lilbots.MetaPresets.Patterns.{Brainstorm, Debate, Telephone, Trivia}
+  alias Lilbots.MetaPresets.Patterns.{Brainstorm, Debate, PanelDiscussion, Telephone, Trivia, WritersRoom}
 
   @presets %{
     brainstorm: &Brainstorm.definition/0,
     debate: &Debate.definition/0,
+    panel_discussion: &PanelDiscussion.definition/0,
     telephone: &Telephone.definition/0,
     telephone_lossy: &Telephone.lossy_variant/0,
     telephone_creative: &Telephone.creative_variant/0,
-    trivia: &Trivia.definition/0
+    trivia: &Trivia.definition/0,
+    writers_room: &WritersRoom.definition/0
   }
 
   @doc """

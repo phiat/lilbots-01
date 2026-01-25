@@ -660,4 +660,108 @@ defmodule Lilbots.MetaPresets.EngineTest do
         phases ++ new_phases
     end
   end
+
+  describe "Brainstorm preset" do
+    test "runs through all 5 phases to completion" do
+      # Create brainstorm agents
+      create_test_agent("facilitator", name: "Facilitator")
+      create_test_agent("wild_ideas", name: "Wild Ideas")
+      create_test_agent("critic", name: "Critic")
+      create_test_agent("synthesizer", name: "Synthesizer")
+
+      role_assignments = %{
+        facilitator: ["facilitator"],
+        wild_ideas: ["wild_ideas"],
+        critic: ["critic"],
+        synthesizer: ["synthesizer"]
+      }
+
+      setup_debate_responses()
+
+      {:ok, session_id} = Engine.start_session(:brainstorm, role_assignments, topic: "New product ideas")
+
+      {:ok, _all_results} = Engine.run_to_completion(session_id)
+
+      state = Engine.get_state(session_id)
+      assert state.status == :completed
+
+      # Verify all 5 phases were executed
+      phase_ids = state.results |> Enum.map(& &1.phase_id) |> Enum.uniq()
+      assert :warmup in phase_ids
+      assert :divergent in phase_ids
+      assert :idea_dump in phase_ids
+      assert :evaluation in phase_ids
+      assert :prioritization in phase_ids
+    end
+  end
+
+  describe "Writer's Room preset" do
+    test "runs through all 4 phases to completion" do
+      # Create writer's room agents
+      create_test_agent("lead_writer", name: "Lead Writer")
+      create_test_agent("editor", name: "Editor")
+      create_test_agent("character_expert", name: "Character Expert")
+      create_test_agent("plot_consultant", name: "Plot Consultant")
+
+      role_assignments = %{
+        lead_writer: ["lead_writer"],
+        editor: ["editor"],
+        character_expert: ["character_expert"],
+        plot_consultant: ["plot_consultant"]
+      }
+
+      setup_debate_responses()
+
+      {:ok, session_id} = Engine.start_session(:writers_room, role_assignments, topic: "A mystery short story")
+
+      {:ok, _all_results} = Engine.run_to_completion(session_id)
+
+      state = Engine.get_state(session_id)
+      assert state.status == :completed
+
+      # Verify all 4 phases were executed
+      phase_ids = state.results |> Enum.map(& &1.phase_id) |> Enum.uniq()
+      assert :concept in phase_ids
+      assert :draft in phase_ids
+      assert :feedback in phase_ids
+      assert :revision in phase_ids
+    end
+  end
+
+  describe "Panel Discussion preset" do
+    test "runs with multiple panelists using multi-agent role" do
+      # Create panel discussion agents
+      create_test_agent("moderator", name: "Moderator")
+      create_test_agent("panelist_1", name: "Expert A")
+      create_test_agent("panelist_2", name: "Expert B")
+      create_test_agent("panelist_3", name: "Expert C")
+
+      role_assignments = %{
+        moderator: ["moderator"],
+        panelist: ["panelist_1", "panelist_2", "panelist_3"]
+      }
+
+      setup_debate_responses()
+
+      {:ok, session_id} = Engine.start_session(:panel_discussion, role_assignments, topic: "AI Ethics")
+
+      {:ok, _all_results} = Engine.run_to_completion(session_id)
+
+      state = Engine.get_state(session_id)
+      assert state.status == :completed
+
+      # Verify all phases were executed
+      phase_ids = state.results |> Enum.map(& &1.phase_id) |> Enum.uniq()
+      assert :introduction in phase_ids
+      assert :opening_statements in phase_ids
+      assert :discussion_round_1 in phase_ids
+      assert :discussion_round_2 in phase_ids
+      assert :closing in phase_ids
+
+      # Verify all 3 panelists participated
+      panelist_results = Enum.filter(state.results, &(&1.role_id == :panelist))
+      panelist_ids = panelist_results |> Enum.map(& &1.agent_id) |> Enum.uniq()
+      assert length(panelist_ids) == 3
+    end
+  end
 end
