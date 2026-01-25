@@ -6,17 +6,31 @@ defmodule Lilbots.Tools.Registry do
   """
 
   alias Lilbots.Tools.Tool
-  alias Lilbots.Tools.{WebSearch, Memory, Dice}
+  alias Lilbots.Tools.{WebSearch, Memory, Dice, Timer, Score, Random}
 
   @doc """
   Get all registered tools.
   """
   def all do
     [
+      # Information tools
       WebSearch.definition(),
       Memory.save_definition(),
       Memory.recall_definition(),
-      Dice.definition()
+      # Randomness tools
+      Dice.definition(),
+      Random.coin_definition(),
+      Random.shuffle_definition(),
+      Random.draw_definition(),
+      Random.pick_definition(),
+      # Timing tools
+      Timer.start_definition(),
+      Timer.check_definition(),
+      Timer.buzzer_definition(),
+      # Scoring tools
+      Score.add_definition(),
+      Score.get_definition(),
+      Score.leaderboard_definition()
     ]
   end
 

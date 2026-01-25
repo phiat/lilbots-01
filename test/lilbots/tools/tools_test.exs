@@ -1,7 +1,7 @@
 defmodule Lilbots.Tools.ToolsTest do
   use ExUnit.Case, async: true
 
-  alias Lilbots.Tools.{Tool, Registry, Executor, WebSearch, Memory, Dice}
+  alias Lilbots.Tools.{Tool, Registry, Executor, Memory, Dice, Timer, Score, Random}
 
   describe "Tool struct" do
     test "creates tool definition" do
@@ -197,6 +197,151 @@ defmodule Lilbots.Tools.ToolsTest do
       [result] = Executor.execute_tool_calls([call])
 
       assert String.contains?(result.content, "Error")
+    end
+  end
+
+  describe "Random tools" do
+    test "coin flip returns heads or tails" do
+      {:ok, result} = Random.execute_coin(%{})
+      assert String.contains?(result, "HEADS") or String.contains?(result, "TAILS")
+    end
+
+    test "multiple coin flips" do
+      {:ok, result} = Random.execute_coin(%{"count" => 5})
+      assert String.contains?(result, "Flipped 5 coins")
+    end
+
+    test "shuffle randomizes list" do
+      {:ok, result} = Random.execute_shuffle(%{"items" => ["a", "b", "c"]})
+      assert String.contains?(result, "Shuffled:")
+    end
+
+    test "draw card from deck" do
+      {:ok, result} = Random.execute_draw(%{"deck" => ["ace", "king", "queen"]})
+      assert String.contains?(result, "Drew:")
+    end
+
+    test "pick random from options" do
+      {:ok, result} = Random.execute_pick(%{"options" => ["red", "blue", "green"]})
+      assert String.contains?(result, "Picked:")
+    end
+  end
+
+  describe "Timer tools" do
+    setup do
+      Timer.init()
+      agent_id = "timer_test_#{:rand.uniform(10000)}"
+      {:ok, agent_id: agent_id}
+    end
+
+    test "starts and checks timer", %{agent_id: agent_id} do
+      {:ok, start_result} =
+        Timer.execute_start(%{"seconds" => 60, "_agent_id" => agent_id})
+
+      assert String.contains?(start_result, "started")
+
+      {:ok, check_result} =
+        Timer.execute_check(%{"_agent_id" => agent_id})
+
+      assert String.contains?(check_result, "remaining")
+    end
+
+    test "rejects invalid timer duration" do
+      {:error, _} = Timer.execute_start(%{"seconds" => 0})
+      {:error, _} = Timer.execute_start(%{"seconds" => 5000})
+    end
+
+    test "buzzer records first buzz" do
+      Timer.init()
+      game_id = "buzz_test_#{:rand.uniform(10000)}"
+
+      {:ok, result} =
+        Timer.execute_buzzer(%{"_agent_id" => "agent1", "game_id" => game_id})
+
+      assert String.contains?(result, "BUZZ!")
+
+      # Second buzz should be too slow
+      {:ok, result2} =
+        Timer.execute_buzzer(%{"_agent_id" => "agent2", "game_id" => game_id})
+
+      assert String.contains?(result2, "Too slow")
+    end
+  end
+
+  describe "Score tools" do
+    setup do
+      Score.init()
+      game_id = "score_test_#{:rand.uniform(10000)}"
+      {:ok, game_id: game_id}
+    end
+
+    test "adds and gets score", %{game_id: game_id} do
+      {:ok, add_result} =
+        Score.execute_add(%{"player" => "Alice", "points" => 100, "game_id" => game_id})
+
+      assert String.contains?(add_result, "100")
+      assert String.contains?(add_result, "Alice")
+
+      {:ok, get_result} =
+        Score.execute_get(%{"player" => "Alice", "game_id" => game_id})
+
+      assert String.contains?(get_result, "100")
+    end
+
+    test "shows leaderboard", %{game_id: game_id} do
+      Score.execute_add(%{"player" => "Alice", "points" => 100, "game_id" => game_id})
+      Score.execute_add(%{"player" => "Bob", "points" => 200, "game_id" => game_id})
+
+      {:ok, result} = Score.execute_leaderboard(%{"game_id" => game_id})
+
+      assert String.contains?(result, "Bob")
+      assert String.contains?(result, "Alice")
+      # Bob should be ranked higher
+      bob_pos = :binary.match(result, "Bob") |> elem(0)
+      alice_pos = :binary.match(result, "Alice") |> elem(0)
+      assert bob_pos < alice_pos
+    end
+
+    test "handles negative points", %{game_id: game_id} do
+      Score.execute_add(%{"player" => "Cheater", "points" => 50, "game_id" => game_id})
+
+      {:ok, result} =
+        Score.execute_add(%{"player" => "Cheater", "points" => -30, "game_id" => game_id})
+
+      assert String.contains?(result, "deducted")
+      assert String.contains?(result, "20")
+    end
+  end
+
+  describe "Registry with all tools" do
+    test "has all expected tools" do
+      tool_ids = Registry.list_ids()
+
+      # Information tools
+      assert :web_search in tool_ids
+      assert :memory_save in tool_ids
+      assert :memory_recall in tool_ids
+
+      # Randomness tools
+      assert :dice in tool_ids
+      assert :coin_flip in tool_ids
+      assert :shuffle in tool_ids
+      assert :draw_card in tool_ids
+      assert :pick_random in tool_ids
+
+      # Timing tools
+      assert :timer_start in tool_ids
+      assert :timer_check in tool_ids
+      assert :buzzer in tool_ids
+
+      # Scoring tools
+      assert :add_score in tool_ids
+      assert :get_score in tool_ids
+      assert :leaderboard in tool_ids
+    end
+
+    test "total tool count is 14" do
+      assert length(Registry.all()) == 14
     end
   end
 end
