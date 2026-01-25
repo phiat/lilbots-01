@@ -53,6 +53,8 @@ defmodule Lilbots.Agent do
     "llama-3.1-8b-instant" => %{tools: true, desc: "Fast with tools"},
     "llama3-groq-70b-8192-tool-use-preview" => %{tools: true, desc: "Tool-optimized"},
     "llama3-groq-8b-8192-tool-use-preview" => %{tools: true, desc: "Small, tool-optimized"},
+    "openai/gpt-oss-20b" => %{tools: true, desc: "GPT-OSS 20B"},
+    "openai/gpt-oss-120b" => %{tools: true, desc: "GPT-OSS 120B"},
     "qwen/qwen3-32b" => %{tools: true, desc: "Qwen with tools"},
     "meta-llama/llama-4-maverick-17b-128e-instruct" => %{tools: true, desc: "Llama 4"},
     "meta-llama/llama-4-scout-17b-16e-instruct" => %{tools: true, desc: "Llama 4 Scout"},
@@ -63,6 +65,8 @@ defmodule Lilbots.Agent do
   @models [
     "llama-3.3-70b-versatile",
     "llama-3.1-8b-instant",
+    "openai/gpt-oss-20b",
+    "openai/gpt-oss-120b",
     "groq/compound-mini",
     "groq/compound",
     "llama3-groq-70b-8192-tool-use-preview",
