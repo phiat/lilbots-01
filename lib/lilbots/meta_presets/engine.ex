@@ -307,9 +307,20 @@ defmodule Lilbots.MetaPresets.Engine do
         msg -> msg.content
       end
 
+    # Get opponent's last response (for debates - exclude messages from this role)
+    opponent_response =
+      context
+      |> Enum.filter(&(Map.has_key?(&1, :content) and &1.role_id != role_id))
+      |> List.last()
+      |> case do
+        nil -> state.initial_message || ""
+        msg -> msg.content
+      end
+
     template
     |> String.replace("{{topic}}", state.topic || "")
     |> String.replace("{{last_response}}", last_response)
+    |> String.replace("{{opponent_response}}", opponent_response)
     |> String.replace("{{role}}", to_string(role_id))
   end
 

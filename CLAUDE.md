@@ -11,7 +11,11 @@ make restart-log   # Restart with fresh logs
 make logs          # Tail server logs
 make stop          # Stop server
 make status        # Check server status
+make test          # Run all tests
+make test-engine   # Run meta preset engine tests
 make test-e2e      # Run Playwright tests
+make debate        # Run CLI debate
+make telephone     # Run CLI telephone game
 ```
 
 ## Key Files
@@ -19,6 +23,7 @@ make test-e2e      # Run Playwright tests
 - `lib/lilbots/agent.ex` - Agent GenServer
 - `lib/lilbots/agent_supervisor.ex` - DynamicSupervisor for agents
 - `lib/lilbots_web/live/dashboard_live.ex` - Main LiveView UI
+- `lib/lilbots/meta_presets/engine.ex` - Meta preset state machine
 - `e2e/golden-path.spec.ts` - Playwright e2e tests
 
 ## Notes
@@ -28,5 +33,5 @@ make test-e2e      # Run Playwright tests
 - Logs go to `/tmp/lilbots.log` when using `make server-log` or `make restart-log`
 - 4 agents spawn on startup with `groq/compound-mini` as default model
 - Dynamic date context injected into all system prompts at chat time
-- Chat logs include full system prompt in `metadata.full_system_prompt`
+- `.env` file auto-loaded via dotenvy (no need to source manually)
 - Chat logs stored in `priv/logs/chats/`

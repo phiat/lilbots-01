@@ -87,14 +87,16 @@ defmodule Lilbots.MetaPresets.Topology do
     order = Keyword.fetch!(opts, :order)
     role_index = Enum.find_index(order, &(&1 == role))
 
-    if role_index == 0 do
+    if role_index == 0 or role_index == nil do
       # First in chain sees nothing
       []
     else
-      prev_role = Enum.at(order, role_index - 1)
-      # Only sees the last message from previous agent
+      # Find the most recent message from any earlier role in the chain
+      # This handles gaps where some roles might not have agents assigned
+      earlier_roles = Enum.take(order, role_index) |> MapSet.new()
+
       messages
-      |> Enum.filter(&(&1.role_id == prev_role))
+      |> Enum.filter(&MapSet.member?(earlier_roles, &1.role_id))
       |> Enum.take(-1)
     end
   end

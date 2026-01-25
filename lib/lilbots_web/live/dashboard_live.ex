@@ -879,11 +879,19 @@ defmodule LilbotsWeb.DashboardLive do
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <%= for agent <- @agents do %>
                 <div
-                  class={"neo-panel p-4 transition-all duration-300 agent-card-enter " <>
+                  class={"neo-panel p-4 transition-all duration-300 agent-card-enter relative " <>
                     if(@selected_agent == agent.id, do: "neo-panel-selected", else: "hover:border-[#00ffff]/50") <>
-                    " " <> status_glow(agent.status)}
+                    " " <> status_glow(agent.status) <>
+                    if(@stepping, do: " animate-pulse border-[#ffaa00]/50", else: "")}
                   data-agent-id={agent.id}
                 >
+                  <!-- Processing Overlay -->
+                  <%= if @stepping do %>
+                    <div class="absolute top-2 right-12 flex items-center gap-2">
+                      <span class="tech-spinner"></span>
+                      <span class="text-[10px] font-mono text-[#ffaa00]">PROCESSING</span>
+                    </div>
+                  <% end %>
                   <!-- Card Header -->
                   <div class="flex justify-between items-start mb-3">
                     <div
@@ -1363,9 +1371,19 @@ defmodule LilbotsWeb.DashboardLive do
                   value={@step_message}
                   rows="4"
                   placeholder="Enter command directive..."
-                  class="neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm mb-4 resize-none placeholder:text-gray-600"
+                  class="neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm mb-3 resize-none placeholder:text-gray-600"
                   disabled={@stepping}
                 ><%= @step_message %></textarea>
+
+                <!-- Status Message -->
+                <%= if @stepping do %>
+                  <div class="mb-3 p-2 bg-[#ffaa00]/10 border border-[#ffaa00]/30 flex items-center gap-2">
+                    <span class="tech-spinner"></span>
+                    <span class="text-xs font-mono text-[#ffaa00]">
+                      Querying {length(@agents)} agent{if length(@agents) != 1, do: "s"}...
+                    </span>
+                  </div>
+                <% end %>
 
                 <button
                   type="submit"

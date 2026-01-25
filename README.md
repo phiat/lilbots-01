@@ -22,8 +22,8 @@ A multi-agent orchestration system built with Phoenix LiveView. Create, configur
 # Install dependencies
 mix setup
 
-# Set your API key
-export GROQ_API_KEY=your_key_here
+# Create .env file with your API key
+echo "GROQ_API_KEY=your_key_here" > .env
 
 # Start the server
 mix phx.server
@@ -93,14 +93,10 @@ Structured patterns for multi-agent interactions:
 
 | Pattern | Topology | Description |
 |---------|----------|-------------|
-| **Debate** | Broadcast | Pro vs Con with optional moderator |
-| **Telephone** | Chain | Message transforms through sequential agents |
-| **Panel Discussion** | Star | Moderator-centered expert panel |
-| **Free-for-All** | Broadcast | Open chat room, no turn order |
-| **Peer Review** | Star | Creator + reviewers feedback loop |
-| **Consensus Builder** | Broadcast | Iterative agreement building |
-| **Story Chain** | Ring | Collaborative storytelling |
-| **Jeopardy** | Star | Quiz game with scoring |
+| **Debate** | Broadcast | Pro vs Con with moderator and adjudicator (4 agents) |
+| **Telephone** | Chain | Message transforms through 3-10 sequential agents |
+| **Telephone (Lossy)** | Chain | Each agent summarizes, causing information loss |
+| **Telephone (Creative)** | Chain | Each agent embellishes and adds details |
 
 See [docs/meta-presets.md](docs/meta-presets.md) for detailed pattern documentation.
 
@@ -119,10 +115,16 @@ See [docs/agent-tools.md](docs/agent-tools.md) for the full catalog.
 
 ### Environment Variables
 
+Create a `.env` file in the project root (auto-loaded via dotenvy in dev/test):
+
 ```bash
 GROQ_API_KEY=your_groq_api_key  # Required
-PHX_HOST=localhost              # Production host
-SECRET_KEY_BASE=...             # Production secret
+```
+
+Production variables (set via deployment system):
+```bash
+PHX_HOST=localhost
+SECRET_KEY_BASE=...
 ```
 
 ### Agent Configuration

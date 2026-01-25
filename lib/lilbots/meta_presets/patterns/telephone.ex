@@ -12,9 +12,18 @@ defmodule Lilbots.MetaPresets.Patterns.Telephone do
   - Translation chains
   - Summarization pipelines
   - Classic "telephone game"
+
+  Roles:
+  - Supports 3-10 agents via node_1 through node_10 roles
+  - Assign agents to sequential roles (node_1, node_2, etc.)
+  - Unassigned roles are automatically skipped
   """
 
   alias Lilbots.MetaPresets.MetaPreset
+
+  # Generate role atoms for the chain
+  @max_nodes 10
+  @node_roles for i <- 1..@max_nodes, do: :"node_#{i}"
 
   @doc """
   Returns the Telephone meta preset definition.
@@ -27,20 +36,13 @@ defmodule Lilbots.MetaPresets.Patterns.Telephone do
       topology: :chain,
       turn_order: :round_robin,
       min_agents: 3,
-      max_agents: 10,
-      roles: [
-        %{
-          id: :node,
-          name: "Node",
-          description: "Receives and passes along the message",
-          required: true
-        }
-      ],
+      max_agents: @max_nodes,
+      roles: build_roles(),
       phases: [
         %{
           id: :transmission,
           name: "Transmission",
-          speakers: [:node],
+          speakers: @node_roles,
           turns: 1,
           turn_order: :sequential,
           prompt_template: """
@@ -60,6 +62,17 @@ defmodule Lilbots.MetaPresets.Patterns.Telephone do
     })
   end
 
+  defp build_roles do
+    for i <- 1..@max_nodes do
+      %{
+        id: :"node_#{i}",
+        name: "Node #{i}",
+        description: "Chain position #{i} - receives and passes the message",
+        required: i <= 3  # First 3 nodes are required for min_agents
+      }
+    end
+  end
+
   @doc """
   Returns a variant that intentionally degrades/summarizes.
   """
@@ -71,20 +84,13 @@ defmodule Lilbots.MetaPresets.Patterns.Telephone do
       topology: :chain,
       turn_order: :round_robin,
       min_agents: 3,
-      max_agents: 10,
-      roles: [
-        %{
-          id: :node,
-          name: "Summarizer",
-          description: "Summarizes and passes the message",
-          required: true
-        }
-      ],
+      max_agents: @max_nodes,
+      roles: build_roles_with_name("Summarizer"),
       phases: [
         %{
           id: :transmission,
           name: "Transmission",
-          speakers: [:node],
+          speakers: @node_roles,
           turns: 1,
           turn_order: :sequential,
           prompt_template: """
@@ -110,20 +116,13 @@ defmodule Lilbots.MetaPresets.Patterns.Telephone do
       topology: :chain,
       turn_order: :round_robin,
       min_agents: 3,
-      max_agents: 10,
-      roles: [
-        %{
-          id: :node,
-          name: "Storyteller",
-          description: "Embellishes and passes the story",
-          required: true
-        }
-      ],
+      max_agents: @max_nodes,
+      roles: build_roles_with_name("Storyteller"),
       phases: [
         %{
           id: :transmission,
           name: "Transmission",
-          speakers: [:node],
+          speakers: @node_roles,
           turns: 1,
           turn_order: :sequential,
           prompt_template: """
@@ -137,5 +136,16 @@ defmodule Lilbots.MetaPresets.Patterns.Telephone do
         }
       ]
     })
+  end
+
+  defp build_roles_with_name(role_name) do
+    for i <- 1..@max_nodes do
+      %{
+        id: :"node_#{i}",
+        name: "#{role_name} #{i}",
+        description: "Chain position #{i}",
+        required: i <= 3
+      }
+    end
   end
 end

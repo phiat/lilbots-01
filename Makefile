@@ -1,4 +1,4 @@
-.PHONY: help setup dev server server-log test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug clean deps reset db-reset db-migrate console iex routes lint format check stop status restart restart-log logs debate
+.PHONY: help setup dev server server-log test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug test-engine clean deps reset db-reset db-migrate console iex routes lint format check stop status restart restart-log logs debate telephone
 
 # Default target
 help:
@@ -23,11 +23,15 @@ help:
 	@echo ""
 	@echo "Testing:"
 	@echo "  make test         - Run Elixir tests"
+	@echo "  make test-engine  - Run meta preset engine tests"
 	@echo "  make test-e2e     - Run Playwright e2e tests (starts test server)"
 	@echo "  make test-e2e-ui  - Run e2e tests with Playwright UI"
 	@echo "  make test-e2e-headed - Run e2e tests in headed browser"
 	@echo "  make test-e2e-debug  - Run e2e tests in debug mode"
-	@echo "  make debate       - Run CLI debate test (logs to logs/)"
+	@echo ""
+	@echo "Meta Presets:"
+	@echo "  make debate       - Run CLI debate test"
+	@echo "  make telephone    - Run CLI telephone test"
 	@echo ""
 	@echo "Code Quality:"
 	@echo "  make format       - Format Elixir code"
@@ -67,17 +71,17 @@ status:
 restart:
 	@lsof -ti:4000 | xargs -r kill 2>/dev/null || true
 	@sleep 1
-	@set -a && . ./.env && set +a && mix phx.server & sleep 3 && curl -s -o /dev/null -w "Server restarted: HTTP %{http_code}\n" http://localhost:4000
+	@mix phx.server & sleep 3 && curl -s -o /dev/null -w "Server restarted: HTTP %{http_code}\n" http://localhost:4000
 
 server-log:
 	@echo "" > /tmp/lilbots.log
-	@set -a && . ./.env && set +a && nohup mix phx.server >> /tmp/lilbots.log 2>&1 & sleep 2 && make status
+	@nohup mix phx.server >> /tmp/lilbots.log 2>&1 & sleep 2 && make status
 
 restart-log:
 	@lsof -ti:4000 | xargs -r kill 2>/dev/null || true
 	@sleep 1
 	@echo "" > /tmp/lilbots.log
-	@set -a && . ./.env && set +a && nohup mix phx.server >> /tmp/lilbots.log 2>&1 & sleep 2 && make status
+	@nohup mix phx.server >> /tmp/lilbots.log 2>&1 & sleep 2 && make status
 
 logs:
 	@tail -f /tmp/lilbots.log
@@ -105,7 +109,13 @@ test-e2e-debug:
 	npx playwright test --debug
 
 debate:
-	@. ./.env && mix debate "AI will benefit humanity"
+	@mix debate "AI will benefit humanity"
+
+telephone:
+	@mix telephone "The quick brown fox jumps over the lazy dog"
+
+test-engine:
+	mix test test/lilbots/meta_presets/engine_test.exs
 
 # Code Quality
 format:

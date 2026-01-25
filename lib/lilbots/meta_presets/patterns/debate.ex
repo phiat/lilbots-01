@@ -116,7 +116,7 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
           - "con" = Argue AGAINST (proposition is false/harmful)
 
           Your opponent said:
-          {{last_response}}
+          {{opponent_response}}
 
           Counter their arguments and reinforce YOUR assigned position.
           Address their strongest points directly. Don't strawman.
@@ -135,6 +135,9 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
 
           Remember: "pro" argues FOR, "con" argues AGAINST.
 
+          Your opponent's last statement:
+          {{opponent_response}}
+
           Ask 2-3 pointed questions to expose weaknesses in your opponent's arguments.
           Your questions should support YOUR position by challenging theirs.
           Be incisive but fair.
@@ -150,6 +153,9 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
           DEBATE - CLOSING STATEMENT
           Topic: "{{topic}}"
           Your assigned position: {{role}}
+
+          Your opponent's final cross-examination:
+          {{opponent_response}}
 
           This is your final statement.
           - If "pro": Summarize why the proposition is TRUE and should be ACCEPTED
