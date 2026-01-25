@@ -90,16 +90,17 @@ defmodule Lilbots.MetaPresets.Patterns.Trivia do
 
       Welcome to the trivia game! You are the host.
 
-      IMPORTANT: You have access to these tools - USE THEM:
+      IMPORTANT: Today's topic/category is "{{topic}}" - ALL questions must be about this topic!
+
+      You have access to these tools:
       - `add_score` to award points to contestants
       - `leaderboard` to show current standings
-      - `pick_random` to select question categories
 
       Your tasks for the introduction:
       1. Welcome each contestant BY NAME with enthusiasm
-      2. Explain the rules: #{@rounds} rounds, #{@points_correct} points per correct answer
-      3. Use `pick_random` with options ["Science", "History", "Pop Culture", "Geography", "Sports"] to pick today's category theme
-      4. Build excitement!
+      2. Announce today's topic: "{{topic}}"
+      3. Explain the rules: #{@rounds} rounds, #{@points_correct} points per correct answer
+      4. Build excitement about the topic!
 
       Keep it fun and energetic. This is a game show!
       """
@@ -124,8 +125,9 @@ defmodule Lilbots.MetaPresets.Patterns.Trivia do
       turn_order: :sequential,
       prompt_template: """
       TRIVIA GAME - ROUND #{round_num} QUESTION
-      Topic theme: "{{topic}}"
       Your role: Host
+
+      TOPIC: "{{topic}}" - Your question MUST be about this topic!
 
       Contestants:
       {{participants}}
@@ -133,13 +135,13 @@ defmodule Lilbots.MetaPresets.Patterns.Trivia do
       Ask a trivia question for round #{round_num} of #{@rounds}.
 
       Guidelines:
-      - Question should relate to the topic theme: "{{topic}}"
+      - Question MUST be about "{{topic}}" - stay on topic!
       - Make it challenging but fair
       - Vary difficulty (this is round #{round_num}/#{@rounds})
       - State the question clearly
       - Address the contestants and remind them to BUZZ IN using the `buzzer` tool
 
-      Format: "Question #{round_num}: [Your question here]. [Contestant names], buzz in when ready!"
+      Format: "Question #{round_num}: [Your question about {{topic}}]. [Contestant names], buzz in when ready!"
       """
     }
   end
