@@ -5,6 +5,8 @@ defmodule Lilbots.Tools.Registry do
   Tools are registered at compile time and can be looked up by ID.
   """
 
+  require Logger
+
   alias Lilbots.Tools.Tool
 
   alias Lilbots.Tools.{
@@ -88,12 +90,32 @@ defmodule Lilbots.Tools.Registry do
 
   @doc """
   Get multiple tools by their IDs.
+
+  Logs a warning for any unrecognized tool IDs and silently drops them.
   """
   def get_many(tool_ids) when is_list(tool_ids) do
-    tool_ids
-    |> Enum.map(&get/1)
-    |> Enum.filter(&match?({:ok, _}, &1))
-    |> Enum.map(fn {:ok, tool} -> tool end)
+    results = Enum.map(tool_ids, fn id -> {id, get(id)} end)
+
+    invalid = for {id, {:error, _}} <- results, do: id
+
+    if invalid != [] do
+      Logger.warning("Unknown tool IDs requested (ignored): #{inspect(invalid)}")
+    end
+
+    for {_id, {:ok, tool}} <- results, do: tool
+  end
+
+  @doc """
+  Validate a list of tool IDs, returning `{valid_ids, invalid_ids}`.
+
+  Useful for catching typos at agent spawn time.
+  """
+  def validate_tool_ids(tool_ids) when is_list(tool_ids) do
+    known = MapSet.new(list_ids())
+
+    Enum.split_with(tool_ids, fn id ->
+      MapSet.member?(known, id)
+    end)
   end
 
   @doc """

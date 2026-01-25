@@ -242,6 +242,13 @@ defmodule Lilbots.Agent do
       tools: Map.get(args, :tools, [:web_search, :memory_save, :memory_recall, :dice])
     }
 
+    # Validate tool IDs at spawn time
+    {_valid, invalid} = Lilbots.Tools.Registry.validate_tool_ids(state.tools)
+
+    if invalid != [] do
+      Logger.warning("Agent #{state.id} has unknown tool IDs: #{inspect(invalid)}")
+    end
+
     # Subscribe to agent's direct message topic
     Phoenix.PubSub.subscribe(Lilbots.PubSub, "agent:#{state.id}")
 
