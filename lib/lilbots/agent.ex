@@ -62,9 +62,9 @@ defmodule Lilbots.Agent do
 
   # Model list for UI (order matters - default first)
   @models [
+    "openai/gpt-oss-20b",
     "llama-3.3-70b-versatile",
     "llama-3.1-8b-instant",
-    "openai/gpt-oss-20b",
     "openai/gpt-oss-120b",
     "groq/compound-mini",
     "groq/compound",
@@ -543,7 +543,7 @@ defmodule Lilbots.Agent do
     {:noreply, new_state}
   end
 
-  # Ignore stale streaming messages with wrong ref
+  # Ignore stale streaming messages with wrong ref (from LLM task)
   def handle_info({msg_type, _ref, _}, state)
       when msg_type in [:llm_token, :llm_stream_start] do
     {:noreply, state}
@@ -553,6 +553,12 @@ defmodule Lilbots.Agent do
       when msg_type in [:llm_done] do
     {:noreply, state}
   end
+
+  # Ignore PubSub streaming events received via "agents" topic subscription
+  # (these are meant for LiveView consumers, not for agents themselves)
+  def handle_info({:agent_token, _id, _token}, state), do: {:noreply, state}
+  def handle_info({:agent_stream_done, _id, _text, _metrics}, state), do: {:noreply, state}
+  def handle_info({:agent_stream_error, _id, _reason}, state), do: {:noreply, state}
 
   # Handle incoming messages from other agents
   @impl true

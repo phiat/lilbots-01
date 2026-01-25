@@ -156,7 +156,7 @@ defmodule LilbotsWeb.DashboardLive do
   def handle_event("update_new_agent", %{"agent" => params}, socket) do
     new_agent = %{
       name: params["name"] || "",
-      model: params["model"] || "groq/compound-mini",
+      model: params["model"] || "openai/gpt-oss-20b",
       system_prompt: params["system_prompt"] || "",
       temperature: parse_float(params["temperature"], 0.7)
     }
