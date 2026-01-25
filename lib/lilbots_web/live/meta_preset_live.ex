@@ -133,8 +133,9 @@ defmodule LilbotsWeb.MetaPresetLive do
                       <!-- Add agent dropdown (only if under max) -->
                       <%= if length(assigned_agents) < role_max do %>
                         <select
+                          id={"add_agent_#{role.id}_#{length(assigned_agents)}"}
                           name={"role_#{role.id}"}
-                          class="w-full bg-[#111118] border border-[#2a2a35] text-gray-100 p-1.5 font-mono text-xs"
+                          class="w-full bg-[#111118] border border-[#2a2a35] text-gray-100 p-1.5 font-mono text-xs cursor-pointer hover:border-[#ff66aa]/50"
                         >
                           <option value="">+ Add agent</option>
                           <%= for agent <- available_agents_for_role(@agents, @role_assignments, role.id) do %>
@@ -255,16 +256,28 @@ defmodule LilbotsWeb.MetaPresetLive do
                 <button
                   phx-click="step"
                   disabled={@running or @session_state.status == :completed}
-                  class="flex-1 py-2 font-mono text-sm bg-[#00ffff]/20 text-[#00ffff] border border-[#00ffff] disabled:opacity-50"
+                  class="flex-1 py-2 font-mono text-sm bg-[#00ffff]/20 text-[#00ffff] border border-[#00ffff] disabled:opacity-50 transition-all"
                 >
-                  STEP
+                  <%= if @running do %>
+                    <span class="inline-flex items-center gap-2">
+                      <span class="animate-spin">⟳</span> RUNNING...
+                    </span>
+                  <% else %>
+                    STEP
+                  <% end %>
                 </button>
                 <button
                   phx-click="run_all"
                   disabled={@running or @session_state.status == :completed}
-                  class="flex-1 py-2 font-mono text-sm bg-[#ff66aa]/20 text-[#ff66aa] border border-[#ff66aa] disabled:opacity-50"
+                  class="flex-1 py-2 font-mono text-sm bg-[#ff66aa]/20 text-[#ff66aa] border border-[#ff66aa] disabled:opacity-50 transition-all"
                 >
-                  RUN ALL
+                  <%= if @running do %>
+                    <span class="inline-flex items-center gap-2">
+                      <span class="animate-spin">⟳</span> RUNNING...
+                    </span>
+                  <% else %>
+                    RUN ALL
+                  <% end %>
                 </button>
               </div>
 
