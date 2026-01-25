@@ -14,6 +14,7 @@ defmodule Lilbots.LLM do
 
   require Logger
 
+  alias Lilbots.LLM.SSEParser
   alias Lilbots.Tools.{Executor, Registry}
 
   @groq_api_url "https://api.groq.com/openai/v1/chat/completions"
@@ -83,6 +84,172 @@ defmodule Lilbots.LLM do
     end
   end
 
+  @doc """
+  Stream a chat completion, sending tokens to `receiver_pid` as messages.
+
+  If tools are configured in opts, falls back to synchronous `chat/3` and
+  sends the result as a single `:llm_done` message (tool loop streaming is
+  not supported in v1).
+
+  ## Messages sent to receiver_pid
+
+    - `{:llm_stream_start, ref}` — stream is beginning
+    - `{:llm_token, ref, text}` — a content token
+    - `{:llm_done, ref, full_text, metrics}` — stream complete
+    - `{:llm_error, ref, reason}` — stream failed
+  """
+  @impl true
+  def chat_stream(model, messages, opts, receiver_pid) do
+    ref = make_ref()
+    tool_ids = Keyword.get(opts, :tools, [])
+
+    # If tools are needed, fall back to sync path
+    if tool_ids != [] do
+      send(receiver_pid, {:llm_stream_start, ref})
+
+      case chat(model, messages, opts) do
+        {:ok, response, metrics} ->
+          send(receiver_pid, {:llm_token, ref, response})
+          send(receiver_pid, {:llm_done, ref, response, metrics})
+
+        {:error, reason} ->
+          send(receiver_pid, {:llm_error, ref, reason})
+      end
+
+      :ok
+    else
+      stream_without_tools(model, messages, opts, receiver_pid, ref)
+    end
+  end
+
+  defp stream_without_tools(model, messages, opts, receiver_pid, ref) do
+    temperature = Keyword.get(opts, :temperature, 0.7)
+    max_tokens = Keyword.get(opts, :max_tokens, 8192)
+
+    body = %{
+      model: model,
+      messages: messages,
+      temperature: temperature,
+      max_completion_tokens: max_tokens,
+      stream: true
+    }
+
+    headers = [
+      {"authorization", "Bearer #{api_key()}"},
+      {"content-type", "application/json"}
+    ]
+
+    send(receiver_pid, {:llm_stream_start, ref})
+    start_time = System.monotonic_time(:millisecond)
+
+    # Use process dictionary for SSE state since Req's into: callback
+    # requires {req, resp} as the accumulator
+    Process.put(:sse_buffer, "")
+    Process.put(:sse_text, "")
+    Process.put(:sse_count, 0)
+    Process.put(:sse_done, false)
+
+    callback = fn {:data, chunk}, {req, resp} ->
+      sse_buffer = Process.get(:sse_buffer, "")
+      {events, new_buffer} = SSEParser.parse(chunk, sse_buffer)
+      Process.put(:sse_buffer, new_buffer)
+
+      for event <- events do
+        case event do
+          {:text, text} ->
+            send(receiver_pid, {:llm_token, ref, text})
+            Process.put(:sse_text, Process.get(:sse_text, "") <> text)
+            Process.put(:sse_count, Process.get(:sse_count, 0) + 1)
+
+          :done ->
+            Process.put(:sse_done, true)
+            end_time = System.monotonic_time(:millisecond)
+            dur = end_time - start_time
+            ct = Process.get(:sse_count, 0)
+
+            metrics = %{
+              provider: @provider,
+              model: model,
+              duration_ms: dur,
+              prompt_tokens: 0,
+              completion_tokens: ct,
+              total_tokens: ct,
+              tokens_per_second: calculate_tokens_per_second_from_count(ct, dur)
+            }
+
+            send(receiver_pid, {:llm_done, ref, Process.get(:sse_text, ""), metrics})
+
+          :skip ->
+            :ok
+        end
+      end
+
+      {:cont, {req, resp}}
+    end
+
+    result =
+      Req.post(@groq_api_url,
+        json: body,
+        headers: headers,
+        receive_timeout: 60_000,
+        into: callback
+      )
+
+    # Collect final state and clean up process dictionary
+    full_text = Process.delete(:sse_text) || ""
+    token_count = Process.delete(:sse_count) || 0
+    done? = Process.delete(:sse_done) || false
+    Process.delete(:sse_buffer)
+
+    end_time = System.monotonic_time(:millisecond)
+    duration_ms = end_time - start_time
+
+    case result do
+      {:ok, %{status: 200}} ->
+        # Send done if SSE [DONE] marker wasn't seen but request completed
+        unless done? do
+          if full_text != "" do
+            metrics = %{
+              provider: @provider,
+              model: model,
+              duration_ms: duration_ms,
+              prompt_tokens: 0,
+              completion_tokens: token_count,
+              total_tokens: token_count,
+              tokens_per_second: calculate_tokens_per_second_from_count(token_count, duration_ms)
+            }
+
+            send(receiver_pid, {:llm_done, ref, full_text, metrics})
+          end
+        end
+
+        :ok
+
+      {:ok, %{status: status, body: resp_body}} ->
+        error_msg =
+          cond do
+            is_map(resp_body) and is_map(resp_body["error"]) ->
+              resp_body["error"]["message"] || "Unknown error"
+
+            true ->
+              "HTTP #{status}"
+          end
+
+        send(receiver_pid, {:llm_error, ref, "API error: #{error_msg}"})
+        :ok
+
+      {:error, %{reason: reason}} ->
+        send(receiver_pid, {:llm_error, ref, "Request failed: #{inspect(reason)}"})
+        :ok
+    end
+  end
+
+  defp calculate_tokens_per_second_from_count(count, duration_ms) when duration_ms > 0 do
+    Float.round(count / (duration_ms / 1000), 1)
+  end
+
+  defp calculate_tokens_per_second_from_count(_, _), do: 0.0
+
   # Execute chat with tool calling loop
   defp chat_with_tools(body, messages, round, tool_context) when round < @max_tool_rounds do
     headers = [
@@ -131,7 +298,9 @@ defmodule Lilbots.LLM do
           case parse_text_function_calls(response) do
             {:ok, parsed_calls} when parsed_calls != [] ->
               # Model output function calls as text - execute them
-              Logger.info("Detected #{length(parsed_calls)} text-based function calls, executing...")
+              Logger.info(
+                "Detected #{length(parsed_calls)} text-based function calls, executing..."
+              )
 
               tool_results = Executor.execute_tool_calls(parsed_calls, tool_context)
 

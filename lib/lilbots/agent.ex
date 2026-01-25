@@ -27,7 +27,9 @@ defmodule Lilbots.Agent do
     created_at: nil,
     # Tool configuration
     tools_enabled: true,
-    tools: [:web_search, :memory_save, :memory_recall, :dice]
+    tools: [:web_search, :memory_save, :memory_recall, :dice],
+    # Streaming state
+    stream_ref: nil
   ]
 
   @type t :: %__MODULE__{}
@@ -139,6 +141,20 @@ defmodule Lilbots.Agent do
     GenServer.call(via_tuple(agent_id), {:chat_sync, message, call_opts}, timeout)
   catch
     :exit, _ -> {:error, :not_found}
+  end
+
+  @doc """
+  Send a message and stream the response via PubSub (non-blocking).
+
+  Broadcasts to `"agent:<id>"` and `"agents"` topics:
+    - {:agent_token, agent_id, text} — per token
+    - {:agent_stream_done, agent_id, full_text, metrics} — stream complete
+    - {:agent_stream_error, agent_id, reason} — stream failed
+
+  Falls back to sync path if tools are configured and model supports them.
+  """
+  def chat_stream(agent_id, message, opts \\ []) do
+    GenServer.cast(via_tuple(agent_id), {:chat_stream, message, opts})
   end
 
   @doc "Get conversation history"
@@ -284,7 +300,14 @@ defmodule Lilbots.Agent do
   def handle_call({:set_topology, topology, opts}, _from, state) do
     role = Keyword.get(opts, :role)
     position = Keyword.get(opts, :position, state.topology_position)
-    new_state = %{state | connection_topology: topology, connection_role: role, topology_position: position}
+
+    new_state = %{
+      state
+      | connection_topology: topology,
+        connection_role: role,
+        topology_position: position
+    }
+
     Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
     {:reply, :ok, new_state}
   end
@@ -386,6 +409,45 @@ defmodule Lilbots.Agent do
     {:noreply, new_state}
   end
 
+  def handle_cast({:chat_stream, message, opts}, state) do
+    prompt_prefix = Keyword.get(opts, :prompt_prefix)
+    state = %{state | status: :thinking}
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_status, state.id, :thinking})
+
+    # Add user message to history
+    messages = state.messages ++ [%{role: "user", content: message}]
+
+    # Build full message list with system prompt
+    system_prompt = build_system_prompt(state, prompt_prefix)
+
+    full_messages = [
+      %{role: "system", content: system_prompt}
+      | Enum.take(messages, -state.message_window)
+    ]
+
+    # Build LLM options
+    llm_opts = [temperature: state.temperature]
+
+    tools_to_use = state.tools
+    use_tools = state.tools_enabled and tools_to_use != [] and supports_tools?(state.model)
+
+    llm_opts =
+      if use_tools do
+        llm_opts ++ [tools: tools_to_use, agent_id: state.id]
+      else
+        llm_opts
+      end
+
+    # Spawn task that calls LLM.chat_stream — tokens arrive as messages to self()
+    agent_pid = self()
+
+    Task.Supervisor.start_child(Lilbots.TaskSupervisor, fn ->
+      LLM.impl().chat_stream(state.model, full_messages, llm_opts, agent_pid)
+    end)
+
+    {:noreply, %{state | messages: messages}}
+  end
+
   def handle_cast(:clear_history, state) do
     new_state = %{state | messages: [], last_response: nil}
     Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
@@ -394,18 +456,102 @@ defmodule Lilbots.Agent do
 
   def handle_cast({:send_to, to_id, message}, state) do
     # Broadcast message to target agent's topic (include sender name for context)
-    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agent:#{to_id}",
-      {:agent_message, state.id, state.name, message})
+    Phoenix.PubSub.broadcast(
+      Lilbots.PubSub,
+      "agent:#{to_id}",
+      {:agent_message, state.id, state.name, message}
+    )
 
     # Notify UI of message sent
-    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents",
-      {:message_sent, state.id, to_id, message})
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:message_sent, state.id, to_id, message})
 
     {:noreply, state}
   end
 
   def handle_cast(:reset_depth, state) do
     {:noreply, %{state | conversation_depth: 0}}
+  end
+
+  # ========================================================================
+  # Streaming message handlers
+  # ========================================================================
+
+  def handle_info({:llm_stream_start, ref}, state) do
+    new_state = %{state | status: :responding, stream_ref: ref}
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_status, state.id, :responding})
+    {:noreply, new_state}
+  end
+
+  def handle_info({:llm_token, ref, token}, %{stream_ref: ref} = state) do
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agent:#{state.id}", {:agent_token, state.id, token})
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_token, state.id, token})
+    {:noreply, state}
+  end
+
+  def handle_info({:llm_done, ref, full_text, metrics}, %{stream_ref: ref} = state) do
+    new_messages = state.messages ++ [%{role: "assistant", content: full_text}]
+    new_messages = Enum.take(new_messages, -state.message_window)
+
+    new_state = %{
+      state
+      | messages: new_messages,
+        status: :idle,
+        last_response: full_text,
+        stream_ref: nil
+    }
+
+    # Log the interaction
+    user_msg =
+      List.last(Enum.filter(state.messages, &(&1.role == "user" || &1["role"] == "user")))
+
+    user_content = if user_msg, do: user_msg["content"] || user_msg[:content], else: ""
+
+    ChatLogger.log_chat(new_state, user_content, {:ok, full_text},
+      response_time_ms: metrics.duration_ms,
+      metrics: metrics
+    )
+
+    Phoenix.PubSub.broadcast(
+      Lilbots.PubSub,
+      "agent:#{state.id}",
+      {:agent_stream_done, state.id, full_text, metrics}
+    )
+
+    Phoenix.PubSub.broadcast(
+      Lilbots.PubSub,
+      "agents",
+      {:agent_stream_done, state.id, full_text, metrics}
+    )
+
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_responded, new_state})
+
+    {:noreply, new_state}
+  end
+
+  def handle_info({:llm_error, ref, reason}, %{stream_ref: ref} = state) do
+    new_state = %{state | status: :error, stream_ref: nil}
+
+    Phoenix.PubSub.broadcast(
+      Lilbots.PubSub,
+      "agent:#{state.id}",
+      {:agent_stream_error, state.id, reason}
+    )
+
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_stream_error, state.id, reason})
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_error, state.id, reason})
+
+    {:noreply, new_state}
+  end
+
+  # Ignore stale streaming messages with wrong ref
+  def handle_info({msg_type, _ref, _}, state)
+      when msg_type in [:llm_token, :llm_stream_start] do
+    {:noreply, state}
+  end
+
+  def handle_info({msg_type, _ref, _, _}, state)
+      when msg_type in [:llm_done] do
+    {:noreply, state}
   end
 
   # Handle incoming messages from other agents
@@ -429,8 +575,11 @@ defmodule Lilbots.Agent do
         new_state = %{state | conversation_depth: state.conversation_depth + 1}
 
         # Notify UI that we received a message
-        Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents",
-          {:message_received, state.id, from_id, message})
+        Phoenix.PubSub.broadcast(
+          Lilbots.PubSub,
+          "agents",
+          {:message_received, state.id, from_id, message}
+        )
 
         # Inject sender context into the message
         contextualized_message = build_agent_message_context(from_name, message)
@@ -440,6 +589,7 @@ defmodule Lilbots.Agent do
 
         # Process and respond asynchronously via supervised task
         agent_id = state.id
+
         Task.Supervisor.start_child(Lilbots.TaskSupervisor, fn ->
           try do
             case chat_sync(agent_id, contextualized_message) do
@@ -448,12 +598,14 @@ defmodule Lilbots.Agent do
                 Enum.each(response_targets, fn target_id ->
                   send_to(agent_id, target_id, response)
                 end)
+
               {:error, reason} ->
                 Logger.warning("Agent #{agent_id} failed to respond: #{inspect(reason)}")
             end
           catch
             :exit, {:noproc, _} ->
               Logger.warning("Agent #{agent_id} terminated before task completed")
+
             :exit, reason ->
               Logger.warning("Agent #{agent_id} task exited: #{inspect(reason)}")
           end
@@ -477,7 +629,8 @@ defmodule Lilbots.Agent do
       try do
         disconnect(other_id, state.id)
       catch
-        :exit, _ -> :ok  # Other agent may already be gone
+        # Other agent may already be gone
+        :exit, _ -> :ok
       end
     end
 
@@ -535,7 +688,8 @@ defmodule Lilbots.Agent do
         ""
       end
 
-    base_prompt = date_context <> state.system_prompt <> traits_text <> multi_agent_text <> tools_text
+    base_prompt =
+      date_context <> state.system_prompt <> traits_text <> multi_agent_text <> tools_text
 
     # Prepend fleet/group prefix if provided
     case prompt_prefix do
@@ -581,6 +735,7 @@ defmodule Lilbots.Agent do
         my_index = find_my_index_in_connections(state)
         sender_index = Enum.find_index(state.connections, &(&1 == from_id))
         last_index = length(state.connections) - 1
+
         cond do
           sender_index == nil -> false
           sender_index == my_index - 1 -> true
@@ -591,10 +746,14 @@ defmodule Lilbots.Agent do
       :star ->
         # Hub accepts from all spokes, spokes only accept from hub
         case state.connection_role do
-          :hub -> true  # Hub accepts from anyone
+          # Hub accepts from anyone
+          :hub ->
+            true
+
           :spoke ->
             # Spoke only accepts from hub (first connection)
             List.first(state.connections) == from_id
+
           nil ->
             # Auto-detect: if I'm first in the chain, I'm hub
             List.first(state.connections) == from_id or
@@ -617,10 +776,12 @@ defmodule Lilbots.Agent do
         # Forward to next in chain (don't respond back)
         my_index = find_my_index_in_connections(state)
         next_index = my_index + 1
+
         if next_index < length(state.connections) do
           [Enum.at(state.connections, next_index)]
         else
-          []  # End of chain
+          # End of chain
+          []
         end
 
       :ring ->
@@ -634,9 +795,11 @@ defmodule Lilbots.Agent do
           :hub ->
             # Hub forwards to all spokes except sender
             Enum.filter(state.connections, &(&1 != from_id))
+
           :spoke ->
             # Spoke responds to hub
             [List.first(state.connections)]
+
           nil ->
             # Auto-detect based on position
             if find_my_index_in_connections(state) == 0 do

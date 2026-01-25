@@ -168,6 +168,43 @@ defmodule Lilbots.MockLLM do
     }
   end
 
+  @doc """
+  Simulates streaming by splitting the response into word-by-word tokens.
+
+  Sends {:llm_stream_start, ref}, then {:llm_token, ref, word} per word,
+  then {:llm_done, ref, full_text, metrics}.
+  """
+  @impl true
+  def chat_stream(model, messages, opts, receiver_pid) do
+    # Get the response that chat/3 would return
+    case chat(model, messages, opts) do
+      {:ok, response, metrics} ->
+        ref = make_ref()
+        send(receiver_pid, {:llm_stream_start, ref})
+
+        # Split into words and send as tokens
+        words = String.split(response, " ")
+
+        full_text =
+          words
+          |> Enum.with_index()
+          |> Enum.reduce("", fn {word, idx}, acc ->
+            token = if idx == 0, do: word, else: " " <> word
+            send(receiver_pid, {:llm_token, ref, token})
+            acc <> token
+          end)
+
+        send(receiver_pid, {:llm_done, ref, full_text, metrics})
+        :ok
+
+      {:error, reason} ->
+        ref = make_ref()
+        send(receiver_pid, {:llm_stream_start, ref})
+        send(receiver_pid, {:llm_error, ref, reason})
+        :ok
+    end
+  end
+
   @impl true
   def chat(model, messages, opts \\ []) do
     Agent.get_and_update(__MODULE__, fn state ->

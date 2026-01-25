@@ -123,13 +123,19 @@ defmodule LilbotsWeb.DashboardLive do
      |> assign(:fleet_config, Fleet.default_config())
      |> assign(:available_groups, Fleet.available_groups())
      |> assign(:wire_positions, %{})
-     |> assign(:wires_in_front, false)}
+     |> assign(:wires_in_front, false)
+     |> assign(:streaming_responses, %{})
+     |> assign(:stream_complete, MapSet.new())
+     |> assign(:token_buffer, %{})
+     |> assign(:flush_pending, false)
+     |> assign(:stream_subscriptions, [])}
   end
 
   @impl true
   def handle_event("spawn_agent", _params, socket) do
     require Logger
     Logger.warning("SPAWN_AGENT: current count=#{length(socket.assigns.agents)}")
+
     if length(socket.assigns.agents) < @max_agents do
       {:ok, _pid, id} = AgentSupervisor.spawn_agent()
       Logger.warning("SPAWN_AGENT: spawned id=#{id}")
@@ -278,11 +284,12 @@ defmodule LilbotsWeb.DashboardLive do
   def handle_event("toggle_output", %{"id" => agent_id}, socket) do
     expanded = socket.assigns.expanded_outputs
 
-    updated = if MapSet.member?(expanded, agent_id) do
-      MapSet.delete(expanded, agent_id)
-    else
-      MapSet.put(expanded, agent_id)
-    end
+    updated =
+      if MapSet.member?(expanded, agent_id) do
+        MapSet.delete(expanded, agent_id)
+      else
+        MapSet.put(expanded, agent_id)
+      end
 
     {:noreply, assign(socket, :expanded_outputs, updated)}
   end
@@ -367,29 +374,35 @@ defmodule LilbotsWeb.DashboardLive do
   # Agent connection events
   def handle_event("connect_agents", %{"target" => target_id}, socket) do
     selected_id = socket.assigns.selected_agent
+
     if selected_id && selected_id != target_id do
       # Bidirectional connection
       Agent.connect(selected_id, target_id)
       Agent.connect(target_id, selected_id)
     end
+
     {:noreply, socket}
   end
 
   def handle_event("disconnect_agents", %{"target" => target_id}, socket) do
     selected_id = socket.assigns.selected_agent
+
     if selected_id do
       # Bidirectional disconnect
       Agent.disconnect(selected_id, target_id)
       Agent.disconnect(target_id, selected_id)
     end
+
     {:noreply, socket}
   end
 
   def handle_event("send_agent_message", %{"target" => target_id, "message" => message}, socket) do
     selected_id = socket.assigns.selected_agent
+
     if selected_id && message != "" do
       Agent.send_to(selected_id, target_id, message)
     end
+
     {:noreply, socket}
   end
 
@@ -442,33 +455,30 @@ defmodule LilbotsWeb.DashboardLive do
     agents = socket.assigns.agents
     fleet_config = socket.assigns.fleet_config
 
-    # Track timing for each agent by running them sequentially
-    # Apply fleet/group prompt prefix to each agent
-    results_with_metrics =
-      agents
-      |> Enum.map(fn agent ->
-        prompt_prefix = Fleet.build_prompt_prefix(fleet_config, agent.id)
-        result = Agent.chat_sync(agent.id, message, prompt_prefix: prompt_prefix)
-        {agent.id, result}
-      end)
+    # Subscribe to each agent's topic for streaming events
+    topics = Enum.map(agents, fn agent -> "agent:#{agent.id}" end)
+    Enum.each(topics, &Phoenix.PubSub.subscribe(Lilbots.PubSub, &1))
 
-    # Extract results (just content) and timings from metrics
-    results = Map.new(results_with_metrics, fn
-      {id, {:ok, response, _metrics}} -> {id, {:ok, response}}
-      {id, {:error, reason}} -> {id, {:error, reason}}
-    end)
+    # Initialize streaming state
+    streaming_responses = Map.new(agents, fn agent -> {agent.id, ""} end)
 
-    timings = Map.new(results_with_metrics, fn
-      {id, {:ok, _response, metrics}} -> {id, metrics.duration_ms}
-      {id, {:error, _reason}} -> {id, 0}
+    # Fire off streaming requests for all agents (non-blocking, parallel)
+    Enum.each(agents, fn agent ->
+      prompt_prefix = Fleet.build_prompt_prefix(fleet_config, agent.id)
+      Agent.chat_stream(agent.id, message, prompt_prefix: prompt_prefix)
     end)
 
     {:noreply,
      assign(socket,
-       step_results: results,
-       step_timings: timings,
+       stepping: true,
+       step_results: %{},
+       step_timings: %{},
        last_step_message: message,
-       stepping: false
+       streaming_responses: streaming_responses,
+       stream_complete: MapSet.new(),
+       token_buffer: %{},
+       flush_pending: false,
+       stream_subscriptions: topics
      )}
   end
 
@@ -500,7 +510,8 @@ defmodule LilbotsWeb.DashboardLive do
       |> Map.drop([id])
       |> Map.filter(fn {agent_id, _pos} -> agent_id in agent_ids end)
 
-    {:noreply, assign(socket, agents: agents, selected_agent: selected, wire_positions: wire_positions)}
+    {:noreply,
+     assign(socket, agents: agents, selected_agent: selected, wire_positions: wire_positions)}
   end
 
   def handle_info({:agent_responded, _agent}, socket) do
@@ -529,6 +540,128 @@ defmodule LilbotsWeb.DashboardLive do
     # Refresh agents to get updated state
     agents = load_agents()
     {:noreply, assign(socket, :agents, agents)}
+  end
+
+  # ===========================================================================
+  # Streaming event handlers
+  # ===========================================================================
+
+  def handle_info({:agent_token, agent_id, token}, socket) do
+    # Buffer tokens instead of re-rendering per token
+    token_buffer = Map.update(socket.assigns.token_buffer, agent_id, token, &(&1 <> token))
+
+    # Schedule a flush if one isn't already pending
+    socket =
+      if socket.assigns.flush_pending do
+        assign(socket, :token_buffer, token_buffer)
+      else
+        Process.send_after(self(), :flush_tokens, 50)
+        assign(socket, token_buffer: token_buffer, flush_pending: true)
+      end
+
+    {:noreply, socket}
+  end
+
+  def handle_info(:flush_tokens, socket) do
+    buffer = socket.assigns.token_buffer
+    streaming = socket.assigns.streaming_responses
+
+    # Merge buffered tokens into streaming_responses
+    updated_streaming =
+      Enum.reduce(buffer, streaming, fn {agent_id, text}, acc ->
+        Map.update(acc, agent_id, text, &(&1 <> text))
+      end)
+
+    {:noreply,
+     assign(socket,
+       streaming_responses: updated_streaming,
+       token_buffer: %{},
+       flush_pending: false
+     )}
+  end
+
+  def handle_info({:agent_stream_done, agent_id, full_text, metrics}, socket) do
+    # Move from streaming to final results
+    step_results = Map.put(socket.assigns.step_results, agent_id, {:ok, full_text})
+    step_timings = Map.put(socket.assigns.step_timings, agent_id, metrics.duration_ms)
+    stream_complete = MapSet.put(socket.assigns.stream_complete, agent_id)
+
+    # Remove from streaming_responses
+    streaming = Map.delete(socket.assigns.streaming_responses, agent_id)
+    # Clear any buffered tokens for this agent
+    buffer = Map.delete(socket.assigns.token_buffer, agent_id)
+
+    # Check if all agents are done
+    all_done =
+      length(socket.assigns.agents) > 0 and
+        MapSet.size(stream_complete) >= length(socket.assigns.agents)
+
+    socket =
+      assign(socket,
+        step_results: step_results,
+        step_timings: step_timings,
+        stream_complete: stream_complete,
+        streaming_responses: streaming,
+        token_buffer: buffer
+      )
+
+    socket =
+      if all_done do
+        # Unsubscribe from agent topics
+        Enum.each(socket.assigns.stream_subscriptions, fn topic ->
+          Phoenix.PubSub.unsubscribe(Lilbots.PubSub, topic)
+        end)
+
+        assign(socket,
+          stepping: false,
+          stream_subscriptions: [],
+          streaming_responses: %{},
+          token_buffer: %{},
+          flush_pending: false
+        )
+      else
+        socket
+      end
+
+    {:noreply, socket}
+  end
+
+  def handle_info({:agent_stream_error, agent_id, reason}, socket) do
+    step_results = Map.put(socket.assigns.step_results, agent_id, {:error, reason})
+    stream_complete = MapSet.put(socket.assigns.stream_complete, agent_id)
+    streaming = Map.delete(socket.assigns.streaming_responses, agent_id)
+    buffer = Map.delete(socket.assigns.token_buffer, agent_id)
+
+    all_done =
+      length(socket.assigns.agents) > 0 and
+        MapSet.size(stream_complete) >= length(socket.assigns.agents)
+
+    socket =
+      assign(socket,
+        step_results: step_results,
+        stream_complete: stream_complete,
+        streaming_responses: streaming,
+        token_buffer: buffer
+      )
+
+    socket =
+      if all_done do
+        Enum.each(socket.assigns.stream_subscriptions, fn topic ->
+          Phoenix.PubSub.unsubscribe(Lilbots.PubSub, topic)
+        end)
+
+        assign(socket,
+          stepping: false,
+          stream_subscriptions: [],
+          streaming_responses: %{},
+          token_buffer: %{},
+          flush_pending: false
+        )
+      else
+        socket
+      end
+
+    {:noreply, socket}
   end
 
   defp load_agents do
@@ -890,8 +1023,8 @@ defmodule LilbotsWeb.DashboardLive do
                 <% end %>
               </div>
             </div>
-
-            <!-- Wire overlay and grid container -->
+            
+    <!-- Wire overlay and grid container -->
             <div class="relative" id="wire-container" phx-hook="WireTracker">
               <!-- Wire connections overlay -->
               <.wire_overlay
@@ -902,69 +1035,77 @@ defmodule LilbotsWeb.DashboardLive do
               />
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <%= for agent <- @agents do %>
-                <div
-                  class={"neo-panel p-4 transition-all duration-300 agent-card-enter relative " <>
+                <%= for agent <- @agents do %>
+                  <div
+                    class={"neo-panel p-4 transition-all duration-300 agent-card-enter relative " <>
                     if(@selected_agent == agent.id, do: "neo-panel-selected", else: "hover:border-[#00ffff]/50") <>
                     " " <> status_glow(agent.status) <>
                     if(@stepping, do: " animate-pulse border-[#ffaa00]/50", else: "")}
-                  data-agent-id={agent.id}
-                >
-                  <!-- Processing Overlay -->
-                  <%= if @stepping do %>
-                    <div class="absolute top-2 right-12 flex items-center gap-2">
-                      <span class="tech-spinner"></span>
-                      <span class="text-[10px] font-mono text-[#ffaa00]">PROCESSING</span>
-                    </div>
-                  <% end %>
-                  <!-- Card Header -->
-                  <div class="flex justify-between items-start mb-3">
-                    <div
-                      class="flex-1 min-w-0 cursor-pointer"
-                      phx-click="select_agent"
-                      phx-value-id={agent.id}
-                    >
-                      <div class="flex items-center gap-2 mb-1">
-                        <h3 class="font-bold text-lg text-gray-100 truncate">{agent.name}</h3>
-                        <span class={"status-indicator w-2 h-2 rounded-full " <> status_color(agent.status)}>
+                    data-agent-id={agent.id}
+                  >
+                    <!-- Processing / Streaming Overlay -->
+                    <%= if @stepping do %>
+                      <div class="absolute top-2 right-12 flex items-center gap-2">
+                        <span class="tech-spinner"></span>
+                        <span class={"text-[10px] font-mono " <>
+                        if(Map.has_key?(@streaming_responses, agent.id) and @streaming_responses[agent.id] != "",
+                          do: "text-[#00ffff]",
+                          else: "text-[#ffaa00]")}>
+                          {if Map.has_key?(@streaming_responses, agent.id) and
+                                @streaming_responses[agent.id] != "",
+                              do: "STREAMING",
+                              else: "PROCESSING"}
                         </span>
-                        <!-- Connection Port (wire attachment point) -->
-                        <span class={"connection-port w-3 h-3 rounded-full border-2 transition-colors " <>
+                      </div>
+                    <% end %>
+                    <!-- Card Header -->
+                    <div class="flex justify-between items-start mb-3">
+                      <div
+                        class="flex-1 min-w-0 cursor-pointer"
+                        phx-click="select_agent"
+                        phx-value-id={agent.id}
+                      >
+                        <div class="flex items-center gap-2 mb-1">
+                          <h3 class="font-bold text-lg text-gray-100 truncate">{agent.name}</h3>
+                          <span class={"status-indicator w-2 h-2 rounded-full " <> status_color(agent.status)}>
+                          </span>
+                          <!-- Connection Port (wire attachment point) -->
+                          <span class={"connection-port w-3 h-3 rounded-full border-2 transition-colors " <>
                           if(length(agent.connections) > 0,
                             do: "bg-[#ff66aa]/30 border-[#ff66aa]",
                             else: "bg-transparent border-gray-600")}>
-                        </span>
-                        <!-- Group Badge -->
-                        <%= if group = Fleet.get_agent_group(@fleet_config, agent.id) do %>
-                          <span class="px-1.5 py-0.5 bg-[#aa66ff]/20 text-[#aa66ff] text-xs font-mono border border-[#aa66ff]/30">
-                            {group}
                           </span>
-                        <% end %>
+                          <!-- Group Badge -->
+                          <%= if group = Fleet.get_agent_group(@fleet_config, agent.id) do %>
+                            <span class="px-1.5 py-0.5 bg-[#aa66ff]/20 text-[#aa66ff] text-xs font-mono border border-[#aa66ff]/30">
+                              {group}
+                            </span>
+                          <% end %>
+                        </div>
+                        <p class="text-xs font-mono text-[#00ffff]/70 truncate">{agent.model}</p>
                       </div>
-                      <p class="text-xs font-mono text-[#00ffff]/70 truncate">{agent.model}</p>
+                      <button
+                        phx-click="remove_agent"
+                        phx-value-id={agent.id}
+                        aria-label={"Remove agent #{agent.name}"}
+                        class="w-8 h-8 flex items-center justify-center text-gray-600 hover:text-[#ff4444] hover:bg-[#ff4444]/10 border border-transparent hover:border-[#ff4444] transition-all touch-target"
+                      >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path stroke-linecap="square" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
                     </div>
-                    <button
-                      phx-click="remove_agent"
-                      phx-value-id={agent.id}
-                      aria-label={"Remove agent #{agent.name}"}
-                      class="w-8 h-8 flex items-center justify-center text-gray-600 hover:text-[#ff4444] hover:bg-[#ff4444]/10 border border-transparent hover:border-[#ff4444] transition-all touch-target"
-                    >
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="square" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
-                  </div>
-                  
+                    
     <!-- Technical Details -->
-                  <div class="mb-3 p-2 bg-[#0a0a0f] border border-[#2a2a35]">
-                    <div class="grid grid-cols-2 gap-2 text-xs font-mono">
-                      <div>
-                        <span class="text-gray-400">ID:</span>
-                        <span class="text-gray-400 ml-1">{truncate_id(agent.id)}</span>
-                      </div>
-                      <div>
-                        <span class="text-gray-400">STATUS:</span>
-                        <span class={"ml-1 " <>
+                    <div class="mb-3 p-2 bg-[#0a0a0f] border border-[#2a2a35]">
+                      <div class="grid grid-cols-2 gap-2 text-xs font-mono">
+                        <div>
+                          <span class="text-gray-400">ID:</span>
+                          <span class="text-gray-400 ml-1">{truncate_id(agent.id)}</span>
+                        </div>
+                        <div>
+                          <span class="text-gray-400">STATUS:</span>
+                          <span class={"ml-1 " <>
                           case agent.status do
                             :idle -> "text-[#00ff88]"
                             :thinking -> "text-[#ffaa00]"
@@ -972,98 +1113,114 @@ defmodule LilbotsWeb.DashboardLive do
                             :error -> "text-[#ff4444]"
                             _ -> "text-gray-500"
                           end}>
-                          {status_label(agent.status)}
-                        </span>
-                      </div>
-                      <div>
-                        <span class="text-gray-400">TEMP:</span>
-                        <span class="text-gray-400 ml-1">{agent.temperature}</span>
-                      </div>
-                      <div>
-                        <span class="text-gray-400">MSGS:</span>
-                        <span class="text-gray-400 ml-1">{length(agent.messages || [])}</span>
+                            {status_label(agent.status)}
+                          </span>
+                        </div>
+                        <div>
+                          <span class="text-gray-400">TEMP:</span>
+                          <span class="text-gray-400 ml-1">{agent.temperature}</span>
+                        </div>
+                        <div>
+                          <span class="text-gray-400">MSGS:</span>
+                          <span class="text-gray-400 ml-1">{length(agent.messages || [])}</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  
-    <!-- Last Response Preview -->
-                  <div class="min-h-[60px]">
-                    <%= if agent.last_response do %>
-                      <div class="text-sm text-gray-300 line-clamp-2 cascade-reveal">
-                        <span class="text-[#00ffff] font-mono text-xs">&gt;</span>
-                        {String.slice(agent.last_response, 0..300)}{if String.length(
-                                                                         agent.last_response
-                                                                       ) > 300, do: "..."}
-                      </div>
-                    <% else %>
-                      <div class="text-sm text-gray-400 italic font-mono">
-                        // Awaiting input...
+                    
+    <!-- Last Response Preview / Streaming Output -->
+                    <div class="min-h-[60px]">
+                      <%= if (stream_text = @streaming_responses[agent.id]) && stream_text != "" do %>
+                        <!-- Streaming in progress -->
+                        <div
+                          id={"stream-#{agent.id}"}
+                          phx-hook="AutoScroll"
+                          class="text-sm text-gray-300 max-h-32 overflow-y-auto neo-scrollbar"
+                        >
+                          <span class="text-[#00ffff] font-mono text-xs">&gt;</span>
+                          <span class="whitespace-pre-wrap">{stream_text}</span>
+                          <span class="inline-block w-2 h-4 bg-[#00ffff] ml-0.5 animate-pulse"></span>
+                        </div>
+                      <% else %>
+                        <%= if agent.last_response do %>
+                          <div class="text-sm text-gray-300 line-clamp-2 cascade-reveal">
+                            <span class="text-[#00ffff] font-mono text-xs">&gt;</span>
+                            {String.slice(agent.last_response, 0..300)}{if String.length(
+                                                                             agent.last_response
+                                                                           ) > 300, do: "..."}
+                          </div>
+                        <% else %>
+                          <div class="text-sm text-gray-400 italic font-mono">
+                            // Awaiting input...
+                          </div>
+                        <% end %>
+                      <% end %>
+                    </div>
+                    
+    <!-- Step Result -->
+                    <%= if result = @step_results[agent.id] do %>
+                      <% is_expanded = MapSet.member?(@expanded_outputs, agent.id) %>
+                      <div class="mt-3 bg-[#0a0a0f] border-l-2 cascade-reveal">
+                        <%= case result do %>
+                          <% {:ok, resp} -> %>
+                            <div class="border-[#00ff88]">
+                              <button
+                                phx-click="toggle_output"
+                                phx-value-id={agent.id}
+                                class="w-full p-3 text-left hover:bg-[#111118] transition-colors"
+                              >
+                                <div class="flex items-center justify-between">
+                                  <div class="text-xs font-mono text-[#00ff88]">
+                                    <span class={"transform inline-block transition-transform " <> if is_expanded, do: "rotate-90", else: ""}>
+                                      ▶
+                                    </span>
+                                    OUTPUT
+                                  </div>
+                                  <span class="text-[10px] text-gray-400 font-mono">
+                                    {String.length(resp)} chars
+                                  </span>
+                                </div>
+                              </button>
+                              <div class={"px-3 pb-3 text-sm text-gray-300 prose prose-invert prose-sm max-w-none " <> if is_expanded, do: "max-h-[500px] overflow-y-auto", else: "max-h-24 overflow-hidden"}>
+                                <%= if is_expanded do %>
+                                  {Markdown.render(resp)}
+                                <% else %>
+                                  {Markdown.render_truncated(resp, 400)}
+                                <% end %>
+                              </div>
+                            </div>
+                          <% {:error, err} -> %>
+                            <div class="border-[#ff4444] p-3">
+                              <div class="text-xs font-mono text-[#ff4444] mb-1">ERROR:</div>
+                              <span class="text-sm text-[#ff4444]">{inspect(err)}</span>
+                            </div>
+                        <% end %>
                       </div>
                     <% end %>
                   </div>
-                  
-    <!-- Step Result -->
-                  <%= if result = @step_results[agent.id] do %>
-                    <% is_expanded = MapSet.member?(@expanded_outputs, agent.id) %>
-                    <div class="mt-3 bg-[#0a0a0f] border-l-2 cascade-reveal">
-                      <%= case result do %>
-                        <% {:ok, resp} -> %>
-                          <div class="border-[#00ff88]">
-                            <button
-                              phx-click="toggle_output"
-                              phx-value-id={agent.id}
-                              class="w-full p-3 text-left hover:bg-[#111118] transition-colors"
-                            >
-                              <div class="flex items-center justify-between">
-                                <div class="text-xs font-mono text-[#00ff88]">
-                                  <span class={"transform inline-block transition-transform " <> if is_expanded, do: "rotate-90", else: ""}>▶</span>
-                                  OUTPUT
-                                </div>
-                                <span class="text-[10px] text-gray-400 font-mono">
-                                  {String.length(resp)} chars
-                                </span>
-                              </div>
-                            </button>
-                            <div class={"px-3 pb-3 text-sm text-gray-300 prose prose-invert prose-sm max-w-none " <> if is_expanded, do: "max-h-[500px] overflow-y-auto", else: "max-h-24 overflow-hidden"}>
-                              <%= if is_expanded do %>
-                                {Markdown.render(resp)}
-                              <% else %>
-                                {Markdown.render_truncated(resp, 400)}
-                              <% end %>
-                            </div>
-                          </div>
-                        <% {:error, err} -> %>
-                          <div class="border-[#ff4444] p-3">
-                            <div class="text-xs font-mono text-[#ff4444] mb-1">ERROR:</div>
-                            <span class="text-sm text-[#ff4444]">{inspect(err)}</span>
-                          </div>
-                      <% end %>
-                    </div>
-                  <% end %>
-                </div>
-              <% end %>
-              
+                <% end %>
+                
     <!-- Empty State -->
-              <%= if @agents == [] do %>
-                <div class="col-span-1 md:col-span-2 neo-panel p-12 text-center">
-                  <div class="w-16 h-16 mx-auto mb-4 border-2 border-dashed border-[#2a2a35] flex items-center justify-center">
-                    <div class="w-6 h-6 border-2 border-[#00ffff]/30"></div>
+                <%= if @agents == [] do %>
+                  <div class="col-span-1 md:col-span-2 neo-panel p-12 text-center">
+                    <div class="w-16 h-16 mx-auto mb-4 border-2 border-dashed border-[#2a2a35] flex items-center justify-center">
+                      <div class="w-6 h-6 border-2 border-[#00ffff]/30"></div>
+                    </div>
+                    <p class="text-gray-400 font-mono mb-2">NO UNITS DEPLOYED</p>
+                    <p class="text-xs text-gray-400 font-mono">
+                      Initialize agents using [+] QUICK SPAWN or [+] CONFIG NEW
+                    </p>
                   </div>
-                  <p class="text-gray-400 font-mono mb-2">NO UNITS DEPLOYED</p>
-                  <p class="text-xs text-gray-400 font-mono">
-                    Initialize agents using [+] QUICK SPAWN or [+] CONFIG NEW
-                  </p>
-                </div>
-              <% end %>
+                <% end %>
+              </div>
             </div>
-            </div> <!-- end relative wire container -->
+            <!-- end relative wire container -->
           </div>
-
+          
     <!-- Mobile Sidebar Backdrop -->
           <%= if @sidebar_open do %>
             <div class="fixed inset-0 bg-black/50 z-40 lg:hidden" phx-click="toggle_sidebar"></div>
           <% end %>
-
+          
     <!-- Sidebar -->
           <div class={"lg:block space-y-6 " <>
             if(@sidebar_open, do: "fixed lg:relative inset-0 lg:inset-auto z-50 lg:z-auto bg-[#0a0a0f] lg:bg-transparent p-4 lg:p-0 overflow-y-auto", else: "hidden lg:block")}>
@@ -1155,7 +1312,7 @@ defmodule LilbotsWeb.DashboardLive do
                               >
                                 {group}
                               </option>
-                          <% end %>
+                            <% end %>
                           </select>
                         </form>
                         <p class="text-xs text-gray-400 mt-1 font-mono">
@@ -1231,12 +1388,11 @@ defmodule LilbotsWeb.DashboardLive do
                       </div>
                     </div>
                   <% end %>
-
-                  <!-- Agent Connections Panel -->
+                  
+    <!-- Agent Connections Panel -->
                   <div class="mt-4 border-t border-[#2a2a35] pt-4">
                     <h4 class="text-xs font-mono text-[#ff66aa] uppercase tracking-wider mb-3 flex items-center gap-2">
-                      <span class="w-1.5 h-1.5 bg-[#ff66aa]"></span>
-                      CONNECTIONS
+                      <span class="w-1.5 h-1.5 bg-[#ff66aa]"></span> CONNECTIONS
                     </h4>
                     <div class="text-xs text-gray-400 mb-3 font-mono">
                       Depth: {agent.conversation_depth}/10
@@ -1250,7 +1406,9 @@ defmodule LilbotsWeb.DashboardLive do
                     </div>
                     <!-- Topology Selector -->
                     <div class="mb-3 flex items-center gap-2">
-                      <label for={"topology-#{agent.id}"} class="text-xs text-gray-400 font-mono">TOPOLOGY:</label>
+                      <label for={"topology-#{agent.id}"} class="text-xs text-gray-400 font-mono">
+                        TOPOLOGY:
+                      </label>
                       <select
                         id={"topology-#{agent.id}"}
                         phx-change="set_agent_topology"
@@ -1269,7 +1427,8 @@ defmodule LilbotsWeb.DashboardLive do
                       <%= for other <- @agents, other.id != agent.id do %>
                         <div class="flex items-center justify-between p-2 bg-[#0a0a0f] border border-[#2a2a35]">
                           <div class="flex items-center gap-2">
-                            <span class={"w-2 h-2 rounded-full " <> status_color(other.status)}></span>
+                            <span class={"w-2 h-2 rounded-full " <> status_color(other.status)}>
+                            </span>
                             <span class="text-sm font-mono text-gray-300 truncate max-w-[100px]">
                               {other.name}
                             </span>
@@ -1296,14 +1455,15 @@ defmodule LilbotsWeb.DashboardLive do
                     </div>
                     <%= if length(agent.connections) > 0 do %>
                       <div class="mt-3 text-xs font-mono text-gray-400">
-                        Connected to {length(agent.connections)} agent{if length(agent.connections) != 1, do: "s"}
+                        Connected to {length(agent.connections)} agent{if length(agent.connections) !=
+                                                                            1, do: "s"}
                       </div>
                     <% end %>
                   </div>
                 </div>
               <% end %>
             <% end %>
-
+            
     <!-- Fleet Config Panel -->
             <div class="neo-panel p-4 corner-brackets">
               <h2 class="text-sm font-mono text-[#aa66ff] uppercase tracking-wider flex items-center gap-2 mb-4">
@@ -1405,13 +1565,24 @@ defmodule LilbotsWeb.DashboardLive do
                   class="neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm mb-3 resize-none placeholder:text-gray-600"
                   disabled={@stepping}
                 ><%= @step_message %></textarea>
-
-                <!-- Status Message -->
+                
+    <!-- Status Message -->
                 <%= if @stepping do %>
-                  <div class="mb-3 p-2 bg-[#ffaa00]/10 border border-[#ffaa00]/30 flex items-center gap-2">
+                  <% done_count = MapSet.size(@stream_complete) %>
+                  <% total_count = length(@agents) %>
+                  <% streaming_count = map_size(@streaming_responses) %>
+                  <div class={"mb-3 p-2 border flex items-center gap-2 " <>
+                    if(streaming_count > 0,
+                      do: "bg-[#00ffff]/10 border-[#00ffff]/30",
+                      else: "bg-[#ffaa00]/10 border-[#ffaa00]/30")}>
                     <span class="tech-spinner"></span>
-                    <span class="text-xs font-mono text-[#ffaa00]">
-                      Querying {length(@agents)} agent{if length(@agents) != 1, do: "s"}...
+                    <span class={"text-xs font-mono " <>
+                      if(streaming_count > 0, do: "text-[#00ffff]", else: "text-[#ffaa00]")}>
+                      <%= if streaming_count > 0 do %>
+                        Streaming {streaming_count} agent{if streaming_count != 1, do: "s"} ({done_count}/{total_count} complete)
+                      <% else %>
+                        Querying {total_count} agent{if total_count != 1, do: "s"}...
+                      <% end %>
                     </span>
                   </div>
                 <% end %>
@@ -1601,8 +1772,9 @@ defmodule LilbotsWeb.DashboardLive do
           class="fixed inset-0 z-[100] flex items-end justify-start pointer-events-none"
         >
           <!-- Dark Overlay - lighter to keep UI visible -->
-          <div class="absolute inset-0 bg-black/50 pointer-events-auto" phx-click="hide_tutorial"></div>
-
+          <div class="absolute inset-0 bg-black/50 pointer-events-auto" phx-click="hide_tutorial">
+          </div>
+          
     <!-- Tutorial Content - Bottom Left -->
           <div class="relative z-10 w-full max-w-md m-4 neo-panel p-0 border-2 border-[#ffaa00] shadow-[0_0_30px_rgba(255,170,0,0.3)] pointer-events-auto">
             <!-- Header -->
@@ -1762,7 +1934,7 @@ defmodule LilbotsWeb.DashboardLive do
                 X
               </button>
             </div>
-
+            
     <!-- Body -->
             <div class="p-6 bg-[#0a0a0f]">
               <div class="min-h-[120px]">

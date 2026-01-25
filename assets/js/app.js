@@ -53,6 +53,19 @@ const Hooks = {
     }
   },
 
+  // Auto-scroll streaming content to bottom as tokens arrive
+  AutoScroll: {
+    mounted() {
+      this.scrollToBottom()
+    },
+    updated() {
+      this.scrollToBottom()
+    },
+    scrollToBottom() {
+      this.el.scrollTop = this.el.scrollHeight
+    }
+  },
+
   // Tutorial hook - tracks tutorial completion state
   // Tutorial only shows when user clicks HELP button
   Tutorial: {
