@@ -317,10 +317,21 @@ defmodule Lilbots.MetaPresets.Engine do
         msg -> msg.content
       end
 
+    # Build full transcript for adjudicator/summary phases
+    transcript =
+      context
+      |> Enum.filter(&Map.has_key?(&1, :content))
+      |> Enum.map(fn msg ->
+        role = msg.role_id |> to_string() |> String.upcase()
+        "[#{role}]: #{msg.content}"
+      end)
+      |> Enum.join("\n\n---\n\n")
+
     template
     |> String.replace("{{topic}}", state.topic || "")
     |> String.replace("{{last_response}}", last_response)
     |> String.replace("{{opponent_response}}", opponent_response)
+    |> String.replace("{{transcript}}", transcript)
     |> String.replace("{{role}}", to_string(role_id))
   end
 

@@ -176,9 +176,13 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
           Topic: "{{topic}}"
           Your role: Adjudicator
 
-          You have observed the entire debate. Now deliver your verdict.
+          Here is the complete debate transcript:
 
-          Score BOTH sides on a scale of 1-10 for each criterion:
+          {{transcript}}
+
+          ---
+
+          Now deliver your verdict. Score BOTH sides on a scale of 1-10 for each criterion:
           1. LOGIC: Strength of reasoning, internal consistency
           2. EVIDENCE: Quality of facts, examples, data cited
           3. PERSUASION: Rhetorical effectiveness, audience appeal
