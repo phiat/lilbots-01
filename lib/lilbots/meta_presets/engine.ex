@@ -219,6 +219,11 @@ defmodule Lilbots.MetaPresets.Engine do
     |> List.flatten()
     |> Enum.each(&Lilbots.Tools.Timer.clear/1)
 
+    # Clean up word game tools
+    Lilbots.Tools.ForbiddenWords.clear_session(session_id)
+    Lilbots.Tools.WordTracker.clear_session(session_id)
+    Lilbots.Tools.CodenamesBoard.clear_session(session_id)
+
     :ok
   end
 

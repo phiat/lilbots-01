@@ -6,7 +6,22 @@ defmodule Lilbots.Tools.Registry do
   """
 
   alias Lilbots.Tools.Tool
-  alias Lilbots.Tools.{Calculator, Dice, Memory, Random, Score, Timer, Vote, WebSearch, Whisper}
+
+  alias Lilbots.Tools.{
+    Calculator,
+    CodenamesBoard,
+    Dice,
+    ForbiddenWords,
+    Memory,
+    Random,
+    Rhyme,
+    Score,
+    Timer,
+    Vote,
+    WebSearch,
+    Whisper,
+    WordTracker
+  }
 
   @doc """
   Get all registered tools.
@@ -37,7 +52,16 @@ defmodule Lilbots.Tools.Registry do
       # Voting tools
       Vote.create_definition(),
       Vote.vote_definition(),
-      Vote.results_definition()
+      Vote.results_definition(),
+      # Word game tools
+      ForbiddenWords.set_definition(),
+      ForbiddenWords.check_definition(),
+      WordTracker.add_definition(),
+      WordTracker.list_definition(),
+      Rhyme.check_definition(),
+      CodenamesBoard.generate_definition(),
+      CodenamesBoard.reveal_definition(),
+      CodenamesBoard.view_definition()
     ]
   end
 
