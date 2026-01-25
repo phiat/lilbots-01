@@ -3,6 +3,7 @@ defmodule Lilbots.EngineCase do
   Test case template for Engine tests.
 
   Provides setup for mock LLM and agent creation helpers.
+  Includes prompt validation to catch unreplaced template placeholders.
   """
 
   use ExUnit.CaseTemplate
@@ -13,8 +14,8 @@ defmodule Lilbots.EngineCase do
     quote do
       import Lilbots.EngineCase
 
-      alias Lilbots.MetaPresets.{Engine, Registry}
       alias Lilbots.{Agent, AgentSupervisor, MockLLM}
+      alias Lilbots.MetaPresets.{Engine, Registry}
     end
   end
 
@@ -87,52 +88,125 @@ defmodule Lilbots.EngineCase do
 
   @doc """
   Sets up mock responses for a debate session.
+
+  Validates that template placeholders have been properly replaced in prompts
+  before generating mock responses. This catches template rendering bugs early.
   """
   def setup_debate_responses do
     MockLLM.set_response_fn(fn _model, messages, _opts ->
+      validate_messages_structure(messages)
+
       last_message = List.last(messages)
       content = last_message[:content] || last_message["content"] || ""
 
-      response =
-        cond do
-          String.contains?(content, "INTRODUCTION") ->
-            "Welcome to the debate. Today we discuss the topic at hand."
+      validate_prompt_replaced(content)
 
-          String.contains?(content, "OPENING") ->
-            "I present my opening arguments for my assigned position."
-
-          String.contains?(content, "REBUTTAL") ->
-            "I counter the opposing arguments with my rebuttal."
-
-          String.contains?(content, "CROSS-EXAMINATION") ->
-            "Here are my pointed questions to expose weaknesses."
-
-          String.contains?(content, "CLOSING") ->
-            "In conclusion, my position is clearly the stronger one."
-
-          String.contains?(content, "VERDICT") ->
-            """
-            ## Scores
-            | Criterion   | Pro | Con |
-            |-------------|-----|-----|
-            | Logic       |  8  |  7  |
-            | Evidence    |  7  |  8  |
-            | Persuasion  |  8  |  7  |
-            | Rebuttal    |  7  |  8  |
-            | **TOTAL**   | 30  | 30  |
-
-            ## Winner: TIE
-
-            ## Reasoning
-            Both sides presented compelling arguments.
-            """
-
-          true ->
-            "Mock response for: #{String.slice(content, 0, 50)}..."
-        end
-
+      response = generate_debate_response(content)
       {:ok, response, MockLLM.default_metrics()}
     end)
+  end
+
+  # Generates mock response based on debate phase detected in content
+  defp generate_debate_response(content) do
+    cond do
+      String.contains?(content, "INTRODUCTION") ->
+        "Welcome to the debate. Today we discuss the topic at hand."
+
+      String.contains?(content, "OPENING") ->
+        "I present my opening arguments for my assigned position."
+
+      String.contains?(content, "REBUTTAL") ->
+        "I counter the opposing arguments with my rebuttal."
+
+      String.contains?(content, "CROSS-EXAMINATION") ->
+        "Here are my pointed questions to expose weaknesses."
+
+      String.contains?(content, "CLOSING") ->
+        "In conclusion, my position is clearly the stronger one."
+
+      String.contains?(content, "VERDICT") ->
+        generate_verdict_response()
+
+      true ->
+        "Mock response for: #{String.slice(content, 0, 50)}..."
+    end
+  end
+
+  defp generate_verdict_response do
+    """
+    ## Scores
+    | Criterion   | Pro | Con |
+    |-------------|-----|-----|
+    | Logic       |  8  |  7  |
+    | Evidence    |  7  |  8  |
+    | Persuasion  |  8  |  7  |
+    | Rebuttal    |  7  |  8  |
+    | **TOTAL**   | 30  | 30  |
+
+    ## Winner: TIE
+
+    ## Reasoning
+    Both sides presented compelling arguments.
+    """
+  end
+
+  @doc """
+  Validates that template placeholders were properly replaced in content.
+
+  Raises if any `{{placeholder}}` patterns are found that should have been
+  substituted during template rendering. This catches bugs where template
+  variables are not being passed correctly to the prompt builder.
+
+  ## Examples
+
+      iex> validate_prompt_replaced("Hello, the topic is AI")
+      :ok
+
+      iex> validate_prompt_replaced("Topic: {{topic}}")
+      ** (RuntimeError) Unreplaced template placeholders found: [["{{topic}}"]]
+  """
+  def validate_prompt_replaced(content) when is_binary(content) do
+    unreplaced = Regex.scan(~r/\{\{[a-z_]+\}\}/, content)
+
+    if unreplaced != [] do
+      raise "Unreplaced template placeholders found: #{inspect(unreplaced)}"
+    end
+
+    :ok
+  end
+
+  @doc """
+  Validates that messages have the proper structure expected by the LLM.
+
+  Messages should be a list of maps with :role and :content keys (or string equivalents).
+  """
+  def validate_messages_structure(messages) when is_list(messages) do
+    if messages == [] do
+      raise "Messages list cannot be empty"
+    end
+
+    Enum.each(messages, fn message ->
+      unless is_map(message) do
+        raise "Message must be a map, got: #{inspect(message)}"
+      end
+
+      has_role = Map.has_key?(message, :role) or Map.has_key?(message, "role")
+      has_content = Map.has_key?(message, :content) or Map.has_key?(message, "content")
+
+      unless has_role do
+        raise "Message missing :role key: #{inspect(message)}"
+      end
+
+      unless has_content do
+        raise "Message missing :content key: #{inspect(message)}"
+      end
+    end)
+
+    :ok
+  end
+
+  def validate_messages_structure(messages) do
+    raise "Messages must be a list, got: #{inspect(messages)}"
   end
 
   defp cleanup_agents do

@@ -367,11 +367,19 @@ defmodule Lilbots.MetaPresets.Engine do
     state.role_assignments
     |> Enum.map(fn {role_id, agent_id} ->
       name =
-        try do
-          agent_state = Agent.get_state(agent_id)
-          agent_state.name
-        catch
-          :exit, _ -> "Agent #{agent_id}"
+        cond do
+          is_nil(agent_id) ->
+            "Unassigned"
+
+          true ->
+            try do
+              case Agent.get_state(agent_id) do
+                {:error, :not_found} -> "Agent #{agent_id}"
+                agent_state -> agent_state.name
+              end
+            catch
+              :exit, _ -> "Agent #{agent_id}"
+            end
         end
 
       {role_id, name}

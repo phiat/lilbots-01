@@ -478,6 +478,152 @@ defmodule Lilbots.MetaPresets.EngineTest do
     end
   end
 
+  describe "edge cases and error handling" do
+    test "handles empty role assignments" do
+      setup_debate_responses()
+
+      # Empty role assignments should still create a session
+      {:ok, session_id} = Engine.start_session(:debate, %{}, topic: "Test")
+
+      state = Engine.get_state(session_id)
+      assert state.status == :ready
+      assert state.role_assignments == %{}
+
+      # Stepping should work but produce no responses (all speakers skipped)
+      {:ok, responses} = Engine.step(session_id)
+      assert responses == []
+
+      # Should still be able to run to completion (all phases skipped)
+      {:ok, all_results} = Engine.run_to_completion(session_id)
+
+      final_state = Engine.get_state(session_id)
+      assert final_state.status == :completed
+      # All results should be empty lists (no speakers assigned)
+      assert Enum.all?(all_results, &(&1 == []))
+    end
+
+    test "handles all nil role assignments" do
+      setup_debate_responses()
+
+      nil_assignments = %{pro: nil, con: nil, moderator: nil, adjudicator: nil}
+
+      {:ok, session_id} = Engine.start_session(:debate, nil_assignments, topic: "Test")
+
+      state = Engine.get_state(session_id)
+      assert state.status == :ready
+      assert state.role_assignments == nil_assignments
+
+      # All speakers should be skipped (nil agent IDs)
+      {:ok, responses} = Engine.step(session_id)
+      assert responses == []
+
+      # Run to completion - should complete with no actual responses
+      {:ok, _all_results} = Engine.run_to_completion(session_id)
+
+      final_state = Engine.get_state(session_id)
+      assert final_state.status == :completed
+      assert final_state.results == []
+    end
+
+    test "handles non-existent agent IDs gracefully" do
+      setup_debate_responses()
+
+      # Use agent IDs that don't exist in the supervisor
+      fake_assignments = %{
+        pro: "fake_id_123",
+        con: "nonexistent_agent",
+        moderator: "missing_mod",
+        adjudicator: "no_such_agent"
+      }
+
+      {:ok, session_id} = Engine.start_session(:debate, fake_assignments, topic: "Test")
+
+      state = Engine.get_state(session_id)
+      assert state.status == :ready
+
+      # When stepping, Agent.chat_sync will fail for non-existent agents
+      # The engine should handle this gracefully and return error responses
+      {:ok, responses} = Engine.step(session_id)
+
+      # Responses should exist but contain errors (since agents don't exist)
+      assert length(responses) > 0
+
+      Enum.each(responses, fn response ->
+        # Each response should have an error key since the agent doesn't exist
+        assert Map.has_key?(response, :error) or Map.has_key?(response, :content)
+      end)
+    end
+
+    test "returns error for invalid preset ID" do
+      Process.flag(:trap_exit, true)
+
+      result = Engine.start_session(:nonexistent_preset, %{}, topic: "Test")
+
+      # Drain any EXIT messages
+      receive do
+        {:EXIT, _pid, _reason} -> :ok
+      after
+        100 -> :ok
+      end
+
+      assert {:error, {:error, :preset_not_found}} = result
+    end
+
+    test "handles partial role assignments" do
+      setup_debate_responses()
+
+      # Only assign some roles, leave others unassigned (not even nil)
+      partial_assignments = %{
+        pro: create_test_agent("partial_pro"),
+        con: create_test_agent("partial_con")
+        # moderator and adjudicator not assigned at all
+      }
+
+      {:ok, session_id} = Engine.start_session(:debate, partial_assignments, topic: "Test")
+
+      state = Engine.get_state(session_id)
+      assert state.status == :ready
+
+      # Should be able to run through - unassigned roles are skipped
+      {:ok, _all_results} = Engine.run_to_completion(session_id)
+
+      final_state = Engine.get_state(session_id)
+      assert final_state.status == :completed
+
+      # Should have results only from pro and con (the assigned roles)
+      assigned_roles = final_state.results |> Enum.map(& &1.role_id) |> Enum.uniq()
+      assert :pro in assigned_roles
+      assert :con in assigned_roles
+      refute :moderator in assigned_roles
+      refute :adjudicator in assigned_roles
+    end
+
+    test "handles mixed valid and nil role assignments" do
+      setup_debate_responses()
+
+      mixed_assignments = %{
+        pro: create_test_agent("mixed_pro"),
+        con: nil,
+        moderator: create_test_agent("mixed_mod"),
+        adjudicator: nil
+      }
+
+      {:ok, session_id} = Engine.start_session(:debate, mixed_assignments, topic: "Test")
+
+      {:ok, _all_results} = Engine.run_to_completion(session_id)
+
+      final_state = Engine.get_state(session_id)
+      assert final_state.status == :completed
+
+      # Should have results only from pro and moderator
+      assigned_roles = final_state.results |> Enum.map(& &1.role_id) |> Enum.uniq()
+      assert :pro in assigned_roles
+      assert :moderator in assigned_roles
+      refute :con in assigned_roles
+      refute :adjudicator in assigned_roles
+    end
+  end
+
   # Helper function to step through and collect phase IDs
   defp step_and_collect_phases(session_id, phases) do
     case Engine.step(session_id) do

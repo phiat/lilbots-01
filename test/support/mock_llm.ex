@@ -22,6 +22,15 @@ defmodule Lilbots.MockLLM do
         last_message = List.last(messages)
         {:ok, "Response to: \#{last_message.content}", default_metrics()}
       end)
+
+  ## Error Injection
+
+      # Return an error on the next call
+      Lilbots.MockLLM.set_error(:rate_limit_exceeded)
+      {:error, :rate_limit_exceeded} = LLM.impl().chat(model, messages, opts)
+
+      # Return an error after n successful calls
+      Lilbots.MockLLM.set_error_after(2, :timeout)  # First 2 calls succeed, 3rd fails
   """
 
   @behaviour Lilbots.LLM.Behaviour
@@ -32,7 +41,17 @@ defmodule Lilbots.MockLLM do
   Starts the MockLLM agent.
   """
   def start_link(_opts \\ []) do
-    Agent.start_link(fn -> %{responses: [], response_fn: nil, call_count: 0} end, name: __MODULE__)
+    Agent.start_link(fn -> initial_state() end, name: __MODULE__)
+  end
+
+  defp initial_state do
+    %{
+      responses: [],
+      response_fn: nil,
+      call_count: 0,
+      error: nil,
+      error_after: nil
+    }
   end
 
   @doc """
@@ -48,7 +67,7 @@ defmodule Lilbots.MockLLM do
   Resets the mock state.
   """
   def reset do
-    Agent.update(__MODULE__, fn _ -> %{responses: [], response_fn: nil, call_count: 0} end)
+    Agent.update(__MODULE__, fn _ -> initial_state() end)
   end
 
   @doc """
@@ -82,6 +101,52 @@ defmodule Lilbots.MockLLM do
   end
 
   @doc """
+  Sets an error to return on the next chat call.
+
+  The error will be returned once, then cleared.
+
+  ## Example
+
+      MockLLM.set_error(:rate_limit_exceeded)
+      {:error, :rate_limit_exceeded} = MockLLM.chat(model, messages, opts)
+  """
+  def set_error(error_reason) do
+    Agent.update(__MODULE__, fn state ->
+      %{state | error: error_reason, error_after: nil}
+    end)
+  end
+
+  @doc """
+  Sets an error to return after n successful calls.
+
+  The first n calls will succeed normally, then the (n+1)th call will return the error.
+  The error is returned once and then cleared.
+
+  ## Example
+
+      MockLLM.set_error_after(2, :timeout)
+      # First 2 calls succeed
+      {:ok, _, _} = MockLLM.chat(model, messages, opts)
+      {:ok, _, _} = MockLLM.chat(model, messages, opts)
+      # Third call fails
+      {:error, :timeout} = MockLLM.chat(model, messages, opts)
+  """
+  def set_error_after(n, error_reason) when is_integer(n) and n >= 0 do
+    Agent.update(__MODULE__, fn state ->
+      %{state | error: nil, error_after: {n, error_reason}}
+    end)
+  end
+
+  @doc """
+  Clears any pending error state.
+  """
+  def clear_error do
+    Agent.update(__MODULE__, fn state ->
+      %{state | error: nil, error_after: nil}
+    end)
+  end
+
+  @doc """
   Gets the number of times chat was called.
   """
   def call_count do
@@ -108,33 +173,71 @@ defmodule Lilbots.MockLLM do
     Agent.get_and_update(__MODULE__, fn state ->
       state = %{state | call_count: state.call_count + 1}
 
-      result =
-        cond do
-          state.response_fn != nil ->
-            state.response_fn.(model, messages, opts)
+      # Check for error injection conditions first
+      case check_error_condition(state) do
+        {:error, reason, new_state} ->
+          {{:error, reason}, new_state}
 
-          state.responses != [] ->
-            # Pop first response, or keep using last one if only one left
-            {response, remaining} =
-              case state.responses do
-                [single] -> {single, [single]}
-                [first | rest] -> {first, rest}
-                [] -> {"Mock response", []}
-              end
-
-            state = %{state | responses: remaining}
-            {{:ok, response, default_metrics()}, state}
-
-          true ->
-            {{:ok, "Mock LLM response", default_metrics()}, state}
-        end
-
-      case result do
-        {{:ok, _, _} = ok_result, new_state} -> {ok_result, new_state}
-        {{:error, _} = error, new_state} -> {error, new_state}
-        {:ok, response, metrics} -> {{:ok, response, metrics}, state}
-        {:error, reason} -> {{:error, reason}, state}
+        {:ok, new_state} ->
+          # No error, proceed with normal response generation
+          generate_response(model, messages, opts, new_state)
       end
     end)
+  end
+
+  # Checks if an error should be returned based on current state.
+  # Returns {:error, reason, new_state} if error should be returned,
+  # or {:ok, state} to proceed with normal response.
+  defp check_error_condition(state) do
+    cond do
+      # Immediate error set
+      state.error != nil ->
+        {:error, state.error, %{state | error: nil}}
+
+      # Error after n calls
+      state.error_after != nil ->
+        {n, reason} = state.error_after
+
+        if state.call_count > n do
+          # Time to return the error (call_count already incremented)
+          {:error, reason, %{state | error_after: nil}}
+        else
+          {:ok, state}
+        end
+
+      true ->
+        {:ok, state}
+    end
+  end
+
+  # Generates the appropriate response based on state configuration.
+  defp generate_response(model, messages, opts, state) do
+    result =
+      cond do
+        state.response_fn != nil ->
+          state.response_fn.(model, messages, opts)
+
+        state.responses != [] ->
+          # Pop first response, or keep using last one if only one left
+          {response, remaining} =
+            case state.responses do
+              [single] -> {single, [single]}
+              [first | rest] -> {first, rest}
+              [] -> {"Mock response", []}
+            end
+
+          state = %{state | responses: remaining}
+          {{:ok, response, default_metrics()}, state}
+
+        true ->
+          {{:ok, "Mock LLM response", default_metrics()}, state}
+      end
+
+    case result do
+      {{:ok, _, _} = ok_result, new_state} -> {ok_result, new_state}
+      {{:error, _} = error, new_state} -> {error, new_state}
+      {:ok, response, metrics} -> {{:ok, response, metrics}, state}
+      {:error, reason} -> {{:error, reason}, state}
+    end
   end
 end
