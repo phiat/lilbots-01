@@ -62,7 +62,7 @@ defmodule Lilbots.MetaPresets.Patterns.Trivia do
         name: "Host",
         description: "Quiz master - asks questions, validates answers, awards points",
         required: true,
-        tools: [:add_score, :get_score, :leaderboard, :pick_random]
+        tools: [:add_score, :leaderboard]
       }
       | contestants
     ]
@@ -92,18 +92,15 @@ defmodule Lilbots.MetaPresets.Patterns.Trivia do
 
       Welcome to the trivia game! You are the host.
 
-      IMPORTANT: Today's topic/category is "{{topic}}" - ALL questions must be about this topic!
+      Today's topic is "{{topic}}" - ALL questions will be about this topic!
 
-      You have access to these tools:
-      - `add_score` to award points to contestants
-      - `leaderboard` to show current standings
-
-      Your tasks for the introduction:
+      Your tasks for this introduction (NO tool calls needed):
       1. Welcome each contestant BY NAME with enthusiasm
       2. Announce today's topic: "{{topic}}"
       3. Explain the rules: #{@rounds} rounds, #{@points_correct} points per correct answer
-      4. Build excitement about the topic!
+      4. Build excitement!
 
+      Just speak naturally - save tool usage for later rounds when awarding points.
       Keep it fun and energetic. This is a game show!
       """
     }

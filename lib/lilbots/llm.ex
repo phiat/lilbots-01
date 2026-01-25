@@ -260,19 +260,24 @@ defmodule Lilbots.LLM do
   #   - <function(name){"arg": "value"}</function>
   #   - <function=name {"arg": "value"}</function>
   #   - <function=name{"arg": "value"}</function>
+  #   - <function=name>{"arg": "value"}</function>
   #   - <function=name [{"arg": "value"}] </function>
   defp parse_text_function_calls(nil), do: {:ok, []}
   defp parse_text_function_calls(""), do: {:ok, []}
 
   defp parse_text_function_calls(text) when is_binary(text) do
-    # Try multiple patterns
+    Logger.debug("Parsing text function calls from: #{String.slice(text, 0, 200)}")
+
+    # Try multiple patterns - order matters, more specific first
     patterns = [
       # Pattern 1: <function(name){"key": "value"}</function>
       ~r/<function\(([^)]+)\)\s*(\{[^}]*\})\s*<\/function>/,
-      # Pattern 2: <function=name {"key": "value"}</function> or <function=name{"key": "value"}</function>
-      ~r/<function=([^\s{]+)\s*(\{[^}]*\})\s*<\/function>/,
-      # Pattern 3: <function=name [{"key": "value"}] </function> (array-wrapped)
-      ~r/<function=([^\s\[]+)\s*\[(\{[^}]*\})\]\s*<\/function>/
+      # Pattern 2: <function=name>{"key": "value"}</function> (with closing >)
+      ~r/<function=([a-z_]+)>\s*(\{[^}]*\})\s*<\/function>/,
+      # Pattern 3: <function=name {"key": "value"}</function> or <function=name{"key": "value"}</function>
+      ~r/<function=([a-z_]+)\s*(\{[^}]*\})\s*<\/function>/,
+      # Pattern 4: <function=name [{"key": "value"}] </function> (array-wrapped)
+      ~r/<function=([a-z_]+)\s*\[(\{[^}]*\})\]\s*<\/function>/
     ]
 
     calls =
