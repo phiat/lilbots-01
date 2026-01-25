@@ -34,7 +34,8 @@ defmodule LilbotsWeb.MetaPresetLive do
      |> assign(:run_task, nil)
      |> assign(:results, [])
      |> assign(:wire_positions, %{})
-     |> assign(:expanded_results, MapSet.new())}
+     |> assign(:expanded_results, MapSet.new())
+     |> assign(:run_timeout_ref, nil)}
   end
 
   @impl true
@@ -318,7 +319,9 @@ defmodule LilbotsWeb.MetaPresetLive do
 
   @impl true
   def handle_event("select_preset", %{"id" => id}, socket) do
-    case Registry.get(String.to_existing_atom(id)) do
+    preset_atom = safe_to_atom(id)
+
+    case preset_atom && Registry.get(preset_atom) do
       {:ok, preset} ->
         {:noreply,
          socket
@@ -345,13 +348,19 @@ defmodule LilbotsWeb.MetaPresetLive do
     socket = params
       |> Enum.filter(fn {k, _v} -> String.starts_with?(k, "role_") end)
       |> Enum.reduce(socket, fn {key, value}, acc ->
-        role_id = key |> String.replace_prefix("role_", "") |> String.to_existing_atom()
-        assignments = if value == "" do
-          Map.delete(acc.assigns.role_assignments, role_id)
+        role_str = String.replace_prefix(key, "role_", "")
+        role_id = safe_to_atom(role_str)
+
+        if role_id do
+          assignments = if value == "" do
+            Map.delete(acc.assigns.role_assignments, role_id)
+          else
+            Map.put(acc.assigns.role_assignments, role_id, value)
+          end
+          assign(acc, :role_assignments, assignments)
         else
-          Map.put(acc.assigns.role_assignments, role_id, value)
+          acc
         end
-        assign(acc, :role_assignments, assignments)
       end)
 
     {:noreply, socket}
@@ -422,6 +431,9 @@ defmodule LilbotsWeb.MetaPresetLive do
     end
   end
 
+  # 5 minute timeout for run_all task
+  @run_all_timeout_ms 5 * 60 * 1000
+
   def handle_event("run_all", _params, socket) do
     require Logger
     session_id = socket.assigns.session_id
@@ -438,7 +450,13 @@ defmodule LilbotsWeb.MetaPresetLive do
       result
     end)
 
-    {:noreply, assign(socket, :run_task, task)}
+    # Schedule a timeout message
+    timeout_ref = Process.send_after(self(), {:run_all_timeout, task.ref}, @run_all_timeout_ms)
+
+    {:noreply,
+     socket
+     |> assign(:run_task, task)
+     |> assign(:run_timeout_ref, timeout_ref)}
   end
 
   def handle_event("toggle_result", %{"idx" => idx_str}, socket) do
@@ -478,6 +496,7 @@ defmodule LilbotsWeb.MetaPresetLive do
   def handle_info({ref, {:ok, all_results}}, socket) when is_reference(ref) do
     # Flush the DOWN message since the task completed normally
     Process.demonitor(ref, [:flush])
+    cancel_timeout(socket)
 
     state = Engine.get_state(socket.assigns.session_id)
     flat_results = List.flatten(all_results)
@@ -486,6 +505,7 @@ defmodule LilbotsWeb.MetaPresetLive do
      socket
      |> assign(:running, false)
      |> assign(:run_task, nil)
+     |> assign(:run_timeout_ref, nil)
      |> assign(:session_state, state)
      |> assign(:results, flat_results)}
   end
@@ -493,6 +513,7 @@ defmodule LilbotsWeb.MetaPresetLive do
   def handle_info({ref, {:error, reason, partial_results}}, socket) when is_reference(ref) do
     # Flush the DOWN message since we handled the result
     Process.demonitor(ref, [:flush])
+    cancel_timeout(socket)
 
     state = Engine.get_state(socket.assigns.session_id)
     flat_results = List.flatten(partial_results)
@@ -501,6 +522,7 @@ defmodule LilbotsWeb.MetaPresetLive do
      socket
      |> assign(:running, false)
      |> assign(:run_task, nil)
+     |> assign(:run_timeout_ref, nil)
      |> assign(:session_state, state)
      |> assign(:results, flat_results)
      |> put_flash(:error, "Run failed: #{inspect(reason)}")}
@@ -513,15 +535,41 @@ defmodule LilbotsWeb.MetaPresetLive do
     # Only handle if this is our run_task
     case socket.assigns[:run_task] do
       %Task{ref: ^ref} ->
+        cancel_timeout(socket)
         Logger.error("RUN_ALL: Task crashed with reason: #{inspect(reason)}")
         {:noreply,
          socket
          |> assign(:running, false)
          |> assign(:run_task, nil)
+         |> assign(:run_timeout_ref, nil)
          |> put_flash(:error, "Task crashed: #{inspect(reason)}")}
 
       _ ->
         # Not our task, ignore
+        {:noreply, socket}
+    end
+  end
+
+  # Handle timeout for run_all task
+  def handle_info({:run_all_timeout, ref}, socket) do
+    require Logger
+
+    case socket.assigns[:run_task] do
+      %Task{ref: ^ref} = task ->
+        Logger.error("RUN_ALL: Task timed out after #{@run_all_timeout_ms}ms")
+        # Kill the task
+        Task.Supervisor.terminate_child(Lilbots.TaskSupervisor, task.pid)
+        Process.demonitor(ref, [:flush])
+
+        {:noreply,
+         socket
+         |> assign(:running, false)
+         |> assign(:run_task, nil)
+         |> assign(:run_timeout_ref, nil)
+         |> put_flash(:error, "Task timed out after 5 minutes")}
+
+      _ ->
+        # Task already completed, ignore stale timeout
         {:noreply, socket}
     end
   end
@@ -632,5 +680,20 @@ defmodule LilbotsWeb.MetaPresetLive do
   # Get agent by ID from list
   defp get_agent(agents, id) do
     Enum.find(agents, fn a -> a.id == id end)
+  end
+
+  # Safe atom conversion - returns nil if atom doesn't exist
+  defp safe_to_atom(str) when is_binary(str) do
+    String.to_existing_atom(str)
+  rescue
+    ArgumentError -> nil
+  end
+
+  # Cancel the timeout timer if it exists
+  defp cancel_timeout(socket) do
+    case socket.assigns[:run_timeout_ref] do
+      nil -> :ok
+      ref -> Process.cancel_timer(ref)
+    end
   end
 end

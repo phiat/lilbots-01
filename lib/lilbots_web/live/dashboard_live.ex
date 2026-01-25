@@ -399,8 +399,12 @@ defmodule LilbotsWeb.DashboardLive do
   end
 
   def handle_event("set_agent_topology", %{"id" => agent_id, "topology" => topology}, socket) do
-    topology_atom = String.to_existing_atom(topology)
-    Agent.set_topology(agent_id, topology_atom)
+    topology_atom = safe_to_atom(topology)
+
+    if topology_atom do
+      Agent.set_topology(agent_id, topology_atom)
+    end
+
     {:noreply, socket}
   end
 
@@ -543,6 +547,13 @@ defmodule LilbotsWeb.DashboardLive do
       {f, _} -> f
       :error -> default
     end
+  end
+
+  # Safe atom conversion - returns nil if atom doesn't exist
+  defp safe_to_atom(str) when is_binary(str) do
+    String.to_existing_atom(str)
+  rescue
+    ArgumentError -> nil
   end
 
   defp status_color(:idle), do: "bg-[#00ff88]"

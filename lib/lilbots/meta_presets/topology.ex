@@ -91,13 +91,19 @@ defmodule Lilbots.MetaPresets.Topology do
       # First in chain sees nothing
       []
     else
-      # Find the most recent message from any earlier role in the chain
-      # This handles gaps where some roles might not have agents assigned
-      earlier_roles = Enum.take(order, role_index) |> MapSet.new()
+      # Get the immediate predecessor's most recent message
+      # Walk backwards through the chain to find the nearest predecessor with a message
+      predecessor_roles = Enum.take(order, role_index) |> Enum.reverse()
 
-      messages
-      |> Enum.filter(&MapSet.member?(earlier_roles, &1.role_id))
-      |> Enum.take(-1)
+      # Find the first predecessor that has messages, and get only their most recent one
+      Enum.find_value(predecessor_roles, [], fn pred_role ->
+        pred_messages =
+          messages
+          |> Enum.filter(&(&1.role_id == pred_role))
+          |> Enum.take(-1)
+
+        if pred_messages != [], do: pred_messages, else: nil
+      end)
     end
   end
 
