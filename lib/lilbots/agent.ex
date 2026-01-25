@@ -38,22 +38,46 @@ defmodule Lilbots.Agent do
   @topologies [:broadcast, :chain, :ring, :star]
   def topologies, do: @topologies
 
-  # Available Groq models (default first)
+  # Available Groq models with metadata
+  # :tools - whether model supports function calling
+  @model_info %{
+    # Compound models - fast but NO tool support
+    "groq/compound-mini" => %{tools: false, desc: "Fast, no tools"},
+    "groq/compound" => %{tools: false, desc: "Fast, no tools"},
+    # Llama models - full tool support
+    "llama-3.3-70b-versatile" => %{tools: true, desc: "Best for tools"},
+    "llama-3.1-8b-instant" => %{tools: true, desc: "Fast with tools"},
+    "llama3-groq-70b-8192-tool-use-preview" => %{tools: true, desc: "Optimized for tools"},
+    "llama3-groq-8b-8192-tool-use-preview" => %{tools: true, desc: "Small, tool-optimized"},
+    # Other models - no tool support
+    "qwen/qwen3-32b" => %{tools: false, desc: "Qwen, no tools"},
+    "meta-llama/llama-4-maverick-17b-128e-instruct" => %{tools: false, desc: "Llama 4"},
+    "meta-llama/llama-4-scout-17b-16e-instruct" => %{tools: false, desc: "Llama 4 Scout"},
+    "mixtral-8x7b-32768" => %{tools: false, desc: "Mixtral MoE"}
+  }
+
+  # Model list for UI (order matters - default first)
   @models [
-    "groq/compound-mini",
-    "groq/compound",
-    "openai/gpt-oss-20b",
-    "openai/gpt-oss-120b",
     "llama-3.3-70b-versatile",
     "llama-3.1-8b-instant",
+    "groq/compound-mini",
+    "groq/compound",
+    "llama3-groq-70b-8192-tool-use-preview",
+    "llama3-groq-8b-8192-tool-use-preview",
     "qwen/qwen3-32b",
-    "meta-llama/llama-4-maverick-17b-128e-instruct",
-    "meta-llama/llama-4-scout-17b-16e-instruct",
-    "moonshotai/kimi-k2-instruct",
     "mixtral-8x7b-32768"
   ]
 
   def models, do: @models
+  def model_info, do: @model_info
+
+  @doc "Check if a model supports tool calling"
+  def supports_tools?(model) do
+    case Map.get(@model_info, model) do
+      %{tools: true} -> true
+      _ -> false
+    end
+  end
 
   # ==========================================================================
   # Public API
@@ -270,9 +294,11 @@ defmodule Lilbots.Agent do
     # Build LLM options
     llm_opts = [temperature: state.temperature]
 
-    # Add tools if enabled
+    # Add tools if enabled AND model supports them
+    use_tools = state.tools_enabled and state.tools != [] and supports_tools?(state.model)
+
     llm_opts =
-      if state.tools_enabled and state.tools != [] do
+      if use_tools do
         llm_opts ++ [tools: state.tools, agent_id: state.id]
       else
         llm_opts
@@ -470,9 +496,9 @@ defmodule Lilbots.Agent do
         ""
       end
 
-    # Add tool awareness if tools are enabled
+    # Add tool awareness if tools are enabled AND model supports them
     tools_text =
-      if state.tools_enabled and state.tools != [] do
+      if state.tools_enabled and state.tools != [] and supports_tools?(state.model) do
         tool_names = state.tools |> Enum.map(&to_string/1) |> Enum.join(", ")
 
         """
