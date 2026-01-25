@@ -39,21 +39,24 @@ defmodule Lilbots.Agent do
   def topologies, do: @topologies
 
   # Available Groq models with metadata
-  # :tools - whether model supports function calling
+  # :tools - whether model supports CUSTOM function calling (not Groq built-in tools)
+  # Reference: https://console.groq.com/docs/tool-use
+  #            https://console.groq.com/docs/agentic-tooling
+  # Note: Compound models only support Groq's built-in tools (web search, code exec),
+  #       NOT custom function calling. All other models support custom tools.
   @model_info %{
-    # Compound models - fast but NO tool support
-    "groq/compound-mini" => %{tools: false, desc: "Fast, no tools"},
-    "groq/compound" => %{tools: false, desc: "Fast, no tools"},
-    # Llama models - full tool support
-    "llama-3.3-70b-versatile" => %{tools: true, desc: "Best for tools"},
+    # Compound models - built-in tools only, NO custom function calling
+    "groq/compound-mini" => %{tools: false, desc: "Fast, built-in tools only"},
+    "groq/compound" => %{tools: false, desc: "Built-in tools only"},
+    # Standard models - full custom function calling support
+    "llama-3.3-70b-versatile" => %{tools: true, desc: "Best for custom tools"},
     "llama-3.1-8b-instant" => %{tools: true, desc: "Fast with tools"},
-    "llama3-groq-70b-8192-tool-use-preview" => %{tools: true, desc: "Optimized for tools"},
+    "llama3-groq-70b-8192-tool-use-preview" => %{tools: true, desc: "Tool-optimized"},
     "llama3-groq-8b-8192-tool-use-preview" => %{tools: true, desc: "Small, tool-optimized"},
-    # Other models - no tool support
-    "qwen/qwen3-32b" => %{tools: false, desc: "Qwen, no tools"},
-    "meta-llama/llama-4-maverick-17b-128e-instruct" => %{tools: false, desc: "Llama 4"},
-    "meta-llama/llama-4-scout-17b-16e-instruct" => %{tools: false, desc: "Llama 4 Scout"},
-    "mixtral-8x7b-32768" => %{tools: false, desc: "Mixtral MoE"}
+    "qwen/qwen3-32b" => %{tools: true, desc: "Qwen with tools"},
+    "meta-llama/llama-4-maverick-17b-128e-instruct" => %{tools: true, desc: "Llama 4"},
+    "meta-llama/llama-4-scout-17b-16e-instruct" => %{tools: true, desc: "Llama 4 Scout"},
+    "mixtral-8x7b-32768" => %{tools: true, desc: "Mixtral MoE"}
   }
 
   # Model list for UI (order matters - default first)
