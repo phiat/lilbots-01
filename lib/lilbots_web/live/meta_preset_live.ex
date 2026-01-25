@@ -8,7 +8,7 @@ defmodule LilbotsWeb.MetaPresetLive do
 
   alias Lilbots.Agent
   alias Lilbots.AgentSupervisor
-  alias Lilbots.MetaPresets.{Engine, Registry}
+  alias Lilbots.MetaPresets.{Engine, MetaPreset, Registry}
   alias LilbotsWeb.Helpers.Markdown
   import LilbotsWeb.Components.Wire
 
@@ -93,6 +93,9 @@ defmodule LilbotsWeb.MetaPresetLive do
                 <div class="space-y-3">
                 <form phx-change="form_change" phx-submit="start_session">
                   <%= for role <- @selected_preset.roles do %>
+                    <% assigned_agents = get_role_agents(@role_assignments, role.id) %>
+                    <% role_max = MetaPreset.role_max_agents(role) %>
+                    <% role_min = MetaPreset.role_min_agents(role) %>
                     <div class="p-2 bg-[#0a0a0f] border border-[#2a2a35]">
                       <div class="flex items-center justify-between mb-1">
                         <span class="font-mono text-xs text-[#ffaa00]">
@@ -100,22 +103,45 @@ defmodule LilbotsWeb.MetaPresetLive do
                           <%= if role.required do %>
                             <span class="text-[#ff4444]">*</span>
                           <% end %>
+                          <span class="text-gray-500 text-[10px]">
+                            (<%= length(assigned_agents) %>/<%= if role_max > 1, do: "#{role_min}-#{role_max}", else: "1" %>)
+                          </span>
                         </span>
                       </div>
-                      <select
-                        name={"role_#{role.id}"}
-                        class="w-full bg-[#111118] border border-[#2a2a35] text-gray-100 p-1.5 font-mono text-xs"
-                      >
-                        <option value="">-- Select --</option>
-                        <%= for agent <- @agents do %>
-                          <option
-                            value={agent.id}
-                            selected={Map.get(@role_assignments, role.id) == agent.id}
-                          >
-                            <%= agent.name %>
-                          </option>
-                        <% end %>
-                      </select>
+
+                      <!-- Assigned agents as chips -->
+                      <%= if length(assigned_agents) > 0 do %>
+                        <div class="flex flex-wrap gap-1 mb-2">
+                          <%= for agent_id <- assigned_agents do %>
+                            <% agent = get_agent(@agents, agent_id) %>
+                            <%= if agent do %>
+                              <span class="bg-[#ff66aa]/20 border border-[#ff66aa] px-2 py-0.5 text-[10px] rounded flex items-center gap-1">
+                                <%= agent.name %>
+                                <button
+                                  type="button"
+                                  phx-click="remove_agent"
+                                  phx-value-role={role.id}
+                                  phx-value-agent={agent_id}
+                                  class="text-[#ff4444] hover:text-white ml-1"
+                                >x</button>
+                              </span>
+                            <% end %>
+                          <% end %>
+                        </div>
+                      <% end %>
+
+                      <!-- Add agent dropdown (only if under max) -->
+                      <%= if length(assigned_agents) < role_max do %>
+                        <select
+                          name={"role_#{role.id}"}
+                          class="w-full bg-[#111118] border border-[#2a2a35] text-gray-100 p-1.5 font-mono text-xs"
+                        >
+                          <option value="">+ Add agent</option>
+                          <%= for agent <- available_agents_for_role(@agents, @role_assignments, role.id) do %>
+                            <option value={agent.id}><%= agent.name %></option>
+                          <% end %>
+                        </select>
+                      <% end %>
                     </div>
                   <% end %>
 
@@ -174,24 +200,26 @@ defmodule LilbotsWeb.MetaPresetLive do
                   />
                   <!-- Agent nodes -->
                   <div class="flex flex-wrap gap-3 justify-center py-4">
-                    <%= for {role_id, agent_id} <- @role_assignments do %>
-                      <% agent = get_agent(@agents, agent_id) %>
-                      <%= if agent do %>
-                        <div
-                          class="p-2 bg-[#111118] border border-[#ff66aa]/50 text-center min-w-[80px]"
-                          data-agent-id={agent_id}
-                        >
-                          <div class="flex items-center justify-center gap-1 mb-1">
-                            <span class="w-2 h-2 rounded-full bg-[#00ff88]"></span>
-                            <span class="connection-port w-3 h-3 rounded-full border-2 bg-[#ff66aa]/30 border-[#ff66aa]"></span>
+                    <%= for {role_id, agent_ids} <- @role_assignments do %>
+                      <%= for agent_id <- List.wrap(agent_ids) do %>
+                        <% agent = get_agent(@agents, agent_id) %>
+                        <%= if agent do %>
+                          <div
+                            class="p-2 bg-[#111118] border border-[#ff66aa]/50 text-center min-w-[80px]"
+                            data-agent-id={agent_id}
+                          >
+                            <div class="flex items-center justify-center gap-1 mb-1">
+                              <span class="w-2 h-2 rounded-full bg-[#00ff88]"></span>
+                              <span class="connection-port w-3 h-3 rounded-full border-2 bg-[#ff66aa]/30 border-[#ff66aa]"></span>
+                            </div>
+                            <div class="text-xs font-mono text-gray-300 truncate max-w-[70px]">
+                              <%= agent.name %>
+                            </div>
+                            <div class="text-[10px] font-mono text-[#ffaa00]">
+                              <%= role_id %>
+                            </div>
                           </div>
-                          <div class="text-xs font-mono text-gray-300 truncate max-w-[70px]">
-                            <%= agent.name %>
-                          </div>
-                          <div class="text-[10px] font-mono text-[#ffaa00]">
-                            <%= role_id %>
-                          </div>
-                        </div>
+                        <% end %>
                       <% end %>
                     <% end %>
                   </div>
@@ -344,26 +372,48 @@ defmodule LilbotsWeb.MetaPresetLive do
       socket
     end
 
-    # Handle role assignments
+    # Handle role assignments - add agent to role's list
     socket = params
       |> Enum.filter(fn {k, _v} -> String.starts_with?(k, "role_") end)
       |> Enum.reduce(socket, fn {key, value}, acc ->
         role_str = String.replace_prefix(key, "role_", "")
         role_id = safe_to_atom(role_str)
 
-        if role_id do
-          assignments = if value == "" do
-            Map.delete(acc.assigns.role_assignments, role_id)
+        if role_id && value != "" do
+          # Add agent to role's list (avoiding duplicates)
+          current_list = get_role_agents(acc.assigns.role_assignments, role_id)
+
+          if value not in current_list do
+            assignments = Map.put(acc.assigns.role_assignments, role_id, current_list ++ [value])
+            assign(acc, :role_assignments, assignments)
           else
-            Map.put(acc.assigns.role_assignments, role_id, value)
+            acc
           end
-          assign(acc, :role_assignments, assignments)
         else
           acc
         end
       end)
 
     {:noreply, socket}
+  end
+
+  def handle_event("remove_agent", %{"role" => role_str, "agent" => agent_id}, socket) do
+    role_id = safe_to_atom(role_str)
+
+    if role_id do
+      current_list = get_role_agents(socket.assigns.role_assignments, role_id)
+      new_list = Enum.reject(current_list, &(&1 == agent_id))
+
+      assignments = if new_list == [] do
+        Map.delete(socket.assigns.role_assignments, role_id)
+      else
+        Map.put(socket.assigns.role_assignments, role_id, new_list)
+      end
+
+      {:noreply, assign(socket, :role_assignments, assignments)}
+    else
+      {:noreply, socket}
+    end
   end
 
   def handle_event("start_session", _params, socket) do
@@ -596,12 +646,18 @@ defmodule LilbotsWeb.MetaPresetLive do
   defp can_start?(nil, _), do: false
 
   defp can_start?(preset, assignments) do
-    required_roles =
-      preset.roles
-      |> Enum.filter(& &1.required)
-      |> Enum.map(& &1.id)
+    # Check each role has at least min_agents assigned (if required)
+    Enum.all?(preset.roles, fn role ->
+      agent_count = length(get_role_agents(assignments, role.id))
+      role_min = MetaPreset.role_min_agents(role)
 
-    Enum.all?(required_roles, &Map.has_key?(assignments, &1))
+      if role.required do
+        agent_count >= role_min
+      else
+        # Optional roles can have 0 or >= min_agents
+        agent_count == 0 or agent_count >= role_min
+      end
+    end)
   end
 
   defp status_color(:ready), do: "text-[#00ffff]"
@@ -624,7 +680,11 @@ defmodule LilbotsWeb.MetaPresetLive do
   defp topology_connections(_, assignments) when map_size(assignments) < 2, do: []
 
   defp topology_connections(preset, assignments) do
-    agent_ids = Map.values(assignments) |> Enum.filter(&(&1 != nil))
+    # Flatten all agent IDs from role assignments (handles both lists and single values)
+    agent_ids = assignments
+      |> Map.values()
+      |> List.flatten()
+      |> Enum.filter(&(&1 != nil))
 
     case preset.topology do
       :broadcast ->
@@ -632,10 +692,9 @@ defmodule LilbotsWeb.MetaPresetLive do
         for a <- agent_ids, b <- agent_ids, a < b, do: {a, b}
 
       :chain ->
-        # Sequential: A→B→C (following role order)
+        # Sequential: A→B→C (following role order, flatten multi-agent roles)
         ordered_ids = preset.roles
-          |> Enum.map(fn role -> Map.get(assignments, role.id) end)
-          |> Enum.filter(&(&1 != nil))
+          |> Enum.flat_map(fn role -> get_role_agents(assignments, role.id) end)
 
         ordered_ids
         |> Enum.chunk_every(2, 1, :discard)
@@ -644,8 +703,7 @@ defmodule LilbotsWeb.MetaPresetLive do
       :ring ->
         # Chain plus last→first
         ordered_ids = preset.roles
-          |> Enum.map(fn role -> Map.get(assignments, role.id) end)
-          |> Enum.filter(&(&1 != nil))
+          |> Enum.flat_map(fn role -> get_role_agents(assignments, role.id) end)
 
         chain = ordered_ids
           |> Enum.chunk_every(2, 1, :discard)
@@ -695,5 +753,27 @@ defmodule LilbotsWeb.MetaPresetLive do
       nil -> :ok
       ref -> Process.cancel_timer(ref)
     end
+  end
+
+  # Get agent IDs for a role, normalizing both list and single-value formats
+  defp get_role_agents(role_assignments, role_id) do
+    case Map.get(role_assignments, role_id) do
+      nil -> []
+      ids when is_list(ids) -> ids
+      id -> [id]
+    end
+  end
+
+  # Get agents available to assign to a role (not already assigned to any role)
+  defp available_agents_for_role(agents, role_assignments, _role_id) do
+    # Get all already-assigned agent IDs
+    assigned_ids =
+      role_assignments
+      |> Map.values()
+      |> List.flatten()
+      |> MapSet.new()
+
+    # Return agents not already assigned
+    Enum.reject(agents, fn agent -> MapSet.member?(assigned_ids, agent.id) end)
   end
 end

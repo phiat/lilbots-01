@@ -21,7 +21,9 @@ defmodule Lilbots.MetaPresets.Topology do
   """
   def recipients(:broadcast, _sender_role, role_assignments, _opts) do
     # Everyone sees everything
-    Map.values(role_assignments)
+    role_assignments
+    |> Map.values()
+    |> List.flatten()
   end
 
   def recipients(:chain, sender_role, role_assignments, opts) do
@@ -30,9 +32,8 @@ defmodule Lilbots.MetaPresets.Topology do
 
     case Enum.at(order, sender_index + 1) do
       nil -> []
-      next_role -> [Map.get(role_assignments, next_role)]
+      next_role -> get_role_agents(role_assignments, next_role)
     end
-    |> Enum.reject(&is_nil/1)
   end
 
   def recipients(:ring, sender_role, role_assignments, opts) do
@@ -40,11 +41,7 @@ defmodule Lilbots.MetaPresets.Topology do
     sender_index = Enum.find_index(order, &(&1 == sender_role))
     next_index = rem(sender_index + 1, length(order))
     next_role = Enum.at(order, next_index)
-
-    case Map.get(role_assignments, next_role) do
-      nil -> []
-      agent_id -> [agent_id]
-    end
+    get_role_agents(role_assignments, next_role)
   end
 
   def recipients(:star, sender_role, role_assignments, opts) do
@@ -54,13 +51,10 @@ defmodule Lilbots.MetaPresets.Topology do
       # Hub sends to all spokes
       role_assignments
       |> Enum.reject(fn {role, _} -> role == hub_role end)
-      |> Enum.map(fn {_, agent_id} -> agent_id end)
+      |> Enum.flat_map(fn {_, agent_ids} -> List.wrap(agent_ids) end)
     else
       # Spokes send only to hub
-      case Map.get(role_assignments, hub_role) do
-        nil -> []
-        agent_id -> [agent_id]
-      end
+      get_role_agents(role_assignments, hub_role)
     end
   end
 
@@ -69,7 +63,9 @@ defmodule Lilbots.MetaPresets.Topology do
 
     case Map.get(children, sender_role, []) do
       [] -> []
-      child_roles -> Enum.map(child_roles, &Map.get(role_assignments, &1)) |> Enum.reject(&is_nil/1)
+      child_roles ->
+        child_roles
+        |> Enum.flat_map(&get_role_agents(role_assignments, &1))
     end
   end
 
@@ -159,5 +155,14 @@ defmodule Lilbots.MetaPresets.Topology do
   defp bfs_order([current | rest], children, acc) do
     child_roles = Map.get(children, current, [])
     bfs_order(rest ++ child_roles, children, [current | acc])
+  end
+
+  # Get agent IDs for a role, normalizing both list and single-value formats
+  defp get_role_agents(role_assignments, role_id) do
+    case Map.get(role_assignments, role_id) do
+      nil -> []
+      ids when is_list(ids) -> ids
+      id -> [id]
+    end
   end
 end

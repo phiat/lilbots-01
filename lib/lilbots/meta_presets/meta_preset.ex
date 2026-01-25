@@ -13,7 +13,11 @@ defmodule Lilbots.MetaPresets.MetaPreset do
           id: atom(),
           name: String.t(),
           description: String.t(),
-          required: boolean()
+          required: boolean(),
+          # Optional fields with defaults
+          min_agents: pos_integer() | nil,
+          max_agents: pos_integer() | nil,
+          share_context: boolean() | nil
         }
 
   @type phase :: %{
@@ -156,5 +160,27 @@ defmodule Lilbots.MetaPresets.MetaPreset do
   """
   def role_ids(%__MODULE__{roles: roles}) do
     Enum.map(roles, & &1.id)
+  end
+
+  @doc """
+  Returns the min_agents for a role (default: 1).
+  """
+  def role_min_agents(role), do: Map.get(role, :min_agents, 1)
+
+  @doc """
+  Returns the max_agents for a role (default: 1).
+  """
+  def role_max_agents(role), do: Map.get(role, :max_agents, 1)
+
+  @doc """
+  Returns whether agents in this role share context (default: true).
+  """
+  def role_share_context?(role), do: Map.get(role, :share_context, true)
+
+  @doc """
+  Gets a role by ID from a preset.
+  """
+  def get_role(%__MODULE__{roles: roles}, role_id) do
+    Enum.find(roles, fn role -> role.id == role_id end)
   end
 end

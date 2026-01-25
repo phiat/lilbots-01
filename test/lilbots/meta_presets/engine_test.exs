@@ -131,7 +131,7 @@ defmodule Lilbots.MetaPresets.EngineTest do
       [moderator_response] = responses
 
       assert moderator_response.role_id == :moderator
-      assert moderator_response.agent_id == role_assignments.moderator
+      assert moderator_response.agent_id in role_assignments.moderator
       assert moderator_response.phase_id == :introduction
       assert moderator_response.turn == 1
       assert is_binary(moderator_response.content)
@@ -283,9 +283,9 @@ defmodule Lilbots.MetaPresets.EngineTest do
 
       # Check that each role was assigned to the correct agent
       Enum.each(state.results, fn result ->
-        expected_agent = Map.get(role_assignments, result.role_id)
-        assert result.agent_id == expected_agent,
-               "Role #{result.role_id} should use agent #{expected_agent}, got #{result.agent_id}"
+        expected_agents = Map.get(role_assignments, result.role_id)
+        assert result.agent_id in expected_agents,
+               "Role #{result.role_id} should use one of #{inspect(expected_agents)}, got #{result.agent_id}"
       end)
     end
 
@@ -315,6 +315,31 @@ defmodule Lilbots.MetaPresets.EngineTest do
       # Should have no results from adjudicator
       adjudicator_results = Enum.filter(state.results, &(&1.role_id == :adjudicator))
       assert adjudicator_results == []
+    end
+
+    test "supports multiple adjudicators in verdict phase" do
+      # Create debate with 3 adjudicators
+      role_assignments = create_debate_agents(num_adjudicators: 3)
+      setup_debate_responses()
+
+      {:ok, session_id} = Engine.start_session(:debate, role_assignments, topic: "Multi-judge debate")
+
+      {:ok, _all} = Engine.run_to_completion(session_id)
+
+      state = Engine.get_state(session_id)
+      assert state.status == :completed
+
+      # Should have 3 verdict results from adjudicators
+      verdict_results = Enum.filter(state.results, fn r ->
+        r.role_id == :adjudicator and r.phase_id == :verdict
+      end)
+
+      assert length(verdict_results) == 3, "Expected 3 adjudicator verdicts, got #{length(verdict_results)}"
+
+      # Verify all 3 different adjudicators responded
+      adjudicator_ids = Enum.map(verdict_results, & &1.agent_id) |> Enum.uniq()
+      assert length(adjudicator_ids) == 3, "Expected 3 unique adjudicators"
+      assert Enum.sort(adjudicator_ids) == Enum.sort(["test_adj_1", "test_adj_2", "test_adj_3"])
     end
   end
 

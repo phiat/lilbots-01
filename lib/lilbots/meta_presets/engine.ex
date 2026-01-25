@@ -216,6 +216,7 @@ defmodule Lilbots.MetaPresets.Engine do
     # So we clean up timers for all agents in this session
     state.role_assignments
     |> Map.values()
+    |> List.flatten()
     |> Enum.each(&Lilbots.Tools.Timer.clear/1)
 
     :ok
@@ -301,6 +302,7 @@ defmodule Lilbots.MetaPresets.Engine do
     speakers
     |> Enum.map(&execute_speaker(&1, state, phase, topology_opts))
     |> Enum.reject(&is_nil/1)
+    |> List.flatten()
   end
 
   defp execute_speakers_parallel(speakers, state, phase, topology_opts) do
@@ -318,42 +320,71 @@ defmodule Lilbots.MetaPresets.Engine do
       {:exit, _reason} -> nil
     end)
     |> Enum.reject(&is_nil/1)
+    |> List.flatten()
   end
 
+  # Execute all agents assigned to a role sequentially
+  # Returns a list of responses (one per agent in the role)
   defp execute_speaker(role_id, state, phase, topology_opts) do
-    agent_id = Map.get(state.role_assignments, role_id)
+    agent_ids = get_role_agents(state.role_assignments, role_id)
 
-    if is_nil(agent_id) do
+    if agent_ids == [] do
       nil
     else
-      context = Topology.build_context(state.meta_preset.topology, role_id, state.messages, topology_opts)
-      prompt = build_prompt(state, phase, role_id, context)
+      # Execute each agent in the role sequentially
+      responses =
+        Enum.map(agent_ids, fn agent_id ->
+          execute_single_agent(role_id, agent_id, state, phase, topology_opts)
+        end)
+        |> Enum.reject(&is_nil/1)
 
-      # Get tools for this role (if defined in the preset)
-      role_tools = get_role_tools(state.meta_preset, role_id)
-
-      # Build options with session/role context for tool execution
-      opts =
-        []
-        |> Keyword.put(:session_id, state.id)
-        |> Keyword.put(:role_id, role_id)
-        |> then(fn o -> if role_tools, do: Keyword.put(o, :tools, role_tools), else: o end)
-
-      result = Agent.chat_sync(agent_id, prompt, opts)
-
-      # Log the meta preset interaction
-      ChatLogger.log_meta_preset(
-        state.id,
-        state.meta_preset.id,
-        role_id,
-        agent_id,
-        prompt,
-        result,
-        metadata: %{phase_id: phase.id, turn: state.current_turn}
-      )
-
-      build_response(role_id, agent_id, phase.id, state.current_turn, result)
+      # Return nil if no responses, first response if one, or all responses
+      case responses do
+        [] -> nil
+        [single] -> single
+        multiple -> multiple
+      end
     end
+  end
+
+  # Get agent IDs for a role, normalizing both list and single-value formats
+  defp get_role_agents(role_assignments, role_id) do
+    case Map.get(role_assignments, role_id) do
+      nil -> []
+      ids when is_list(ids) -> ids
+      id -> [id]
+    end
+  end
+
+  # Execute a single agent for a role
+  defp execute_single_agent(role_id, agent_id, state, phase, topology_opts) do
+    context = Topology.build_context(state.meta_preset.topology, role_id, state.messages, topology_opts)
+    prompt = build_prompt(state, phase, role_id, context)
+
+    # Get tools for this role (if defined in the preset)
+    role_tools = get_role_tools(state.meta_preset, role_id)
+
+    # Build options with session/role context for tool execution
+    opts =
+      []
+      |> Keyword.put(:session_id, state.id)
+      |> Keyword.put(:role_id, role_id)
+      |> then(fn o -> if role_tools, do: Keyword.put(o, :tools, role_tools), else: o end)
+
+    result = Agent.chat_sync(agent_id, prompt, opts)
+
+    # Log the meta preset interaction
+    ChatLogger.log_meta_preset(
+      state.id,
+      state.meta_preset.id,
+      role_id,
+      agent_id,
+      prompt,
+      result,
+      metadata: %{phase_id: phase.id, turn: state.current_turn}
+    )
+
+    build_response(role_id, agent_id, phase.id, state.current_turn, result)
   end
 
   defp build_response(role_id, agent_id, phase_id, turn, {:ok, response, metrics}) do
@@ -445,29 +476,38 @@ defmodule Lilbots.MetaPresets.Engine do
     end
   end
 
-  # Build map of role_id -> agent_name
+  # Build map of role_id -> agent_name(s)
+  # For roles with multiple agents, names are joined with ", "
   defp build_role_names(state) do
     state.role_assignments
-    |> Enum.map(fn {role_id, agent_id} ->
-      name =
-        cond do
-          is_nil(agent_id) ->
-            "Unassigned"
+    |> Enum.map(fn {role_id, agent_ids} ->
+      ids = if is_list(agent_ids), do: agent_ids, else: [agent_ids]
 
-          true ->
-            try do
-              case Agent.get_state(agent_id) do
-                {:error, :not_found} -> "Agent #{agent_id}"
-                agent_state -> agent_state.name
-              end
-            catch
-              :exit, _ -> "Agent #{agent_id}"
-            end
+      names =
+        ids
+        |> Enum.reject(&is_nil/1)
+        |> Enum.map(&get_agent_name/1)
+
+      name =
+        case names do
+          [] -> "Unassigned"
+          list -> Enum.join(list, ", ")
         end
 
       {role_id, name}
     end)
     |> Map.new()
+  end
+
+  defp get_agent_name(agent_id) do
+    try do
+      case Agent.get_state(agent_id) do
+        {:error, :not_found} -> "Agent #{agent_id}"
+        agent_state -> agent_state.name
+      end
+    catch
+      :exit, _ -> "Agent #{agent_id}"
+    end
   end
 
   defp build_topology_opts(state) do

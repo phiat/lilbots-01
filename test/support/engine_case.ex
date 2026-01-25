@@ -91,20 +91,35 @@ defmodule Lilbots.EngineCase do
 
   @doc """
   Creates agents for a debate session with standard role assignments.
+
+  Now returns list-based role_assignments: %{role => [agent_ids]}
+
+  ## Options
+  - :num_adjudicators - Number of adjudicators to create (default: 1, max: 7)
   """
-  def create_debate_agents do
-    agents = %{
-      pro: "test_pro_agent",
-      con: "test_con_agent",
-      moderator: "test_mod_agent",
-      adjudicator: "test_adj_agent"
+  def create_debate_agents(opts \\ []) do
+    num_adjudicators = Keyword.get(opts, :num_adjudicators, 1) |> min(7)
+
+    # Create basic agents
+    create_test_agent("test_pro_agent", name: "Pro Debater")
+    create_test_agent("test_con_agent", name: "Con Debater")
+    create_test_agent("test_mod_agent", name: "Moderator")
+
+    # Create adjudicator(s)
+    adjudicator_ids =
+      for i <- 1..num_adjudicators do
+        id = "test_adj_#{i}"
+        create_test_agent(id, name: "Judge #{i}")
+        id
+      end
+
+    # Return list-based role_assignments
+    %{
+      pro: ["test_pro_agent"],
+      con: ["test_con_agent"],
+      moderator: ["test_mod_agent"],
+      adjudicator: adjudicator_ids
     }
-
-    Enum.each(Map.values(agents), fn id ->
-      create_test_agent(id, name: "Test #{id}")
-    end)
-
-    agents
   end
 
   @doc """

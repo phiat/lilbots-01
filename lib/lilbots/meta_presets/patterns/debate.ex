@@ -16,7 +16,7 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
   5. Closing - Final statements
   6. Verdict - Adjudicator(s) score and declare winner
 
-  Note: Currently supports 1 adjudicator. Future: support panel of 1-17 (odd numbers).
+  Supports adjudicator panels of 1-7 judges for varied perspectives.
   """
 
   alias Lilbots.MetaPresets.MetaPreset
@@ -32,7 +32,7 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
       topology: :broadcast,
       turn_order: :phased,
       min_agents: 4,
-      max_agents: 4,
+      max_agents: 10,
       roles: [
         %{
           id: :pro,
@@ -56,7 +56,10 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
           id: :adjudicator,
           name: "Adjudicator",
           description: "Evaluates arguments, scores both sides, declares winner",
-          required: true
+          required: true,
+          min_agents: 1,
+          max_agents: 7,
+          share_context: true
         }
       ],
       phases: [
