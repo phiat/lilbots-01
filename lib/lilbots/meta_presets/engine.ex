@@ -254,7 +254,11 @@ defmodule Lilbots.MetaPresets.Engine do
       context = Topology.build_context(state.meta_preset.topology, role_id, state.messages, topology_opts)
       prompt = build_prompt(state, phase, role_id, context)
 
-      result = Agent.chat_sync(agent_id, prompt)
+      # Get tools for this role (if defined in the preset)
+      role_tools = get_role_tools(state.meta_preset, role_id)
+      opts = if role_tools, do: [tools: role_tools], else: []
+
+      result = Agent.chat_sync(agent_id, prompt, opts)
 
       # Log the meta preset interaction
       ChatLogger.log_meta_preset(
@@ -380,6 +384,14 @@ defmodule Lilbots.MetaPresets.Engine do
       :star -> [hub: List.first(roles)]
       :tree -> [root: List.first(roles), children: %{}]
       _ -> []
+    end
+  end
+
+  # Get tools for a specific role from the preset definition
+  defp get_role_tools(preset, role_id) do
+    case Enum.find(preset.roles, &(&1.id == role_id)) do
+      %{tools: tools} when is_list(tools) -> tools
+      _ -> nil
     end
   end
 

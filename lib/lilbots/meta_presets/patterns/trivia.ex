@@ -51,7 +51,8 @@ defmodule Lilbots.MetaPresets.Patterns.Trivia do
           id: :"contestant_#{i}",
           name: "Contestant #{i}",
           description: "Trivia contestant - buzzes in and answers questions",
-          required: i <= 2
+          required: i <= 2,
+          tools: [:buzzer]
         }
       end
 
@@ -60,7 +61,8 @@ defmodule Lilbots.MetaPresets.Patterns.Trivia do
         id: :host,
         name: "Host",
         description: "Quiz master - asks questions, validates answers, awards points",
-        required: true
+        required: true,
+        tools: [:add_score, :get_score, :leaderboard, :pick_random]
       }
       | contestants
     ]

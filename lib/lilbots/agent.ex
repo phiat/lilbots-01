@@ -114,6 +114,7 @@ defmodule Lilbots.Agent do
   Options:
     - :timeout - timeout in milliseconds (default: 60_000)
     - :prompt_prefix - optional prefix to prepend to the system prompt (for fleet/group prompts)
+    - :tools - optional list of tool IDs to use for this call (overrides agent's default tools)
   """
   def chat_sync(agent_id, message, opts \\ [])
 
@@ -124,7 +125,8 @@ defmodule Lilbots.Agent do
   def chat_sync(agent_id, message, opts) when is_list(opts) do
     timeout = Keyword.get(opts, :timeout, 60_000)
     prompt_prefix = Keyword.get(opts, :prompt_prefix)
-    GenServer.call(via_tuple(agent_id), {:chat_sync, message, prompt_prefix}, timeout)
+    tools_override = Keyword.get(opts, :tools)
+    GenServer.call(via_tuple(agent_id), {:chat_sync, message, prompt_prefix, tools_override}, timeout)
   catch
     :exit, _ -> {:error, :not_found}
   end
@@ -277,7 +279,7 @@ defmodule Lilbots.Agent do
     {:reply, :ok, new_state}
   end
 
-  def handle_call({:chat_sync, message, prompt_prefix}, _from, state) do
+  def handle_call({:chat_sync, message, prompt_prefix, tools_override}, _from, state) do
     state = %{state | status: :thinking}
     Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_status, state.id, :thinking})
 
@@ -295,12 +297,13 @@ defmodule Lilbots.Agent do
     # Build LLM options
     llm_opts = [temperature: state.temperature]
 
-    # Add tools if enabled AND model supports them
-    use_tools = state.tools_enabled and state.tools != [] and supports_tools?(state.model)
+    # Determine which tools to use (override or agent's default)
+    tools_to_use = tools_override || state.tools
+    use_tools = state.tools_enabled and tools_to_use != [] and supports_tools?(state.model)
 
     llm_opts =
       if use_tools do
-        llm_opts ++ [tools: state.tools, agent_id: state.id]
+        llm_opts ++ [tools: tools_to_use, agent_id: state.id]
       else
         llm_opts
       end
