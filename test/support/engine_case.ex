@@ -251,7 +251,7 @@ defmodule Lilbots.EngineCase do
       Lilbots.MetaPresetRegistry
       |> Registry.select([{{:"$1", :"$2", :_}, [], [{{:"$1", :"$2"}}]}])
 
-    Enum.each(sessions, fn {session_id, pid} ->
+    Enum.each(sessions, fn {_session_id, pid} ->
       try do
         GenServer.stop(pid, :normal, 100)
       catch

@@ -126,7 +126,17 @@ defmodule Lilbots.Agent do
     timeout = Keyword.get(opts, :timeout, 60_000)
     prompt_prefix = Keyword.get(opts, :prompt_prefix)
     tools_override = Keyword.get(opts, :tools)
-    GenServer.call(via_tuple(agent_id), {:chat_sync, message, prompt_prefix, tools_override}, timeout)
+    session_id = Keyword.get(opts, :session_id)
+    role_id = Keyword.get(opts, :role_id)
+
+    call_opts = %{
+      prompt_prefix: prompt_prefix,
+      tools_override: tools_override,
+      session_id: session_id,
+      role_id: role_id
+    }
+
+    GenServer.call(via_tuple(agent_id), {:chat_sync, message, call_opts}, timeout)
   catch
     :exit, _ -> {:error, :not_found}
   end
@@ -279,7 +289,12 @@ defmodule Lilbots.Agent do
     {:reply, :ok, new_state}
   end
 
-  def handle_call({:chat_sync, message, prompt_prefix, tools_override}, _from, state) do
+  def handle_call({:chat_sync, message, opts}, _from, state) when is_map(opts) do
+    prompt_prefix = opts[:prompt_prefix]
+    tools_override = opts[:tools_override]
+    session_id = opts[:session_id]
+    role_id = opts[:role_id]
+
     state = %{state | status: :thinking}
     Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_status, state.id, :thinking})
 
@@ -303,7 +318,8 @@ defmodule Lilbots.Agent do
 
     llm_opts =
       if use_tools do
-        llm_opts ++ [tools: tools_to_use, agent_id: state.id]
+        llm_opts ++
+          [tools: tools_to_use, agent_id: state.id, session_id: session_id, role_id: role_id]
       else
         llm_opts
       end
@@ -343,6 +359,12 @@ defmodule Lilbots.Agent do
         Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_error, state.id, reason})
         {:reply, {:error, reason}, new_state}
     end
+  end
+
+  # Backwards compatibility for old 4-argument format
+  def handle_call({:chat_sync, message, prompt_prefix, tools_override}, from, state) do
+    opts = %{prompt_prefix: prompt_prefix, tools_override: tools_override}
+    handle_call({:chat_sync, message, opts}, from, state)
   end
 
   @impl true

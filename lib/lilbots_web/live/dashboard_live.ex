@@ -405,14 +405,28 @@ defmodule LilbotsWeb.DashboardLive do
   end
 
   # Handle wire position updates from JS hook
-  def handle_event("wire_positions_updated", %{"positions" => positions}, socket) do
-    # Convert string keys to the format we need
+  def handle_event("wire_positions_updated", %{"positions" => positions}, socket)
+      when is_map(positions) do
+    # Convert string keys to the format we need, with validation
     wire_positions =
       positions
-      |> Enum.map(fn {id, %{"x" => x, "y" => y}} -> {id, %{x: x, y: y}} end)
+      |> Enum.flat_map(fn
+        {id, %{"x" => x, "y" => y}} when is_binary(id) and is_number(x) and is_number(y) ->
+          [{id, %{x: x, y: y}}]
+
+        _invalid ->
+          # Skip invalid entries silently - JS may send partial data during transitions
+          []
+      end)
       |> Map.new()
 
     {:noreply, assign(socket, :wire_positions, wire_positions)}
+  end
+
+  # Handle malformed wire position events gracefully
+  def handle_event("wire_positions_updated", _params, socket) do
+    # Ignore malformed events - don't crash
+    {:noreply, socket}
   end
 
   def handle_event("toggle_wires_layer", _params, socket) do

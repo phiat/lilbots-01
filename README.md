@@ -103,7 +103,7 @@ See [docs/meta-presets.md](docs/meta-presets.md) for detailed pattern documentat
 
 ## Agent Tools
 
-14 tools implemented for agent capabilities:
+15 tools implemented for agent capabilities:
 
 | Tool | Description |
 |------|-------------|
@@ -116,6 +116,7 @@ See [docs/meta-presets.md](docs/meta-presets.md) for detailed pattern documentat
 | `buzzer` | Buzz in for trivia/quiz games |
 | `add_score` / `get_score` / `leaderboard` | Scoring system for games |
 | `get_time` | Get current date/time |
+| `whisper` | Send private messages to specific roles (for hidden information games) |
 
 See [docs/agent-tools.md](docs/agent-tools.md) for the full catalog and planned tools.
 

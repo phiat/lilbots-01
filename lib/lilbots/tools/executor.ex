@@ -23,7 +23,8 @@ defmodule Lilbots.Tools.Executor do
   def execute_tool_calls(tool_calls, opts \\ []) do
     context = %{
       agent_id: Keyword.get(opts, :agent_id),
-      session_id: Keyword.get(opts, :session_id)
+      session_id: Keyword.get(opts, :session_id),
+      role_id: Keyword.get(opts, :role_id)
     }
 
     tool_calls
@@ -59,6 +60,7 @@ defmodule Lilbots.Tools.Executor do
           arguments
           |> maybe_put("_agent_id", context[:agent_id])
           |> maybe_put("_session_id", context[:session_id])
+          |> maybe_put("_role_id", context[:role_id])
 
         # Get and execute tool
         case Registry.get(tool_id) do

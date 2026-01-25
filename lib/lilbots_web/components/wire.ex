@@ -11,6 +11,16 @@ defmodule LilbotsWeb.Components.Wire do
   attr :color, :string, default: "#ff66aa", doc: "Wire color"
 
   def wire(assigns) do
+    # Validate coordinates are present and numeric before rendering
+    if valid_position?(assigns.from) and valid_position?(assigns.to) do
+      render_wire(assigns)
+    else
+      # Return empty fragment if positions are invalid
+      ~H""
+    end
+  end
+
+  defp render_wire(assigns) do
     ~H"""
     <svg class="absolute inset-0 pointer-events-none overflow-visible" aria-hidden="true" role="presentation">
       <defs>
@@ -45,6 +55,10 @@ defmodule LilbotsWeb.Components.Wire do
     """
   end
 
+  # Validates that a position map has numeric x and y coordinates
+  defp valid_position?(%{x: x, y: y}) when is_number(x) and is_number(y), do: true
+  defp valid_position?(_), do: false
+
   @doc """
   Renders all wires for a set of agent connections.
   """
@@ -54,19 +68,27 @@ defmodule LilbotsWeb.Components.Wire do
   attr :in_front, :boolean, default: false, doc: "Whether wires render in front of cards"
 
   def wire_overlay(assigns) do
+    # Pre-filter connections to only those with valid positions
+    valid_connections =
+      Enum.filter(assigns.connections, fn {from_id, to_id} ->
+        from_pos = Map.get(assigns.positions, from_id)
+        to_pos = Map.get(assigns.positions, to_id)
+        valid_position?(from_pos) and valid_position?(to_pos)
+      end)
+
+    assigns = assign(assigns, :valid_connections, valid_connections)
+
     ~H"""
     <div class="absolute inset-0 pointer-events-none wire-overlay" style={"z-index: #{if @in_front, do: 50, else: 1};"}>
-      <%= for {from_id, to_id} <- @connections do %>
+      <%= for {from_id, to_id} <- @valid_connections do %>
         <% from_pos = Map.get(@positions, from_id) %>
         <% to_pos = Map.get(@positions, to_id) %>
-        <%= if from_pos && to_pos do %>
-          <.wire
-            from={Map.put(from_pos, :id, from_id)}
-            to={Map.put(to_pos, :id, to_id)}
-            active={Map.get(@active_wires, {from_id, to_id}, false)}
-            color="#ff66aa"
-          />
-        <% end %>
+        <.wire
+          from={Map.put(from_pos, :id, from_id)}
+          to={Map.put(to_pos, :id, to_id)}
+          active={Map.get(@active_wires, {from_id, to_id}, false)}
+          color="#ff66aa"
+        />
       <% end %>
     </div>
     """

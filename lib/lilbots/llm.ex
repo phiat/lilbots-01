@@ -46,6 +46,11 @@ defmodule Lilbots.LLM do
     max_tokens = Keyword.get(opts, :max_tokens, 8192)
     tool_ids = Keyword.get(opts, :tools, [])
     agent_id = Keyword.get(opts, :agent_id)
+    session_id = Keyword.get(opts, :session_id)
+    role_id = Keyword.get(opts, :role_id)
+
+    # Build tool execution context
+    tool_context = [agent_id: agent_id, session_id: session_id, role_id: role_id]
 
     # Build base request body
     body = %{
@@ -72,14 +77,14 @@ defmodule Lilbots.LLM do
 
     # Execute with tool calling loop if tools enabled
     if tool_ids != [] do
-      chat_with_tools(body, messages, 0, agent_id)
+      chat_with_tools(body, messages, 0, tool_context)
     else
       execute_chat(body)
     end
   end
 
   # Execute chat with tool calling loop
-  defp chat_with_tools(body, messages, round, agent_id) when round < @max_tool_rounds do
+  defp chat_with_tools(body, messages, round, tool_context) when round < @max_tool_rounds do
     headers = [
       {"authorization", "Bearer #{api_key()}"},
       {"content-type", "application/json"}
@@ -111,14 +116,14 @@ defmodule Lilbots.LLM do
           Logger.info("Tool calls requested: #{length(tool_calls)}")
 
           # Execute tools
-          tool_results = Executor.execute_tool_calls(tool_calls, agent_id: agent_id)
+          tool_results = Executor.execute_tool_calls(tool_calls, tool_context)
 
           # Build updated messages with assistant message + tool results
           new_messages = messages ++ [assistant_msg] ++ tool_results
 
           # Continue loop with tool results
           new_body = Map.put(body, :messages, new_messages)
-          chat_with_tools(new_body, new_messages, round + 1, agent_id)
+          chat_with_tools(new_body, new_messages, round + 1, tool_context)
         else
           # No API tool calls - check for text-based function calls
           response = get_in(response_body, ["choices", Access.at(0), "message", "content"]) || ""
@@ -128,7 +133,7 @@ defmodule Lilbots.LLM do
               # Model output function calls as text - execute them
               Logger.info("Detected #{length(parsed_calls)} text-based function calls, executing...")
 
-              tool_results = Executor.execute_tool_calls(parsed_calls, agent_id: agent_id)
+              tool_results = Executor.execute_tool_calls(parsed_calls, tool_context)
 
               # Build assistant message with original content
               assistant_msg = %{"role" => "assistant", "content" => response}
@@ -136,7 +141,7 @@ defmodule Lilbots.LLM do
 
               # Continue loop with tool results
               new_body = Map.put(body, :messages, new_messages)
-              chat_with_tools(new_body, new_messages, round + 1, agent_id)
+              chat_with_tools(new_body, new_messages, round + 1, tool_context)
 
             _ ->
               # No tool calls at all, return final response
@@ -177,7 +182,7 @@ defmodule Lilbots.LLM do
               Logger.info("Recovered #{length(parsed_calls)} tool calls from failed generation")
 
               # Execute the recovered tools
-              tool_results = Executor.execute_tool_calls(parsed_calls, agent_id: agent_id)
+              tool_results = Executor.execute_tool_calls(parsed_calls, tool_context)
 
               # Build assistant message with the failed generation as content
               assistant_msg = %{"role" => "assistant", "content" => failed_gen}
@@ -185,7 +190,7 @@ defmodule Lilbots.LLM do
 
               # Continue loop with tool results
               new_body = Map.put(body, :messages, new_messages)
-              chat_with_tools(new_body, new_messages, round + 1, agent_id)
+              chat_with_tools(new_body, new_messages, round + 1, tool_context)
 
             _ ->
               Logger.error("Could not parse failed generation: #{failed_gen}")
@@ -203,7 +208,7 @@ defmodule Lilbots.LLM do
     end
   end
 
-  defp chat_with_tools(_body, _messages, round, _agent_id) do
+  defp chat_with_tools(_body, _messages, round, _tool_context) do
     Logger.warning("Max tool rounds (#{round}) reached")
     {:error, "Max tool calling rounds exceeded"}
   end

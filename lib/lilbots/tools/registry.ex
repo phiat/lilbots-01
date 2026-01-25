@@ -6,7 +6,7 @@ defmodule Lilbots.Tools.Registry do
   """
 
   alias Lilbots.Tools.Tool
-  alias Lilbots.Tools.{Dice, Memory, Random, Score, Timer, WebSearch}
+  alias Lilbots.Tools.{Dice, Memory, Random, Score, Timer, WebSearch, Whisper}
 
   @doc """
   Get all registered tools.
@@ -30,7 +30,9 @@ defmodule Lilbots.Tools.Registry do
       # Scoring tools
       Score.add_definition(),
       Score.get_definition(),
-      Score.leaderboard_definition()
+      Score.leaderboard_definition(),
+      # Communication tools
+      Whisper.definition()
     ]
   end
 

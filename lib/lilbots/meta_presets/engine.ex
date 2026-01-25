@@ -27,6 +27,7 @@ defmodule Lilbots.MetaPresets.Engine do
 
   alias Lilbots.{Agent, ChatLogger}
   alias Lilbots.MetaPresets.{Registry, Topology}
+  alias Lilbots.Tools.Whisper
 
   @type session_id :: String.t()
   @type status :: :initializing | :ready | :running | :paused | :completed | :error
@@ -221,11 +222,8 @@ defmodule Lilbots.MetaPresets.Engine do
     # Build context based on topology
     topology_opts = build_topology_opts(state)
 
-    # Execute each speaker in order
-    responses =
-      speakers
-      |> Enum.map(&execute_speaker(&1, state, phase, topology_opts))
-      |> Enum.reject(&is_nil/1)
+    # Execute speakers - parallel for simultaneous/broadcast, sequential otherwise
+    responses = execute_speakers(speakers, state, phase, topology_opts)
 
     # Update state with new messages
     new_messages = state.messages ++ responses
@@ -250,6 +248,54 @@ defmodule Lilbots.MetaPresets.Engine do
     %{state | current_phase_index: state.current_phase_index + 1, current_turn: 0}
   end
 
+  # Determine if speakers should execute in parallel
+  defp should_execute_parallel?(state, phase) do
+    # Parallel if:
+    # 1. Phase explicitly sets turn_order to :simultaneous
+    # 2. OR preset topology is :broadcast AND phase doesn't override to :sequential
+    phase_order = Map.get(phase, :turn_order)
+    preset_topology = state.meta_preset.topology
+
+    cond do
+      phase_order == :simultaneous -> true
+      phase_order == :sequential -> false
+      preset_topology == :broadcast -> true
+      true -> false
+    end
+  end
+
+  # Execute speakers - parallel or sequential based on phase/topology settings
+  defp execute_speakers(speakers, state, phase, topology_opts) do
+    if should_execute_parallel?(state, phase) do
+      execute_speakers_parallel(speakers, state, phase, topology_opts)
+    else
+      execute_speakers_sequential(speakers, state, phase, topology_opts)
+    end
+  end
+
+  defp execute_speakers_sequential(speakers, state, phase, topology_opts) do
+    speakers
+    |> Enum.map(&execute_speaker(&1, state, phase, topology_opts))
+    |> Enum.reject(&is_nil/1)
+  end
+
+  defp execute_speakers_parallel(speakers, state, phase, topology_opts) do
+    # Use Task.async_stream for parallel execution with timeout
+    speakers
+    |> Task.async_stream(
+      fn role_id -> execute_speaker(role_id, state, phase, topology_opts) end,
+      timeout: 90_000,
+      max_concurrency: 10,
+      on_timeout: :kill_task
+    )
+    |> Enum.map(fn
+      {:ok, result} -> result
+      {:exit, :timeout} -> nil
+      {:exit, _reason} -> nil
+    end)
+    |> Enum.reject(&is_nil/1)
+  end
+
   defp execute_speaker(role_id, state, phase, topology_opts) do
     agent_id = Map.get(state.role_assignments, role_id)
 
@@ -261,7 +307,13 @@ defmodule Lilbots.MetaPresets.Engine do
 
       # Get tools for this role (if defined in the preset)
       role_tools = get_role_tools(state.meta_preset, role_id)
-      opts = if role_tools, do: [tools: role_tools], else: []
+
+      # Build options with session/role context for tool execution
+      opts =
+        []
+        |> Keyword.put(:session_id, state.id)
+        |> Keyword.put(:role_id, role_id)
+        |> then(fn o -> if role_tools, do: Keyword.put(o, :tools, role_tools), else: o end)
 
       result = Agent.chat_sync(agent_id, prompt, opts)
 
@@ -356,10 +408,17 @@ defmodule Lilbots.MetaPresets.Engine do
       |> String.replace("{{participants}}", participants)
 
     # Replace role-specific name placeholders (e.g., {{pro_name}}, {{con_name}})
-    Enum.reduce(role_names, result, fn {role, name}, acc ->
-      acc
-      |> String.replace("{{#{role}_name}}", name)
-    end)
+    base_prompt =
+      Enum.reduce(role_names, result, fn {role, name}, acc ->
+        acc
+        |> String.replace("{{#{role}_name}}", name)
+      end)
+
+    # Append any private whispers for this role
+    case Whisper.format_whispers_for_context(state.id, role_id) do
+      nil -> base_prompt
+      whispers -> base_prompt <> "\n\n" <> whispers
+    end
   end
 
   # Build map of role_id -> agent_name

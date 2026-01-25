@@ -208,7 +208,6 @@ defmodule Lilbots.MetaPresets.EngineTest do
 
       {:ok, session_id} = Engine.start_session(:debate, role_assignments, topic: "Test")
 
-      expected_phases = [:introduction, :opening, :rebuttal, :closing, :verdict]
       observed_phases = []
 
       # Step through the debate and track phase IDs

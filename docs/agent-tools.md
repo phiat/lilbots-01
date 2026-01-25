@@ -4,6 +4,28 @@ Tools and capabilities that AI agents can use during Lilbots interactions. These
 
 ---
 
+## Currently Implemented (15 tools)
+
+| Tool | Category | Status |
+|------|----------|--------|
+| `web_search` | Information | Implemented |
+| `memory_save` | Memory/State | Implemented |
+| `memory_recall` | Memory/State | Implemented |
+| `dice` | Game/Competition | Implemented |
+| `coin_flip` | Game/Competition | Implemented |
+| `shuffle` | Game/Competition | Implemented |
+| `draw_card` | Game/Competition | Implemented |
+| `pick_random` | Game/Competition | Implemented |
+| `timer_start` | Game/Competition | Implemented |
+| `timer_check` | Game/Competition | Implemented |
+| `buzzer` | Communication | Implemented |
+| `add_score` | Memory/State | Implemented |
+| `get_score` | Memory/State | Implemented |
+| `leaderboard` | Memory/State | Implemented |
+| `whisper` | Communication | Implemented (private messages to specific roles) |
+
+---
+
 ## 1. Information Tools
 
 Tools for accessing external knowledge and performing calculations.

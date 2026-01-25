@@ -338,10 +338,13 @@ defmodule Lilbots.Tools.ToolsTest do
       assert :add_score in tool_ids
       assert :get_score in tool_ids
       assert :leaderboard in tool_ids
+
+      # Communication tools
+      assert :whisper in tool_ids
     end
 
-    test "total tool count is 14" do
-      assert length(Registry.all()) == 14
+    test "total tool count is 15" do
+      assert length(Registry.all()) == 15
     end
   end
 end
