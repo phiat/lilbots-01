@@ -90,7 +90,7 @@ defmodule LilbotsWeb.MetaPresetLive do
 
               <%= if @selected_preset do %>
                 <div class="space-y-3">
-                <form phx-change="form_change">
+                <form phx-change="form_change" phx-submit="start_session">
                   <%= for role <- @selected_preset.roles do %>
                     <div class="p-2 bg-[#0a0a0f] border border-[#2a2a35]">
                       <div class="flex items-center justify-between mb-1">
