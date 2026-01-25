@@ -11,6 +11,7 @@ defmodule LilbotsWeb.MetaPresetLive do
   alias Lilbots.MetaPresets.{Engine, MetaPreset, Registry}
   alias LilbotsWeb.Helpers.Markdown
   import LilbotsWeb.Components.Wire
+  import LilbotsWeb.Components.GameBoards
 
   @impl true
   def mount(_params, _session, socket) do
@@ -35,7 +36,9 @@ defmodule LilbotsWeb.MetaPresetLive do
      |> assign(:results, [])
      |> assign(:wire_positions, %{})
      |> assign(:expanded_results, MapSet.new())
-     |> assign(:run_timeout_ref, nil)}
+     |> assign(:run_timeout_ref, nil)
+     |> assign(:board_state, nil)
+     |> assign(:board_game_type, nil)}
   end
 
   @impl true
@@ -251,6 +254,11 @@ defmodule LilbotsWeb.MetaPresetLive do
                 </div>
               </div>
 
+              <!-- Game Board (visual rendering) -->
+              <%= if @board_state do %>
+                <.game_board game_type={@board_game_type} board={@board_state} />
+              <% end %>
+
               <!-- Controls -->
               <div class="flex gap-2 mb-4">
                 <button
@@ -370,7 +378,9 @@ defmodule LilbotsWeb.MetaPresetLive do
          |> assign(:role_assignments, %{})
          |> assign(:session_id, nil)
          |> assign(:session_state, nil)
-         |> assign(:results, [])}
+         |> assign(:results, [])
+         |> assign(:board_state, nil)
+         |> assign(:board_game_type, nil)}
 
       _ ->
         {:noreply, socket}
@@ -445,11 +455,18 @@ defmodule LilbotsWeb.MetaPresetLive do
           Logger.warning("START_SESSION: success, session_id=#{session_id}")
           state = Engine.get_state(session_id)
 
+          # Subscribe to game board updates for this session
+          if connected?(socket) do
+            Phoenix.PubSub.subscribe(Lilbots.PubSub, "game:#{session_id}")
+          end
+
           {:noreply,
            socket
            |> assign(:session_id, session_id)
            |> assign(:session_state, state)
-           |> assign(:results, [])}
+           |> assign(:results, [])
+           |> assign(:board_state, nil)
+           |> assign(:board_game_type, detect_game_type(preset))}
 
         {:error, reason} ->
           Logger.warning("START_SESSION: error=#{inspect(reason)}")
@@ -637,6 +654,13 @@ defmodule LilbotsWeb.MetaPresetLive do
     end
   end
 
+  def handle_info({:board_updated, %{game_type: game_type, board: board}}, socket) do
+    {:noreply,
+     socket
+     |> assign(:board_state, board)
+     |> assign(:board_game_type, game_type)}
+  end
+
   def handle_info({:agent_created, _}, socket) do
     {:noreply, assign(socket, :agents, load_agents())}
   end
@@ -747,6 +771,10 @@ defmodule LilbotsWeb.MetaPresetLive do
         []
     end
   end
+
+  # Detect game type from preset for board rendering
+  defp detect_game_type(%{id: :codenames}), do: :codenames
+  defp detect_game_type(_), do: nil
 
   # Get agent by ID from list
   defp get_agent(agents, id) do

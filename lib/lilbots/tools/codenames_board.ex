@@ -131,6 +131,8 @@ defmodule Lilbots.Tools.CodenamesBoard do
 
     :ets.insert(@table, {key, board})
 
+    broadcast_board_update(session_id, board)
+
     {:ok, "Codenames board generated! 25 words in a 5x5 grid. Red team goes first (9 words to find). Blue has 8 words. Beware the assassin!"}
   end
 
@@ -146,7 +148,7 @@ defmodule Lilbots.Tools.CodenamesBoard do
         if board.status == :game_over do
           {:error, "Game is already over!"}
         else
-          reveal_word_on_board(key, board, word_lower)
+          reveal_word_on_board(session_id, key, board, word_lower)
         end
 
       [] ->
@@ -156,7 +158,7 @@ defmodule Lilbots.Tools.CodenamesBoard do
 
   def execute_reveal(_), do: {:error, "Missing required parameter: word"}
 
-  defp reveal_word_on_board(key, board, word_lower) do
+  defp reveal_word_on_board(session_id, key, board, word_lower) do
     # Find the word in the grid
     flat_grid = List.flatten(board.grid)
     word_entry = Enum.find(flat_grid, fn cell -> String.downcase(cell.word) == word_lower end)
@@ -215,6 +217,8 @@ defmodule Lilbots.Tools.CodenamesBoard do
         }
 
         :ets.insert(@table, {key, new_board})
+
+        broadcast_board_update(session_id, new_board)
 
         team_color = word_entry.team |> to_string() |> String.upcase()
         {:ok, "'#{word_entry.word}' is #{team_color}. #{message}"}
@@ -310,5 +314,13 @@ defmodule Lilbots.Tools.CodenamesBoard do
     key = {session_id, :board}
     :ets.delete(@table, key)
     :ok
+  end
+
+  defp broadcast_board_update(session_id, board) do
+    Phoenix.PubSub.broadcast(
+      Lilbots.PubSub,
+      "game:#{session_id}",
+      {:board_updated, %{game_type: :codenames, board: board}}
+    )
   end
 end
