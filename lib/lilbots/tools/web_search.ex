@@ -44,8 +44,11 @@ defmodule Lilbots.Tools.WebSearch do
       skip_disambig: 1
     ]
 
+    # Note: decode_json: false because DDG returns plain JSON that Req may not auto-decode
     case Req.get(@ddg_api_url, params: params, receive_timeout: 10_000) do
       {:ok, %{status: 200, body: body}} ->
+        # Ensure body is a map (parse if it's a string)
+        body = if is_binary(body), do: Jason.decode!(body), else: body
         result = format_ddg_response(body)
         {:ok, result}
 

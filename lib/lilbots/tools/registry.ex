@@ -6,7 +6,7 @@ defmodule Lilbots.Tools.Registry do
   """
 
   alias Lilbots.Tools.Tool
-  alias Lilbots.Tools.{WebSearch, Memory, Dice, Timer, Score, Random}
+  alias Lilbots.Tools.{Dice, Memory, Random, Score, Timer, WebSearch}
 
   @doc """
   Get all registered tools.

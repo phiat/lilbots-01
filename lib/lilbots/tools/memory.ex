@@ -115,10 +115,9 @@ defmodule Lilbots.Tools.Memory do
       memories =
         @table_name
         |> :ets.match_object(pattern)
-        |> Enum.map(fn {{^agent_id, k}, v, saved_at} ->
+        |> Enum.map_join("\n", fn {{^agent_id, k}, v, saved_at} ->
           "- #{k}: #{String.slice(v, 0..100)}... (#{format_time(saved_at)})"
         end)
-        |> Enum.join("\n")
 
       if memories == "" do
         {:ok, "No memories saved yet."}

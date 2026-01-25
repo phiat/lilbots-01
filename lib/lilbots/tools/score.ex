@@ -116,7 +116,7 @@ defmodule Lilbots.Tools.Score do
     {:ok, "#{abs(points)} points #{action} to #{player}. New score: #{new_score}"}
   end
 
-  def execute_add(%{"player" => player, "points" => points} = args) when is_binary(points) do
+  def execute_add(%{"player" => _player, "points" => points} = args) when is_binary(points) do
     case Integer.parse(points) do
       {n, ""} -> execute_add(Map.put(args, "points", n))
       _ -> {:error, "Invalid points value"}
@@ -157,7 +157,7 @@ defmodule Lilbots.Tools.Score do
       board =
         scores
         |> Enum.with_index(1)
-        |> Enum.map(fn {{player, score}, rank} ->
+        |> Enum.map_join("\n", fn {{player, score}, rank} ->
           medal =
             case rank do
               1 -> "🥇"
@@ -168,7 +168,6 @@ defmodule Lilbots.Tools.Score do
 
           "#{medal} #{rank}. #{player}: #{score} pts"
         end)
-        |> Enum.join("\n")
 
       {:ok, "Leaderboard for '#{game_id}':\n#{board}"}
     end

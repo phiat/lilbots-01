@@ -14,7 +14,7 @@ defmodule Lilbots.LLM do
 
   require Logger
 
-  alias Lilbots.Tools.{Registry, Executor}
+  alias Lilbots.Tools.{Executor, Registry}
 
   @groq_api_url "https://api.groq.com/openai/v1/chat/completions"
   @provider "groq"
@@ -85,6 +85,20 @@ defmodule Lilbots.LLM do
       {"content-type", "application/json"}
     ]
 
+    # Log request details for debugging
+    Logger.info("=== Tool call request ===")
+    Logger.info("Model: #{body.model}, Round: #{round}")
+    Logger.info("Tool count: #{length(body[:tools] || [])}")
+
+    # Log tool definitions on first round
+    if round == 0 do
+      body[:tools]
+      |> Enum.each(fn tool ->
+        name = get_in(tool, ["function", "name"])
+        Logger.debug("Tool defined: #{name}")
+      end)
+    end
+
     start_time = System.monotonic_time(:millisecond)
 
     case Req.post(@groq_api_url, json: body, headers: headers, receive_timeout: 60_000) do
@@ -148,8 +162,40 @@ defmodule Lilbots.LLM do
 
       {:ok, %{status: status, body: response_body}} ->
         error_msg = get_in(response_body, ["error", "message"]) || "Unknown error"
-        Logger.error("Groq API error (#{status}): #{error_msg}")
-        {:error, "API error: #{error_msg}"}
+        failed_gen = get_in(response_body, ["error", "failed_generation"])
+        error_type = get_in(response_body, ["error", "type"])
+        error_code = get_in(response_body, ["error", "code"])
+
+        Logger.warning("Groq API tool call error (#{status}): #{error_code}")
+
+        # Attempt recovery from tool_use_failed by parsing text-based function calls
+        if error_code == "tool_use_failed" and failed_gen do
+          Logger.info("Attempting recovery from failed generation...")
+
+          case parse_text_function_calls(failed_gen) do
+            {:ok, parsed_calls} when parsed_calls != [] ->
+              Logger.info("Recovered #{length(parsed_calls)} tool calls from failed generation")
+
+              # Execute the recovered tools
+              tool_results = Executor.execute_tool_calls(parsed_calls, agent_id: agent_id)
+
+              # Build assistant message with the failed generation as content
+              assistant_msg = %{"role" => "assistant", "content" => failed_gen}
+              new_messages = messages ++ [assistant_msg] ++ tool_results
+
+              # Continue loop with tool results
+              new_body = Map.put(body, :messages, new_messages)
+              chat_with_tools(new_body, new_messages, round + 1, agent_id)
+
+            _ ->
+              Logger.error("Could not parse failed generation: #{failed_gen}")
+              {:error, "API error: #{error_msg}"}
+          end
+        else
+          Logger.error("Unrecoverable error - Type: #{error_type}, Message: #{error_msg}")
+          if failed_gen, do: Logger.error("Failed generation: #{failed_gen}")
+          {:error, "API error: #{error_msg}"}
+        end
 
       {:error, %{reason: reason}} ->
         Logger.error("Groq API request failed: #{inspect(reason)}")
@@ -210,16 +256,30 @@ defmodule Lilbots.LLM do
   defp calculate_tokens_per_second(_, _), do: 0.0
 
   # Parse text-based function calls that models sometimes output
-  # Handles formats like: <function(name){"arg": "value"}</function>
+  # Handles multiple formats:
+  #   - <function(name){"arg": "value"}</function>
+  #   - <function=name {"arg": "value"}</function>
+  #   - <function=name{"arg": "value"}</function>
+  #   - <function=name [{"arg": "value"}] </function>
   defp parse_text_function_calls(nil), do: {:ok, []}
   defp parse_text_function_calls(""), do: {:ok, []}
 
   defp parse_text_function_calls(text) when is_binary(text) do
-    # Pattern: <function(name){"key": "value"}</function>
-    regex = ~r/<function\(([^)]+)\)(\{[^}]*\})<\/function>/
+    # Try multiple patterns
+    patterns = [
+      # Pattern 1: <function(name){"key": "value"}</function>
+      ~r/<function\(([^)]+)\)\s*(\{[^}]*\})\s*<\/function>/,
+      # Pattern 2: <function=name {"key": "value"}</function> or <function=name{"key": "value"}</function>
+      ~r/<function=([^\s{]+)\s*(\{[^}]*\})\s*<\/function>/,
+      # Pattern 3: <function=name [{"key": "value"}] </function> (array-wrapped)
+      ~r/<function=([^\s\[]+)\s*\[(\{[^}]*\})\]\s*<\/function>/
+    ]
 
     calls =
-      Regex.scan(regex, text)
+      patterns
+      |> Enum.flat_map(fn regex ->
+        Regex.scan(regex, text)
+      end)
       |> Enum.map(fn [_full, name, args_json] ->
         call_id = "text_call_#{:rand.uniform(100_000)}"
 

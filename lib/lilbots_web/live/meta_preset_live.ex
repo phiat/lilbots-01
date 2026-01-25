@@ -8,7 +8,7 @@ defmodule LilbotsWeb.MetaPresetLive do
 
   alias Lilbots.Agent
   alias Lilbots.AgentSupervisor
-  alias Lilbots.MetaPresets.{Registry, Engine}
+  alias Lilbots.MetaPresets.{Engine, Registry}
   alias LilbotsWeb.Helpers.Markdown
   import LilbotsWeb.Components.Wire
 

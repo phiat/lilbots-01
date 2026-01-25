@@ -321,23 +321,20 @@ defmodule Lilbots.MetaPresets.Engine do
     transcript =
       context
       |> Enum.filter(&Map.has_key?(&1, :content))
-      |> Enum.map(fn msg ->
+      |> Enum.map_join("\n\n---\n\n", fn msg ->
         role = msg.role_id |> to_string() |> String.upcase()
         "[#{role}]: #{msg.content}"
       end)
-      |> Enum.join("\n\n---\n\n")
 
     # Build role name map for {{role_name}} placeholders (e.g., {{pro_name}})
     role_names = build_role_names(state)
 
     # Build participants list
     participants =
-      role_names
-      |> Enum.map(fn {role, name} ->
+      Enum.map_join(role_names, "\n", fn {role, name} ->
         role_label = role |> to_string() |> String.capitalize()
         "- #{role_label}: #{name}"
       end)
-      |> Enum.join("\n")
 
     # Replace standard placeholders
     result =

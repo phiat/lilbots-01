@@ -6,7 +6,7 @@ defmodule Lilbots.Agent do
   use GenServer, restart: :temporary
   require Logger
 
-  alias Lilbots.{LLM, ChatLogger}
+  alias Lilbots.{ChatLogger, LLM}
 
   defstruct [
     :id,
@@ -55,8 +55,7 @@ defmodule Lilbots.Agent do
     "openai/gpt-oss-120b" => %{tools: true, desc: "GPT-OSS 120B"},
     "qwen/qwen3-32b" => %{tools: true, desc: "Qwen 32B"},
     "meta-llama/llama-4-maverick-17b-128e-instruct" => %{tools: true, desc: "Llama 4 Maverick"},
-    "meta-llama/llama-4-scout-17b-16e-instruct" => %{tools: true, desc: "Llama 4 Scout"},
-    "mixtral-8x7b-32768" => %{tools: true, desc: "Mixtral MoE"}
+    "meta-llama/llama-4-scout-17b-16e-instruct" => %{tools: true, desc: "Llama 4 Scout"}
   }
 
   # Model list for UI (order matters - default first)
@@ -67,8 +66,7 @@ defmodule Lilbots.Agent do
     "openai/gpt-oss-120b",
     "groq/compound-mini",
     "groq/compound",
-    "qwen/qwen3-32b",
-    "mixtral-8x7b-32768"
+    "qwen/qwen3-32b"
   ]
 
   def models, do: @models
@@ -484,7 +482,7 @@ defmodule Lilbots.Agent do
 
     # Add multi-agent awareness for connected agents
     multi_agent_text =
-      if length(state.connections) > 0 do
+      if state.connections != [] do
         """
 
         ---
