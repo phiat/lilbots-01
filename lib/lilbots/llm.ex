@@ -106,25 +106,44 @@ defmodule Lilbots.LLM do
           new_body = Map.put(body, :messages, new_messages)
           chat_with_tools(new_body, new_messages, round + 1, agent_id)
         else
-          # No tool calls, return final response
-          end_time = System.monotonic_time(:millisecond)
-          duration_ms = end_time - start_time
+          # No API tool calls - check for text-based function calls
+          response = get_in(response_body, ["choices", Access.at(0), "message", "content"]) || ""
 
-          response = get_in(response_body, ["choices", Access.at(0), "message", "content"])
-          usage = Map.get(response_body, "usage", %{})
+          case parse_text_function_calls(response) do
+            {:ok, parsed_calls} when parsed_calls != [] ->
+              # Model output function calls as text - execute them
+              Logger.info("Detected #{length(parsed_calls)} text-based function calls, executing...")
 
-          metrics = %{
-            provider: @provider,
-            model: body.model,
-            duration_ms: duration_ms,
-            prompt_tokens: Map.get(usage, "prompt_tokens", 0),
-            completion_tokens: Map.get(usage, "completion_tokens", 0),
-            total_tokens: Map.get(usage, "total_tokens", 0),
-            tokens_per_second: calculate_tokens_per_second(usage, duration_ms),
-            tool_rounds: round
-          }
+              tool_results = Executor.execute_tool_calls(parsed_calls, agent_id: agent_id)
 
-          {:ok, response, metrics}
+              # Build assistant message with original content
+              assistant_msg = %{"role" => "assistant", "content" => response}
+              new_messages = messages ++ [assistant_msg] ++ tool_results
+
+              # Continue loop with tool results
+              new_body = Map.put(body, :messages, new_messages)
+              chat_with_tools(new_body, new_messages, round + 1, agent_id)
+
+            _ ->
+              # No tool calls at all, return final response
+              end_time = System.monotonic_time(:millisecond)
+              duration_ms = end_time - start_time
+
+              usage = Map.get(response_body, "usage", %{})
+
+              metrics = %{
+                provider: @provider,
+                model: body.model,
+                duration_ms: duration_ms,
+                prompt_tokens: Map.get(usage, "prompt_tokens", 0),
+                completion_tokens: Map.get(usage, "completion_tokens", 0),
+                total_tokens: Map.get(usage, "total_tokens", 0),
+                tokens_per_second: calculate_tokens_per_second(usage, duration_ms),
+                tool_rounds: round
+              }
+
+              {:ok, response, metrics}
+          end
         end
 
       {:ok, %{status: status, body: response_body}} ->
@@ -189,6 +208,34 @@ defmodule Lilbots.LLM do
   end
 
   defp calculate_tokens_per_second(_, _), do: 0.0
+
+  # Parse text-based function calls that models sometimes output
+  # Handles formats like: <function(name){"arg": "value"}</function>
+  defp parse_text_function_calls(nil), do: {:ok, []}
+  defp parse_text_function_calls(""), do: {:ok, []}
+
+  defp parse_text_function_calls(text) when is_binary(text) do
+    # Pattern: <function(name){"key": "value"}</function>
+    regex = ~r/<function\(([^)]+)\)(\{[^}]*\})<\/function>/
+
+    calls =
+      Regex.scan(regex, text)
+      |> Enum.map(fn [_full, name, args_json] ->
+        call_id = "text_call_#{:rand.uniform(100_000)}"
+
+        %{
+          "id" => call_id,
+          "function" => %{
+            "name" => String.trim(name),
+            "arguments" => args_json
+          }
+        }
+      end)
+
+    {:ok, calls}
+  rescue
+    _ -> {:ok, []}
+  end
 
   @doc """
   List available models.
