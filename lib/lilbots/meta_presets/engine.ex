@@ -197,6 +197,27 @@ defmodule Lilbots.MetaPresets.Engine do
     {:reply, {:error, :not_paused}, state}
   end
 
+  @impl true
+  def terminate(_reason, state) do
+    # Clean up ETS tables for this session
+    session_id = state.id
+    Logger.info("MetaPreset session terminating: #{session_id}")
+
+    # Clean up whispers for this session
+    Whisper.clear_session(session_id)
+
+    # Clean up scores for this session (game_id = session_id)
+    Lilbots.Tools.Score.reset_game(session_id)
+
+    # Clean up timers - timers are keyed by agent_id, not session_id
+    # So we clean up timers for all agents in this session
+    state.role_assignments
+    |> Map.values()
+    |> Enum.each(&Lilbots.Tools.Timer.clear/1)
+
+    :ok
+  end
+
   # Private Functions
 
   defp execute_turn(state) do

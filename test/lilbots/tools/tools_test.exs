@@ -1,7 +1,7 @@
 defmodule Lilbots.Tools.ToolsTest do
   use ExUnit.Case, async: true
 
-  alias Lilbots.Tools.{Tool, Registry, Executor, Memory, Dice, Timer, Score, Random}
+  alias Lilbots.Tools.{Tool, Registry, Executor, Memory, Dice, Timer, Score, Random, Calculator}
 
   describe "Tool struct" do
     test "creates tool definition" do
@@ -313,6 +313,52 @@ defmodule Lilbots.Tools.ToolsTest do
     end
   end
 
+  describe "Calculator tool" do
+    test "evaluates simple addition" do
+      {:ok, result} = Calculator.execute(%{"expression" => "2 + 3"})
+      assert result == "2 + 3 = 5"
+    end
+
+    test "evaluates multiplication" do
+      {:ok, result} = Calculator.execute(%{"expression" => "7 * 8"})
+      assert result == "7 * 8 = 56"
+    end
+
+    test "evaluates order of operations" do
+      {:ok, result} = Calculator.execute(%{"expression" => "2 + 3 * 4"})
+      assert result == "2 + 3 * 4 = 14"
+    end
+
+    test "evaluates parentheses" do
+      {:ok, result} = Calculator.execute(%{"expression" => "(2 + 3) * 4"})
+      assert result == "(2 + 3) * 4 = 20"
+    end
+
+    test "evaluates power operator" do
+      {:ok, result} = Calculator.execute(%{"expression" => "2^8"})
+      assert result == "2^8 = 256"
+    end
+
+    test "evaluates division" do
+      {:ok, result} = Calculator.execute(%{"expression" => "10 / 4"})
+      assert result == "10 / 4 = 2.5"
+    end
+
+    test "evaluates modulo" do
+      {:ok, result} = Calculator.execute(%{"expression" => "17 % 5"})
+      assert result == "17 % 5 = 2"
+    end
+
+    test "rejects invalid characters" do
+      {:error, msg} = Calculator.execute(%{"expression" => "system.exit()"})
+      assert String.contains?(msg, "invalid characters")
+    end
+
+    test "rejects missing expression" do
+      {:error, _} = Calculator.execute(%{})
+    end
+  end
+
   describe "Registry with all tools" do
     test "has all expected tools" do
       tool_ids = Registry.list_ids()
@@ -321,6 +367,7 @@ defmodule Lilbots.Tools.ToolsTest do
       assert :web_search in tool_ids
       assert :memory_save in tool_ids
       assert :memory_recall in tool_ids
+      assert :calculator in tool_ids
 
       # Randomness tools
       assert :dice in tool_ids
@@ -343,8 +390,8 @@ defmodule Lilbots.Tools.ToolsTest do
       assert :whisper in tool_ids
     end
 
-    test "total tool count is 15" do
-      assert length(Registry.all()) == 15
+    test "total tool count is 16" do
+      assert length(Registry.all()) == 16
     end
   end
 end

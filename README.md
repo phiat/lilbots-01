@@ -103,19 +103,19 @@ See [docs/meta-presets.md](docs/meta-presets.md) for detailed pattern documentat
 
 ## Agent Tools
 
-15 tools implemented for agent capabilities:
+16 tools implemented for agent capabilities:
 
 | Tool | Description |
 |------|-------------|
 | `web_search` | Search the web for information |
 | `memory_save` / `memory_recall` | Persistent memory across conversations |
+| `calculator` | Evaluate mathematical expressions safely |
 | `dice` | Roll dice with standard notation (d20, 2d6+3) |
 | `coin_flip` | Flip a coin |
 | `pick_random` | Pick random item from a list |
 | `timer_start` / `timer_check` | Countdown timers for timed challenges |
 | `buzzer` | Buzz in for trivia/quiz games |
 | `add_score` / `get_score` / `leaderboard` | Scoring system for games |
-| `get_time` | Get current date/time |
 | `whisper` | Send private messages to specific roles (for hidden information games) |
 
 See [docs/agent-tools.md](docs/agent-tools.md) for the full catalog and planned tools.

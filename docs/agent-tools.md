@@ -4,13 +4,14 @@ Tools and capabilities that AI agents can use during Lilbots interactions. These
 
 ---
 
-## Currently Implemented (15 tools)
+## Currently Implemented (16 tools)
 
 | Tool | Category | Status |
 |------|----------|--------|
 | `web_search` | Information | Implemented |
 | `memory_save` | Memory/State | Implemented |
 | `memory_recall` | Memory/State | Implemented |
+| `calculator` | Information | Implemented (safe math expression evaluation) |
 | `dice` | Game/Competition | Implemented |
 | `coin_flip` | Game/Competition | Implemented |
 | `shuffle` | Game/Competition | Implemented |
