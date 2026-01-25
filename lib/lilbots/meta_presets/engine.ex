@@ -327,12 +327,50 @@ defmodule Lilbots.MetaPresets.Engine do
       end)
       |> Enum.join("\n\n---\n\n")
 
-    template
-    |> String.replace("{{topic}}", state.topic || "")
-    |> String.replace("{{last_response}}", last_response)
-    |> String.replace("{{opponent_response}}", opponent_response)
-    |> String.replace("{{transcript}}", transcript)
-    |> String.replace("{{role}}", to_string(role_id))
+    # Build role name map for {{role_name}} placeholders (e.g., {{pro_name}})
+    role_names = build_role_names(state)
+
+    # Build participants list
+    participants =
+      role_names
+      |> Enum.map(fn {role, name} ->
+        role_label = role |> to_string() |> String.capitalize()
+        "- #{role_label}: #{name}"
+      end)
+      |> Enum.join("\n")
+
+    # Replace standard placeholders
+    result =
+      template
+      |> String.replace("{{topic}}", state.topic || "")
+      |> String.replace("{{last_response}}", last_response)
+      |> String.replace("{{opponent_response}}", opponent_response)
+      |> String.replace("{{transcript}}", transcript)
+      |> String.replace("{{role}}", to_string(role_id))
+      |> String.replace("{{participants}}", participants)
+
+    # Replace role-specific name placeholders (e.g., {{pro_name}}, {{con_name}})
+    Enum.reduce(role_names, result, fn {role, name}, acc ->
+      acc
+      |> String.replace("{{#{role}_name}}", name)
+    end)
+  end
+
+  # Build map of role_id -> agent_name
+  defp build_role_names(state) do
+    state.role_assignments
+    |> Enum.map(fn {role_id, agent_id} ->
+      name =
+        try do
+          agent_state = Agent.get_state(agent_id)
+          agent_state.name
+        catch
+          :exit, _ -> "Agent #{agent_id}"
+        end
+
+      {role_id, name}
+    end)
+    |> Map.new()
   end
 
   defp build_topology_opts(state) do

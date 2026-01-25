@@ -71,11 +71,16 @@ defmodule Lilbots.MetaPresets.Patterns.Debate do
           Topic: "{{topic}}"
           Your role: Moderator
 
+          Participants:
+          {{participants}}
+
           You are the moderator of this formal debate. Your tasks:
           1. Welcome the audience
           2. State the proposition being debated: "{{topic}}"
           3. Explain the format: Opening statements, Rebuttals, Cross-examination, Closing statements, then Verdict
-          4. Introduce the debaters (Pro argues in favor, Con argues against)
+          4. Introduce the debaters by name:
+             - PRO (arguing in favor): {{pro_name}}
+             - CON (arguing against): {{con_name}}
           5. Remind everyone of debate etiquette
 
           Keep it professional and concise. Set the stage for a rigorous intellectual exchange.
