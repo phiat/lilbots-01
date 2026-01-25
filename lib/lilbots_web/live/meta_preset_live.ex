@@ -32,16 +32,17 @@ defmodule LilbotsWeb.MetaPresetLive do
      |> assign(:topic, "")
      |> assign(:running, false)
      |> assign(:results, [])
-     |> assign(:wire_positions, %{})}
+     |> assign(:wire_positions, %{})
+     |> assign(:expanded_results, MapSet.new())}
   end
 
   @impl true
   def render(assigns) do
     ~H"""
     <div class="min-h-screen bg-[#0a0a0f] text-gray-100 p-6">
-      <div class="max-w-6xl mx-auto">
+      <div class="max-w-7xl mx-auto">
         <!-- Header -->
-        <div class="flex items-center justify-between mb-8">
+        <div class="flex items-center justify-between mb-6">
           <div>
             <h1 class="text-2xl font-bold text-[#ff66aa]">META PRESETS</h1>
             <p class="text-sm text-gray-500 font-mono">Structured multi-agent interactions</p>
@@ -52,104 +53,105 @@ defmodule LilbotsWeb.MetaPresetLive do
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <!-- Left: Preset Selection -->
-          <div class="neo-panel p-4">
-            <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider mb-4">
-              SELECT PATTERN
-            </h2>
-            <div class="space-y-2">
-              <%= for {id, preset} <- @presets do %>
-                <button
-                  phx-click="select_preset"
-                  phx-value-id={id}
-                  class={"w-full text-left p-3 border transition-all font-mono text-sm " <>
-                    if @selected_preset && @selected_preset.id == id do
-                      "bg-[#ff66aa]/20 border-[#ff66aa] text-[#ff66aa]"
-                    else
-                      "bg-[#111118] border-[#2a2a35] hover:border-[#ff66aa]/50"
-                    end}
-                >
-                  <div class="font-bold"><%= preset.name %></div>
-                  <div class="text-xs text-gray-500 mt-1"><%= preset.description %></div>
-                  <div class="text-xs text-gray-600 mt-1">
-                    <%= preset.topology %> | <%= length(preset.roles) %> roles | <%= length(preset.phases) %> phases
+          <!-- Left Column: Pattern Selection + Role Assignment (1/3) -->
+          <div class="space-y-4">
+            <!-- Preset Selection -->
+            <div class="neo-panel p-4">
+              <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider mb-3">
+                SELECT PATTERN
+              </h2>
+              <div class="space-y-2 max-h-48 overflow-y-auto">
+                <%= for {id, preset} <- @presets do %>
+                  <button
+                    phx-click="select_preset"
+                    phx-value-id={id}
+                    class={"w-full text-left p-2 border transition-all font-mono text-xs " <>
+                      if @selected_preset && @selected_preset.id == id do
+                        "bg-[#ff66aa]/20 border-[#ff66aa] text-[#ff66aa]"
+                      else
+                        "bg-[#111118] border-[#2a2a35] hover:border-[#ff66aa]/50"
+                      end}
+                  >
+                    <div class="font-bold"><%= preset.name %></div>
+                    <div class="text-[10px] text-gray-600">
+                      <%= preset.topology %> | <%= length(preset.roles) %> roles
+                    </div>
+                  </button>
+                <% end %>
+              </div>
+            </div>
+
+            <!-- Role Assignment -->
+            <div class="neo-panel p-4">
+              <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider mb-3">
+                ASSIGN ROLES
+              </h2>
+
+              <%= if @selected_preset do %>
+                <div class="space-y-3">
+                <form phx-change="form_change">
+                  <%= for role <- @selected_preset.roles do %>
+                    <div class="p-2 bg-[#0a0a0f] border border-[#2a2a35]">
+                      <div class="flex items-center justify-between mb-1">
+                        <span class="font-mono text-xs text-[#ffaa00]">
+                          <%= role.name %>
+                          <%= if role.required do %>
+                            <span class="text-[#ff4444]">*</span>
+                          <% end %>
+                        </span>
+                      </div>
+                      <select
+                        name={"role_#{role.id}"}
+                        class="w-full bg-[#111118] border border-[#2a2a35] text-gray-100 p-1.5 font-mono text-xs"
+                      >
+                        <option value="">-- Select --</option>
+                        <%= for agent <- @agents do %>
+                          <option
+                            value={agent.id}
+                            selected={Map.get(@role_assignments, role.id) == agent.id}
+                          >
+                            <%= agent.name %>
+                          </option>
+                        <% end %>
+                      </select>
+                    </div>
+                  <% end %>
+
+                  <!-- Topic Input -->
+                  <div class="p-2 bg-[#0a0a0f] border border-[#2a2a35]">
+                    <label class="block font-mono text-xs text-[#ffaa00] mb-1">TOPIC</label>
+                    <input
+                      type="text"
+                      name="topic"
+                      value={@topic}
+                      placeholder="Enter topic..."
+                      class="w-full bg-[#111118] border border-[#2a2a35] text-gray-100 p-1.5 font-mono text-xs"
+                    />
                   </div>
-                </button>
+                </form>
+
+                <!-- Start Button -->
+                <button
+                  phx-click="start_session"
+                  disabled={not can_start?(@selected_preset, @role_assignments)}
+                  class={"w-full py-2 font-mono text-sm uppercase tracking-wider transition-all mt-2 " <>
+                      if can_start?(@selected_preset, @role_assignments) do
+                        "bg-[#00ff88]/20 text-[#00ff88] border border-[#00ff88] hover:bg-[#00ff88]/30"
+                      else
+                        "bg-gray-800 text-gray-600 border border-gray-700 cursor-not-allowed"
+                      end}
+                  >
+                    START
+                  </button>
+                </div>
+              <% else %>
+                <p class="text-gray-500 text-xs">Select a pattern to begin</p>
               <% end %>
             </div>
           </div>
 
-          <!-- Middle: Role Assignment -->
-          <div class="neo-panel p-4">
-            <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider mb-4">
-              ASSIGN ROLES
-            </h2>
-
-            <%= if @selected_preset do %>
-              <div class="space-y-4">
-              <form phx-change="form_change">
-                <%= for role <- @selected_preset.roles do %>
-                  <div class="p-3 bg-[#0a0a0f] border border-[#2a2a35]">
-                    <div class="flex items-center justify-between mb-2">
-                      <span class="font-mono text-sm text-[#ffaa00]">
-                        <%= role.name %>
-                        <%= if role.required do %>
-                          <span class="text-[#ff4444]">*</span>
-                        <% end %>
-                      </span>
-                    </div>
-                    <p class="text-xs text-gray-500 mb-2"><%= role.description %></p>
-                    <select
-                      name={"role_#{role.id}"}
-                      class="w-full bg-[#111118] border border-[#2a2a35] text-gray-100 p-2 font-mono text-sm"
-                    >
-                      <option value="">-- Select Agent --</option>
-                      <%= for agent <- @agents do %>
-                        <option
-                          value={agent.id}
-                          selected={Map.get(@role_assignments, role.id) == agent.id}
-                        >
-                          <%= agent.name %>
-                        </option>
-                      <% end %>
-                    </select>
-                  </div>
-                <% end %>
-
-                <!-- Topic Input -->
-                <div class="p-3 bg-[#0a0a0f] border border-[#2a2a35]">
-                  <label class="block font-mono text-sm text-[#ffaa00] mb-2">TOPIC</label>
-                  <input
-                    type="text"
-                    name="topic"
-                    value={@topic}
-                    placeholder="Enter debate topic or initial message..."
-                    class="w-full bg-[#111118] border border-[#2a2a35] text-gray-100 p-2 font-mono text-sm"
-                  />
-                </div>
-              </form>
-
-              <!-- Start Button -->
-              <button
-                phx-click="start_session"
-                disabled={not can_start?(@selected_preset, @role_assignments)}
-                class={"w-full py-3 font-mono uppercase tracking-wider transition-all mt-4 " <>
-                    if can_start?(@selected_preset, @role_assignments) do
-                      "bg-[#00ff88]/20 text-[#00ff88] border border-[#00ff88] hover:bg-[#00ff88]/30"
-                    else
-                      "bg-gray-800 text-gray-600 border border-gray-700 cursor-not-allowed"
-                    end}
-                >
-                  START INTERACTION
-                </button>
-              </div>
-            <% else %>
-              <p class="text-gray-500 text-sm">Select a pattern to begin</p>
-            <% end %>
-          </div>
-
-          <!-- Right: Session & Results -->
-          <div class="neo-panel p-4">
+          <!-- Right Column: Session & Results (2/3) -->
+          <div class="lg:col-span-2 neo-panel p-4 flex flex-col" style="min-height: 80vh;">
             <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider mb-4">
               SESSION
             </h2>
@@ -236,21 +238,68 @@ defmodule LilbotsWeb.MetaPresetLive do
                 </button>
               </div>
 
+              <!-- Results Header -->
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-mono text-gray-500"><%= length(@results) %> responses</span>
+                <%= if length(@results) > 0 do %>
+                  <div class="flex gap-2">
+                    <button
+                      phx-click="expand_all"
+                      class="text-[10px] font-mono text-[#00ffff] hover:underline"
+                    >
+                      Expand All
+                    </button>
+                    <button
+                      phx-click="collapse_all"
+                      class="text-[10px] font-mono text-gray-500 hover:underline"
+                    >
+                      Collapse All
+                    </button>
+                  </div>
+                <% end %>
+              </div>
+
               <!-- Results -->
-              <div class="space-y-2 max-h-96 overflow-y-auto">
-                <%= for result <- Enum.reverse(@results) do %>
-                  <div class="p-2 bg-[#0a0a0f] border border-[#2a2a35] text-xs">
-                    <div class="flex justify-between mb-1">
-                      <span class="text-[#ffaa00] font-mono"><%= result.role_id %></span>
-                      <span class="text-gray-600"><%= result.phase_id %></span>
-                    </div>
-                    <%= if Map.has_key?(result, :content) do %>
-                      <div class="text-gray-300 prose prose-invert prose-sm max-w-none">
-                        {Markdown.render_truncated(result.content, 500)}
+              <div class="flex-1 overflow-y-auto space-y-3">
+                <%= for {result, idx} <- Enum.with_index(Enum.reverse(@results)) do %>
+                  <% is_expanded = MapSet.member?(@expanded_results, idx) %>
+                  <% result_key = "result-#{idx}" %>
+                  <div class="bg-[#0a0a0f] border border-[#2a2a35]">
+                    <!-- Header (always visible, clickable) -->
+                    <button
+                      phx-click="toggle_result"
+                      phx-value-idx={idx}
+                      class="w-full p-3 flex items-center justify-between hover:bg-[#111118] transition-colors"
+                    >
+                      <div class="flex items-center gap-3">
+                        <span class={"transform transition-transform " <> if is_expanded, do: "rotate-90", else: ""}>
+                          ▶
+                        </span>
+                        <span class="text-[#ffaa00] font-mono text-sm font-bold"><%= result.role_id %></span>
+                        <span class="text-gray-500 text-xs"><%= result.phase_id %></span>
                       </div>
-                    <% else %>
-                      <p class="text-[#ff4444]">Error: <%= inspect(result.error) %></p>
-                    <% end %>
+                      <%= if Map.has_key?(result, :metrics) do %>
+                        <span class="text-gray-600 text-[10px] font-mono">
+                          <%= result.metrics.completion_tokens %> tokens
+                        </span>
+                      <% end %>
+                    </button>
+
+                    <!-- Content (collapsible) -->
+                    <div class={"px-3 pb-3 " <> if is_expanded, do: "", else: "hidden"} id={result_key}>
+                      <%= if Map.has_key?(result, :content) do %>
+                        <div class="text-gray-300 prose prose-invert prose-sm max-w-none text-sm leading-relaxed">
+                          {Markdown.render(result.content)}
+                        </div>
+                        <%= if Map.has_key?(result, :metrics) do %>
+                          <div class="mt-2 pt-2 border-t border-[#2a2a35] text-[10px] font-mono text-gray-600">
+                            <%= result.metrics.duration_ms %>ms | <%= result.metrics.total_tokens %> tokens | <%= result.metrics.tokens_per_second %> tok/s
+                          </div>
+                        <% end %>
+                      <% else %>
+                        <p class="text-[#ff4444] text-sm">Error: <%= inspect(result.error) %></p>
+                      <% end %>
+                    </div>
                   </div>
                 <% end %>
               </div>
@@ -373,18 +422,53 @@ defmodule LilbotsWeb.MetaPresetLive do
   end
 
   def handle_event("run_all", _params, socket) do
+    require Logger
     session_id = socket.assigns.session_id
     liveview_pid = self()
 
     socket = assign(socket, :running, true)
 
+    Logger.warning("RUN_ALL: Starting run_to_completion for session #{session_id}")
+
     # Run in a task to not block (send result to LiveView, not Task)
     Task.start(fn ->
-      result = Engine.run_to_completion(session_id)
-      send(liveview_pid, {:run_complete, result})
+      try do
+        Logger.warning("RUN_ALL: Task started for session #{session_id}")
+        result = Engine.run_to_completion(session_id)
+        Logger.warning("RUN_ALL: Completed with result type: #{inspect(elem(result, 0))}")
+        send(liveview_pid, {:run_complete, result})
+      rescue
+        e ->
+          Logger.error("RUN_ALL: Exception: #{inspect(e)}")
+          Logger.error("RUN_ALL: Stacktrace: #{Exception.format_stacktrace(__STACKTRACE__)}")
+          send(liveview_pid, {:run_complete, {:error, e, []}})
+      end
     end)
 
     {:noreply, socket}
+  end
+
+  def handle_event("toggle_result", %{"idx" => idx_str}, socket) do
+    idx = String.to_integer(idx_str)
+    expanded = socket.assigns.expanded_results
+
+    updated = if MapSet.member?(expanded, idx) do
+      MapSet.delete(expanded, idx)
+    else
+      MapSet.put(expanded, idx)
+    end
+
+    {:noreply, assign(socket, :expanded_results, updated)}
+  end
+
+  def handle_event("expand_all", _params, socket) do
+    result_count = length(socket.assigns.results)
+    expanded = 0..(result_count - 1) |> Enum.to_list() |> MapSet.new()
+    {:noreply, assign(socket, :expanded_results, expanded)}
+  end
+
+  def handle_event("collapse_all", _params, socket) do
+    {:noreply, assign(socket, :expanded_results, MapSet.new())}
   end
 
   def handle_event("wire_positions_updated", %{"positions" => positions}, socket) do

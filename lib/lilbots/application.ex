@@ -28,7 +28,18 @@ defmodule Lilbots.Application do
     # See https://hexdocs.pm/elixir/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: Lilbots.Supervisor]
-    Supervisor.start_link(children, opts)
+    result = Supervisor.start_link(children, opts)
+
+    # Spawn 4 default agents on startup
+    spawn_default_agents()
+
+    result
+  end
+
+  defp spawn_default_agents do
+    for _ <- 1..4 do
+      Lilbots.AgentSupervisor.spawn_agent()
+    end
   end
 
   # Tell Phoenix to update the endpoint configuration

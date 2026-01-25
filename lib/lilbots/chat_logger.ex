@@ -141,13 +141,15 @@ defmodule Lilbots.ChatLogger do
       agent_id: agent.id,
       agent_name: agent.name,
       model: agent.model,
+      system_prompt: agent.system_prompt,
       user_message: user_message,
       response: format_response(response),
       metadata: %{
         temperature: agent.temperature,
         prompt_prefix: Keyword.get(opts, :prompt_prefix),
         response_time_ms: Keyword.get(opts, :response_time_ms),
-        message_count: length(agent.messages)
+        message_count: length(agent.messages),
+        full_system_prompt: Keyword.get(opts, :full_system_prompt)
       }
     }
   end

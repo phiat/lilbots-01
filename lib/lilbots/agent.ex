@@ -37,12 +37,12 @@ defmodule Lilbots.Agent do
 
   # Available Groq models (default first)
   @models [
+    "groq/compound-mini",
+    "groq/compound",
     "openai/gpt-oss-20b",
     "openai/gpt-oss-120b",
     "llama-3.3-70b-versatile",
     "llama-3.1-8b-instant",
-    "groq/compound",
-    "groq/compound-mini",
     "qwen/qwen3-32b",
     "meta-llama/llama-4-maverick-17b-128e-instruct",
     "meta-llama/llama-4-scout-17b-16e-instruct",
@@ -175,7 +175,7 @@ defmodule Lilbots.Agent do
     state = %__MODULE__{
       id: args.id,
       name: args[:name] || Lilbots.Names.generate(),
-      model: args[:model] || "openai/gpt-oss-20b",
+      model: args[:model] || hd(@models),
       system_prompt: args[:system_prompt] || "You are a helpful assistant.",
       temperature: args[:temperature] || 0.7,
       traits: args[:traits] || %{},
@@ -261,7 +261,8 @@ defmodule Lilbots.Agent do
     ]
 
     # Call LLM (returns {:ok, response, metrics} or {:error, reason})
-    result = LLM.chat(state.model, full_messages, temperature: state.temperature)
+    # Uses LLM.impl() to allow mocking in tests
+    result = LLM.impl().chat(state.model, full_messages, temperature: state.temperature)
 
     case result do
       {:ok, response, metrics} ->
@@ -274,7 +275,8 @@ defmodule Lilbots.Agent do
         ChatLogger.log_chat(new_state, message, {:ok, response},
           prompt_prefix: prompt_prefix,
           response_time_ms: metrics.duration_ms,
-          metrics: metrics
+          metrics: metrics,
+          full_system_prompt: system_prompt
         )
 
         Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_responded, new_state})
@@ -286,7 +288,8 @@ defmodule Lilbots.Agent do
         # Log the error
         ChatLogger.log_chat(state, message, {:error, reason},
           prompt_prefix: prompt_prefix,
-          response_time_ms: 0
+          response_time_ms: 0,
+          full_system_prompt: system_prompt
         )
 
         Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_error, state.id, reason})
@@ -414,6 +417,9 @@ defmodule Lilbots.Agent do
   end
 
   defp build_system_prompt(state, prompt_prefix) do
+    # Dynamic date context
+    date_context = "[Current date: #{Calendar.strftime(Date.utc_today(), "%B %d, %Y")}]\n\n"
+
     traits_text =
       if map_size(state.traits) > 0 do
         trait_list = Enum.map_join(state.traits, ", ", fn {k, v} -> "#{k}: #{v}" end)
@@ -439,7 +445,7 @@ defmodule Lilbots.Agent do
         ""
       end
 
-    base_prompt = state.system_prompt <> traits_text <> multi_agent_text
+    base_prompt = date_context <> state.system_prompt <> traits_text <> multi_agent_text
 
     # Prepend fleet/group prefix if provided
     case prompt_prefix do

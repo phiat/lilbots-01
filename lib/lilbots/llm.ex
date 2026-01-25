@@ -2,11 +2,25 @@ defmodule Lilbots.LLM do
   @moduledoc """
   LLM client for Groq API.
   Handles chat completions for all supported models.
+
+  In test environment, the LLM module can be replaced by setting:
+
+      config :lilbots, :llm_module, Lilbots.MockLLM
   """
+
+  @behaviour Lilbots.LLM.Behaviour
+
   require Logger
 
   @groq_api_url "https://api.groq.com/openai/v1/chat/completions"
   @provider "groq"
+
+  @doc """
+  Returns the configured LLM module (allows mocking in tests).
+  """
+  def impl do
+    Application.get_env(:lilbots, :llm_module, __MODULE__)
+  end
 
   @doc """
   Send a chat completion request.
@@ -19,9 +33,10 @@ defmodule Lilbots.LLM do
     - `{:ok, response, metrics}` on success, where metrics contains timing and token info
     - `{:error, reason}` on failure
   """
+  @impl true
   def chat(model, messages, opts \\ []) do
     temperature = Keyword.get(opts, :temperature, 0.7)
-    max_tokens = Keyword.get(opts, :max_tokens, 4096)
+    max_tokens = Keyword.get(opts, :max_tokens, 8192)
 
     body = %{
       model: model,

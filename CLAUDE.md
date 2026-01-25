@@ -26,3 +26,7 @@ make test-e2e      # Run Playwright tests
 - Agents use `restart: :temporary` so they don't respawn when stopped
 - Sequential IDs (a001, a002...) for stable ordering
 - Logs go to `/tmp/lilbots.log` when using `make server-log` or `make restart-log`
+- 4 agents spawn on startup with `groq/compound-mini` as default model
+- Dynamic date context injected into all system prompts at chat time
+- Chat logs include full system prompt in `metadata.full_system_prompt`
+- Chat logs stored in `priv/logs/chats/`

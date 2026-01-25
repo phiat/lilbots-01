@@ -31,6 +31,8 @@ mix phx.server
 
 Visit [`localhost:4000`](http://localhost:4000) to access the dashboard.
 
+**On startup:** 4 agents spawn automatically using `groq/compound-mini` (with web search). All agents receive dynamic date context in their system prompts.
+
 ## Architecture
 
 See [docs/architecture.md](docs/architecture.md) for the full system diagram.

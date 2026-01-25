@@ -107,6 +107,7 @@ defmodule LilbotsWeb.DashboardLive do
      |> assign(:max_agents, @max_agents)
      |> assign(:step_message, "")
      |> assign(:step_results, %{})
+     |> assign(:expanded_outputs, MapSet.new())
      |> assign(:step_timings, %{})
      |> assign(:last_step_message, nil)
      |> assign(:stepping, false)
@@ -272,6 +273,18 @@ defmodule LilbotsWeb.DashboardLive do
 
   def handle_event("clear_results", _params, socket) do
     {:noreply, assign(socket, step_results: %{}, step_timings: %{}, last_step_message: nil)}
+  end
+
+  def handle_event("toggle_output", %{"id" => agent_id}, socket) do
+    expanded = socket.assigns.expanded_outputs
+
+    updated = if MapSet.member?(expanded, agent_id) do
+      MapSet.delete(expanded, agent_id)
+    else
+      MapSet.put(expanded, agent_id)
+    end
+
+    {:noreply, assign(socket, :expanded_outputs, updated)}
   end
 
   def handle_event("show_tutorial", _params, socket) do
@@ -958,17 +971,36 @@ defmodule LilbotsWeb.DashboardLive do
                   
     <!-- Step Result -->
                   <%= if result = @step_results[agent.id] do %>
-                    <div class="mt-3 p-3 bg-[#0a0a0f] border-l-2 cascade-reveal">
+                    <% is_expanded = MapSet.member?(@expanded_outputs, agent.id) %>
+                    <div class="mt-3 bg-[#0a0a0f] border-l-2 cascade-reveal">
                       <%= case result do %>
                         <% {:ok, resp} -> %>
                           <div class="border-[#00ff88]">
-                            <div class="text-xs font-mono text-[#00ff88] mb-1">OUTPUT:</div>
-                            <div class="text-sm text-gray-300 prose prose-invert prose-sm max-w-none">
-                              {Markdown.render_truncated(resp, 400)}
+                            <button
+                              phx-click="toggle_output"
+                              phx-value-id={agent.id}
+                              class="w-full p-3 text-left hover:bg-[#111118] transition-colors"
+                            >
+                              <div class="flex items-center justify-between">
+                                <div class="text-xs font-mono text-[#00ff88]">
+                                  <span class={"transform inline-block transition-transform " <> if is_expanded, do: "rotate-90", else: ""}>▶</span>
+                                  OUTPUT
+                                </div>
+                                <span class="text-[10px] text-gray-600 font-mono">
+                                  {String.length(resp)} chars
+                                </span>
+                              </div>
+                            </button>
+                            <div class={"px-3 pb-3 text-sm text-gray-300 prose prose-invert prose-sm max-w-none " <> if is_expanded, do: "max-h-[500px] overflow-y-auto", else: "max-h-24 overflow-hidden"}>
+                              <%= if is_expanded do %>
+                                {Markdown.render(resp)}
+                              <% else %>
+                                {Markdown.render_truncated(resp, 400)}
+                              <% end %>
                             </div>
                           </div>
                         <% {:error, err} -> %>
-                          <div class="border-[#ff4444]">
+                          <div class="border-[#ff4444] p-3">
                             <div class="text-xs font-mono text-[#ff4444] mb-1">ERROR:</div>
                             <span class="text-sm text-[#ff4444]">{inspect(err)}</span>
                           </div>
