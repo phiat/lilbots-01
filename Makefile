@@ -1,4 +1,4 @@
-.PHONY: help setup dev server server-log test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug test-engine clean deps reset db-reset db-migrate console iex routes lint format check stop status restart restart-log logs debate telephone
+.PHONY: help setup dev server server-log test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug test-engine clean deps reset db-reset db-migrate console iex routes lint format check stop status restart restart-log logs debate telephone trivia
 
 # Default target
 help:
@@ -29,9 +29,10 @@ help:
 	@echo "  make test-e2e-headed - Run e2e tests in headed browser"
 	@echo "  make test-e2e-debug  - Run e2e tests in debug mode"
 	@echo ""
-	@echo "Meta Presets:"
+	@echo "Meta Presets (Games):"
 	@echo "  make debate       - Run CLI debate test"
 	@echo "  make telephone    - Run CLI telephone test"
+	@echo "  make trivia       - Run CLI trivia game"
 	@echo ""
 	@echo "Code Quality:"
 	@echo "  make format       - Format Elixir code"
@@ -113,6 +114,9 @@ debate:
 
 telephone:
 	@mix telephone "The quick brown fox jumps over the lazy dog"
+
+trivia:
+	@mix trivia "Science and Technology"
 
 test-engine:
 	mix test test/lilbots/meta_presets/engine_test.exs
