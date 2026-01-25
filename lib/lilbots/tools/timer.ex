@@ -148,7 +148,8 @@ defmodule Lilbots.Tools.Timer do
     init()
 
     agent_id = Map.get(args, "_agent_id", "unknown")
-    game_id = Map.get(args, "game_id", "default")
+    # Use session_id as game_id when available (from meta preset sessions)
+    game_id = Map.get(args, "_session_id") || Map.get(args, "game_id", "default")
     key = {:buzzer, game_id}
 
     timestamp = System.monotonic_time(:microsecond)

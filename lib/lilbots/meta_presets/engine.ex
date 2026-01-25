@@ -213,6 +213,11 @@ defmodule Lilbots.MetaPresets.Engine do
     preset = state.meta_preset
     speakers = phase.speakers
 
+    # Reset buzzer at the start of buzz phases (for trivia and similar games)
+    if String.contains?(to_string(phase.id), "buzz") do
+      Lilbots.Tools.Timer.reset_buzzer(state.id)
+    end
+
     # Build context based on topology
     topology_opts = build_topology_opts(state)
 

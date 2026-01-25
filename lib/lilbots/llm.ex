@@ -269,15 +269,16 @@ defmodule Lilbots.LLM do
     Logger.debug("Parsing text function calls from: #{String.slice(text, 0, 200)}")
 
     # Try multiple patterns - order matters, more specific first
+    # Note: Using \{.*?\} to match empty args {} as well as {key: value}
     patterns = [
-      # Pattern 1: <function(name){"key": "value"}</function>
-      ~r/<function\(([^)]+)\)\s*(\{[^}]*\})\s*<\/function>/,
+      # Pattern 1: <function(name){"key": "value"}</function> or <function(name){}</function>
+      ~r/<function\(([^)]+)\)\s*(\{.*?\})\s*<\/function>/,
       # Pattern 2: <function=name>{"key": "value"}</function> (with closing >)
-      ~r/<function=([a-z_]+)>\s*(\{[^}]*\})\s*<\/function>/,
-      # Pattern 3: <function=name {"key": "value"}</function> or <function=name{"key": "value"}</function>
-      ~r/<function=([a-z_]+)\s*(\{[^}]*\})\s*<\/function>/,
+      ~r/<function=([a-z_]+)>\s*(\{.*?\})\s*<\/function>/,
+      # Pattern 3: <function=name {"key": "value"}</function> or <function=name{}</function>
+      ~r/<function=([a-z_]+)\s*(\{.*?\})\s*<\/function>/,
       # Pattern 4: <function=name [{"key": "value"}] </function> (array-wrapped)
-      ~r/<function=([a-z_]+)\s*\[(\{[^}]*\})\]\s*<\/function>/
+      ~r/<function=([a-z_]+)\s*\[(\{.*?\})\]\s*<\/function>/
     ]
 
     calls =

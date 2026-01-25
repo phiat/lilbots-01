@@ -21,18 +21,30 @@ defmodule Lilbots.Tools.Executor do
   - function.arguments: JSON string of arguments
   """
   def execute_tool_calls(tool_calls, opts \\ []) do
-    agent_id = Keyword.get(opts, :agent_id)
+    context = %{
+      agent_id: Keyword.get(opts, :agent_id),
+      session_id: Keyword.get(opts, :session_id)
+    }
 
     tool_calls
     |> Enum.map(fn call ->
-      execute_single(call, agent_id)
+      execute_single(call, context)
     end)
   end
 
   @doc """
   Execute a single tool call.
   """
-  def execute_single(call, agent_id \\ nil) do
+  def execute_single(call, context \\ %{})
+
+  # Support old API with just agent_id string
+  def execute_single(call, agent_id) when is_binary(agent_id) do
+    execute_single(call, %{agent_id: agent_id})
+  end
+
+  def execute_single(call, nil), do: execute_single(call, %{})
+
+  def execute_single(call, context) when is_map(context) do
     tool_id = get_in(call, ["function", "name"])
     arguments_json = get_in(call, ["function", "arguments"]) || "{}"
     call_id = Map.get(call, "id", "unknown")
@@ -42,13 +54,11 @@ defmodule Lilbots.Tools.Executor do
     # Parse arguments
     case Jason.decode(arguments_json) do
       {:ok, arguments} ->
-        # Inject agent_id for tools that need it
+        # Inject context for tools that need it
         arguments =
-          if agent_id do
-            Map.put(arguments, "_agent_id", agent_id)
-          else
-            arguments
-          end
+          arguments
+          |> maybe_put("_agent_id", context[:agent_id])
+          |> maybe_put("_session_id", context[:session_id])
 
         # Get and execute tool
         case Registry.get(tool_id) do
@@ -118,4 +128,8 @@ defmodule Lilbots.Tools.Executor do
   def get_assistant_message(response_body) do
     get_in(response_body, ["choices", Access.at(0), "message"])
   end
+
+  # Helper to conditionally put a value in a map
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
 end

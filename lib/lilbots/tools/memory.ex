@@ -71,18 +71,27 @@ defmodule Lilbots.Tools.Memory do
     })
   end
 
+  # Maximum value size in bytes (10KB)
+  @max_value_size 10_240
+
   @doc """
   Execute memory save.
   """
   def execute_save(%{"key" => key, "value" => value} = params) do
     agent_id = Map.get(params, "_agent_id", "global")
-    full_key = {agent_id, key}
 
-    init()
-    :ets.insert(@table_name, {full_key, value, DateTime.utc_now()})
+    # Validate value size to prevent memory exhaustion
+    if byte_size(value) > @max_value_size do
+      {:error, "Value too large (max #{div(@max_value_size, 1024)}KB)"}
+    else
+      full_key = {agent_id, key}
 
-    Logger.info("Memory save [#{agent_id}]: #{key} = #{String.slice(value, 0..50)}...")
-    {:ok, "Saved '#{key}' to memory."}
+      init()
+      :ets.insert(@table_name, {full_key, value, DateTime.utc_now()})
+
+      Logger.info("Memory save [#{agent_id}]: #{key} = #{String.slice(value, 0..50)}...")
+      {:ok, "Saved '#{key}' to memory."}
+    end
   end
 
   def execute_save(_), do: {:error, "Missing required parameters: key and value"}
