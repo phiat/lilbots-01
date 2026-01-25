@@ -12,7 +12,7 @@ defmodule LilbotsWeb.Components.Wire do
 
   def wire(assigns) do
     ~H"""
-    <svg class="absolute inset-0 pointer-events-none overflow-visible">
+    <svg class="absolute inset-0 pointer-events-none overflow-visible" aria-hidden="true" role="presentation">
       <defs>
         <linearGradient id={"wire-gradient-#{@from.id}-#{@to.id}"} x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" style={"stop-color: #{@color}"} />

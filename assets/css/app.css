@@ -282,6 +282,11 @@
   transform: translateY(0);
 }
 
+.neo-btn:focus-visible {
+  outline: 3px solid var(--neo-cyan, #00ffff);
+  outline-offset: 2px;
+}
+
 /* Input Focus Glow */
 .neo-input {
   transition: all 0.2s ease;

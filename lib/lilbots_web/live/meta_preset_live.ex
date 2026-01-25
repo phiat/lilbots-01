@@ -31,6 +31,7 @@ defmodule LilbotsWeb.MetaPresetLive do
      |> assign(:session_state, nil)
      |> assign(:topic, "")
      |> assign(:running, false)
+     |> assign(:run_task, nil)
      |> assign(:results, [])
      |> assign(:wire_positions, %{})
      |> assign(:expanded_results, MapSet.new())}
@@ -424,28 +425,20 @@ defmodule LilbotsWeb.MetaPresetLive do
   def handle_event("run_all", _params, socket) do
     require Logger
     session_id = socket.assigns.session_id
-    liveview_pid = self()
 
     socket = assign(socket, :running, true)
 
     Logger.warning("RUN_ALL: Starting run_to_completion for session #{session_id}")
 
-    # Run in a task to not block (send result to LiveView, not Task)
-    Task.start(fn ->
-      try do
-        Logger.warning("RUN_ALL: Task started for session #{session_id}")
-        result = Engine.run_to_completion(session_id)
-        Logger.warning("RUN_ALL: Completed with result type: #{inspect(elem(result, 0))}")
-        send(liveview_pid, {:run_complete, result})
-      rescue
-        e ->
-          Logger.error("RUN_ALL: Exception: #{inspect(e)}")
-          Logger.error("RUN_ALL: Stacktrace: #{Exception.format_stacktrace(__STACKTRACE__)}")
-          send(liveview_pid, {:run_complete, {:error, e, []}})
-      end
+    # Run in a supervised task with async_nolink so we can monitor completion
+    task = Task.Supervisor.async_nolink(Lilbots.TaskSupervisor, fn ->
+      Logger.warning("RUN_ALL: Task started for session #{session_id}")
+      result = Engine.run_to_completion(session_id)
+      Logger.warning("RUN_ALL: Completed with result type: #{inspect(elem(result, 0))}")
+      result
     end)
 
-    {:noreply, socket}
+    {:noreply, assign(socket, :run_task, task)}
   end
 
   def handle_event("toggle_result", %{"idx" => idx_str}, socket) do
@@ -481,27 +474,56 @@ defmodule LilbotsWeb.MetaPresetLive do
   end
 
   @impl true
-  def handle_info({:run_complete, {:ok, all_results}}, socket) do
+  # Handle successful task completion from Task.Supervisor.async_nolink
+  def handle_info({ref, {:ok, all_results}}, socket) when is_reference(ref) do
+    # Flush the DOWN message since the task completed normally
+    Process.demonitor(ref, [:flush])
+
     state = Engine.get_state(socket.assigns.session_id)
     flat_results = List.flatten(all_results)
 
     {:noreply,
      socket
      |> assign(:running, false)
+     |> assign(:run_task, nil)
      |> assign(:session_state, state)
      |> assign(:results, flat_results)}
   end
 
-  def handle_info({:run_complete, {:error, reason, partial_results}}, socket) do
+  def handle_info({ref, {:error, reason, partial_results}}, socket) when is_reference(ref) do
+    # Flush the DOWN message since we handled the result
+    Process.demonitor(ref, [:flush])
+
     state = Engine.get_state(socket.assigns.session_id)
     flat_results = List.flatten(partial_results)
 
     {:noreply,
      socket
      |> assign(:running, false)
+     |> assign(:run_task, nil)
      |> assign(:session_state, state)
      |> assign(:results, flat_results)
      |> put_flash(:error, "Run failed: #{inspect(reason)}")}
+  end
+
+  # Handle task crash (DOWN message from monitored task)
+  def handle_info({:DOWN, ref, :process, _pid, reason}, socket) do
+    require Logger
+
+    # Only handle if this is our run_task
+    case socket.assigns[:run_task] do
+      %Task{ref: ^ref} ->
+        Logger.error("RUN_ALL: Task crashed with reason: #{inspect(reason)}")
+        {:noreply,
+         socket
+         |> assign(:running, false)
+         |> assign(:run_task, nil)
+         |> put_flash(:error, "Task crashed: #{inspect(reason)}")}
+
+      _ ->
+        # Not our task, ignore
+        {:noreply, socket}
+    end
   end
 
   def handle_info({:agent_created, _}, socket) do

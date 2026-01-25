@@ -371,14 +371,21 @@ defmodule Lilbots.Agent do
         # Process and respond asynchronously via supervised task
         agent_id = state.id
         Task.Supervisor.start_child(Lilbots.TaskSupervisor, fn ->
-          case chat_sync(agent_id, contextualized_message) do
-            {:ok, response} ->
-              # Send to all response targets (may be one or many)
-              Enum.each(response_targets, fn target_id ->
-                send_to(agent_id, target_id, response)
-              end)
-            {:error, reason} ->
-              Logger.warning("Agent #{agent_id} failed to respond: #{inspect(reason)}")
+          try do
+            case chat_sync(agent_id, contextualized_message) do
+              {:ok, response} ->
+                # Send to all response targets (may be one or many)
+                Enum.each(response_targets, fn target_id ->
+                  send_to(agent_id, target_id, response)
+                end)
+              {:error, reason} ->
+                Logger.warning("Agent #{agent_id} failed to respond: #{inspect(reason)}")
+            end
+          catch
+            :exit, {:noproc, _} ->
+              Logger.warning("Agent #{agent_id} terminated before task completed")
+            :exit, reason ->
+              Logger.warning("Agent #{agent_id} task exited: #{inspect(reason)}")
           end
         end)
 

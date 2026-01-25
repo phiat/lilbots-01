@@ -151,15 +151,25 @@ defmodule Lilbots.Names do
     {:error, "Cannot generate more than #{@max_names} names at once"}
   end
 
+  @max_attempts 1000
+
   defp generate_unique(0, _seen), do: []
 
   defp generate_unique(remaining, seen) do
+    generate_unique(remaining, seen, 0)
+  end
+
+  defp generate_unique(_remaining, _seen, attempts) when attempts >= @max_attempts do
+    raise RuntimeError, "Unable to generate unique name after #{@max_attempts} attempts. Name space exhausted."
+  end
+
+  defp generate_unique(remaining, seen, attempts) do
     name = generate()
 
     if MapSet.member?(seen, name) do
-      generate_unique(remaining, seen)
+      generate_unique(remaining, seen, attempts + 1)
     else
-      [name | generate_unique(remaining - 1, MapSet.put(seen, name))]
+      [name | generate_unique(remaining - 1, MapSet.put(seen, name), 0)]
     end
   end
 

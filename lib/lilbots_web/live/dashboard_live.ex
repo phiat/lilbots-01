@@ -603,7 +603,7 @@ defmodule LilbotsWeb.DashboardLive do
                 <h1 class="text-xl md:text-2xl font-bold tracking-tight gradient-text terminal-flicker">
                   LILBOTS
                 </h1>
-                <p class="text-xs text-gray-500 font-mono tracking-wider hidden sm:block">
+                <p class="text-xs text-gray-400 font-mono tracking-wider hidden sm:block">
                   MULTI-AGENT CONTROL SYSTEM v1.0
                 </p>
               </div>
@@ -612,10 +612,10 @@ defmodule LilbotsWeb.DashboardLive do
           
     <!-- Connection Status -->
           <div class="flex items-center gap-4">
-            <div class="hidden md:flex items-center gap-2 text-xs font-mono text-gray-500">
+            <div class="hidden md:flex items-center gap-2 text-xs font-mono text-gray-400">
               <div class="w-2 h-2 rounded-full bg-[#00ff88] connection-pulse"></div>
               <span>CONNECTED</span>
-              <span class="text-gray-600">|</span>
+              <span class="text-gray-400">|</span>
               <span>{format_timestamp(@mounted_at)} UTC</span>
             </div>
             
@@ -643,7 +643,7 @@ defmodule LilbotsWeb.DashboardLive do
         </div>
       </header>
 
-      <div class="max-w-7xl mx-auto px-4 py-6 md:px-6">
+      <main class="max-w-7xl mx-auto px-4 py-6 md:px-6">
         <!-- System Status Bar -->
         <div
           data-tutorial="status-bar"
@@ -652,7 +652,7 @@ defmodule LilbotsWeb.DashboardLive do
           <div class="flex items-center gap-6 flex-wrap">
             <!-- Agent Count -->
             <div class="flex items-center gap-3">
-              <div class="text-xs font-mono text-gray-500 uppercase tracking-wider">Units Online</div>
+              <div class="text-xs font-mono text-gray-400 uppercase tracking-wider">Units Online</div>
               <div class="flex items-center gap-1">
                 <%= for i <- 1..@max_agents do %>
                   <div class={"w-3 h-6 border border-[#2a2a35] " <>
@@ -739,7 +739,7 @@ defmodule LilbotsWeb.DashboardLive do
                 <div class="space-y-5">
                   <!-- Preset Selector -->
                   <div>
-                    <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                    <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
                       Preset Template
                     </label>
                     <select
@@ -756,13 +756,13 @@ defmodule LilbotsWeb.DashboardLive do
                         </optgroup>
                       <% end %>
                     </select>
-                    <p class="text-xs text-gray-600 mt-1 font-mono">
+                    <p class="text-xs text-gray-400 mt-1 font-mono">
                       Select a preset to auto-fill configuration
                     </p>
                   </div>
 
                   <div class="border-t border-[#2a2a35] pt-5">
-                    <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                    <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
                       Designation (Optional)
                     </label>
                     <input
@@ -774,7 +774,7 @@ defmodule LilbotsWeb.DashboardLive do
                     />
                   </div>
                   <div>
-                    <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                    <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
                       Model Architecture
                     </label>
                     <select
@@ -787,7 +787,7 @@ defmodule LilbotsWeb.DashboardLive do
                     </select>
                   </div>
                   <div>
-                    <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                    <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
                       System Directive
                     </label>
                     <textarea
@@ -798,7 +798,7 @@ defmodule LilbotsWeb.DashboardLive do
                     ><%= @new_agent.system_prompt %></textarea>
                   </div>
                   <div>
-                    <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                    <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
                       Entropy Level: <span class="text-[#ffaa00]">{@new_agent.temperature}</span>
                     </label>
                     <div class="relative">
@@ -811,7 +811,7 @@ defmodule LilbotsWeb.DashboardLive do
                         value={@new_agent.temperature}
                         class="w-full h-2 bg-[#2a2a35] rounded-none appearance-none cursor-pointer accent-[#00ffff]"
                       />
-                      <div class="flex justify-between text-xs font-mono text-gray-600 mt-1">
+                      <div class="flex justify-between text-xs font-mono text-gray-400 mt-1">
                         <span>DETERMINISTIC</span>
                         <span>CREATIVE</span>
                       </div>
@@ -842,11 +842,11 @@ defmodule LilbotsWeb.DashboardLive do
           <!-- Agent Grid -->
           <div data-tutorial="agent-grid" class="lg:col-span-2 space-y-4">
             <div class="flex items-center justify-between">
-              <h2 class="text-sm font-mono text-gray-500 uppercase tracking-wider flex items-center gap-2">
+              <h2 class="text-sm font-mono text-gray-400 uppercase tracking-wider flex items-center gap-2">
                 <span class="w-2 h-2 bg-[#00ffff]"></span> ACTIVE UNITS
               </h2>
               <div class="flex items-center gap-3">
-                <span class="text-xs font-mono text-gray-600">
+                <span class="text-xs font-mono text-gray-400">
                   GRID VIEW // {length(@agents)} LOADED
                   <%= if length(get_unique_connections(@agents)) > 0 do %>
                     | WIRES: {length(get_unique_connections(@agents))}
@@ -934,11 +934,11 @@ defmodule LilbotsWeb.DashboardLive do
                   <div class="mb-3 p-2 bg-[#0a0a0f] border border-[#2a2a35]">
                     <div class="grid grid-cols-2 gap-2 text-xs font-mono">
                       <div>
-                        <span class="text-gray-600">ID:</span>
+                        <span class="text-gray-400">ID:</span>
                         <span class="text-gray-400 ml-1">{truncate_id(agent.id)}</span>
                       </div>
                       <div>
-                        <span class="text-gray-600">STATUS:</span>
+                        <span class="text-gray-400">STATUS:</span>
                         <span class={"ml-1 " <>
                           case agent.status do
                             :idle -> "text-[#00ff88]"
@@ -951,11 +951,11 @@ defmodule LilbotsWeb.DashboardLive do
                         </span>
                       </div>
                       <div>
-                        <span class="text-gray-600">TEMP:</span>
+                        <span class="text-gray-400">TEMP:</span>
                         <span class="text-gray-400 ml-1">{agent.temperature}</span>
                       </div>
                       <div>
-                        <span class="text-gray-600">MSGS:</span>
+                        <span class="text-gray-400">MSGS:</span>
                         <span class="text-gray-400 ml-1">{length(agent.messages || [])}</span>
                       </div>
                     </div>
@@ -971,7 +971,7 @@ defmodule LilbotsWeb.DashboardLive do
                                                                        ) > 300, do: "..."}
                       </div>
                     <% else %>
-                      <div class="text-sm text-gray-600 italic font-mono">
+                      <div class="text-sm text-gray-400 italic font-mono">
                         // Awaiting input...
                       </div>
                     <% end %>
@@ -994,7 +994,7 @@ defmodule LilbotsWeb.DashboardLive do
                                   <span class={"transform inline-block transition-transform " <> if is_expanded, do: "rotate-90", else: ""}>▶</span>
                                   OUTPUT
                                 </div>
-                                <span class="text-[10px] text-gray-600 font-mono">
+                                <span class="text-[10px] text-gray-400 font-mono">
                                   {String.length(resp)} chars
                                 </span>
                               </div>
@@ -1024,8 +1024,8 @@ defmodule LilbotsWeb.DashboardLive do
                   <div class="w-16 h-16 mx-auto mb-4 border-2 border-dashed border-[#2a2a35] flex items-center justify-center">
                     <div class="w-6 h-6 border-2 border-[#00ffff]/30"></div>
                   </div>
-                  <p class="text-gray-500 font-mono mb-2">NO UNITS DEPLOYED</p>
-                  <p class="text-xs text-gray-600 font-mono">
+                  <p class="text-gray-400 font-mono mb-2">NO UNITS DEPLOYED</p>
+                  <p class="text-xs text-gray-400 font-mono">
                     Initialize agents using [+] QUICK SPAWN or [+] CONFIG NEW
                   </p>
                 </div>
@@ -1033,6 +1033,11 @@ defmodule LilbotsWeb.DashboardLive do
             </div>
             </div> <!-- end relative wire container -->
           </div>
+
+    <!-- Mobile Sidebar Backdrop -->
+          <%= if @sidebar_open do %>
+            <div class="fixed inset-0 bg-black/50 z-40 lg:hidden" phx-click="toggle_sidebar"></div>
+          <% end %>
 
     <!-- Sidebar -->
           <div class={"lg:block space-y-6 " <>
@@ -1070,14 +1075,14 @@ defmodule LilbotsWeb.DashboardLive do
                   
     <!-- Agent ID Display -->
                   <div class="mb-4 p-2 bg-[#0a0a0f] border border-[#2a2a35]">
-                    <div class="text-xs font-mono text-gray-600 mb-1">UNIT ID</div>
+                    <div class="text-xs font-mono text-gray-400 mb-1">UNIT ID</div>
                     <div class="text-xs font-mono text-[#00ffff] break-all">{agent.id}</div>
                   </div>
 
                   <form phx-change="update_agent">
                     <div class="space-y-4">
                       <div>
-                        <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                        <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
                           Designation
                         </label>
                         <input
@@ -1088,7 +1093,7 @@ defmodule LilbotsWeb.DashboardLive do
                         />
                       </div>
                       <div>
-                        <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                        <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
                           Model
                         </label>
                         <select
@@ -1103,7 +1108,7 @@ defmodule LilbotsWeb.DashboardLive do
                       <!-- Group Selector -->
                       <% agent_group = Fleet.get_agent_group(@fleet_config, agent.id) %>
                       <div>
-                        <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                        <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
                           Group
                         </label>
                         <form phx-change="assign_agent_group">
@@ -1128,12 +1133,12 @@ defmodule LilbotsWeb.DashboardLive do
                           <% end %>
                           </select>
                         </form>
-                        <p class="text-xs text-gray-600 mt-1 font-mono">
+                        <p class="text-xs text-gray-400 mt-1 font-mono">
                           Assign to a group for shared prompts
                         </p>
                       </div>
                       <div>
-                        <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                        <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
                           System Directive
                         </label>
                         <textarea
@@ -1143,7 +1148,7 @@ defmodule LilbotsWeb.DashboardLive do
                         ><%= agent.system_prompt %></textarea>
                       </div>
                       <div>
-                        <label class="block text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                        <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
                           Entropy: <span class="text-[#ffaa00]">{agent.temperature}</span>
                         </label>
                         <input
@@ -1208,7 +1213,7 @@ defmodule LilbotsWeb.DashboardLive do
                       <span class="w-1.5 h-1.5 bg-[#ff66aa]"></span>
                       CONNECTIONS
                     </h4>
-                    <div class="text-xs text-gray-500 mb-3 font-mono">
+                    <div class="text-xs text-gray-400 mb-3 font-mono">
                       Depth: {agent.conversation_depth}/10
                       <button
                         phx-click="reset_conversation_depth"
@@ -1220,8 +1225,9 @@ defmodule LilbotsWeb.DashboardLive do
                     </div>
                     <!-- Topology Selector -->
                     <div class="mb-3 flex items-center gap-2">
-                      <span class="text-xs text-gray-500 font-mono">TOPOLOGY:</span>
+                      <label for={"topology-#{agent.id}"} class="text-xs text-gray-400 font-mono">TOPOLOGY:</label>
                       <select
+                        id={"topology-#{agent.id}"}
                         phx-change="set_agent_topology"
                         phx-value-id={agent.id}
                         name="topology"
@@ -1264,7 +1270,7 @@ defmodule LilbotsWeb.DashboardLive do
                       <% end %>
                     </div>
                     <%= if length(agent.connections) > 0 do %>
-                      <div class="mt-3 text-xs font-mono text-gray-500">
+                      <div class="mt-3 text-xs font-mono text-gray-400">
                         Connected to {length(agent.connections)} agent{if length(agent.connections) != 1, do: "s"}
                       </div>
                     <% end %>
@@ -1278,13 +1284,13 @@ defmodule LilbotsWeb.DashboardLive do
               <h2 class="text-sm font-mono text-[#aa66ff] uppercase tracking-wider flex items-center gap-2 mb-4">
                 <span class="w-2 h-2 bg-[#aa66ff]"></span> FLEET CONFIG
               </h2>
-              <p class="text-xs text-gray-500 mb-4 font-mono">
+              <p class="text-xs text-gray-400 mb-4 font-mono">
                 Global prompt prefix applied to all agents.
               </p>
               
     <!-- Fleet Prompt Toggle -->
               <div class="flex items-center justify-between mb-3">
-                <label class="text-xs font-mono text-gray-500 uppercase tracking-wider">
+                <label class="text-xs font-mono text-gray-400 uppercase tracking-wider">
                   Fleet Prompt
                 </label>
                 <button
@@ -1313,7 +1319,7 @@ defmodule LilbotsWeb.DashboardLive do
               <% active_groups = Fleet.active_groups(@fleet_config) %>
               <%= if length(active_groups) > 0 do %>
                 <div class="mt-4 pt-3 border-t border-[#2a2a35]">
-                  <div class="text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                  <div class="text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
                     Active Groups
                   </div>
                   <div class="flex flex-wrap gap-2">
@@ -1361,7 +1367,7 @@ defmodule LilbotsWeb.DashboardLive do
               <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider flex items-center gap-2 mb-4">
                 <span class="w-2 h-2 bg-[#00ffff]"></span> BROADCAST COMMAND
               </h2>
-              <p class="text-xs text-gray-500 mb-4 font-mono">
+              <p class="text-xs text-gray-400 mb-4 font-mono">
                 Transmit directive to all active units simultaneously.
               </p>
               <form phx-submit="run_step">
@@ -1411,29 +1417,29 @@ defmodule LilbotsWeb.DashboardLive do
               </h2>
               <div class="space-y-3">
                 <div class="flex justify-between items-center py-2 border-b border-[#2a2a35]">
-                  <span class="text-xs font-mono text-gray-500">UNITS ACTIVE</span>
+                  <span class="text-xs font-mono text-gray-400">UNITS ACTIVE</span>
                   <span class="text-sm font-mono text-[#00ffff]">{length(@agents)}</span>
                 </div>
                 <div class="flex justify-between items-center py-2 border-b border-[#2a2a35]">
-                  <span class="text-xs font-mono text-gray-500">IDLE</span>
+                  <span class="text-xs font-mono text-gray-400">IDLE</span>
                   <span class="text-sm font-mono text-[#00ff88]">
                     {Enum.count(@agents, &(&1.status == :idle))}
                   </span>
                 </div>
                 <div class="flex justify-between items-center py-2 border-b border-[#2a2a35]">
-                  <span class="text-xs font-mono text-gray-500">PROCESSING</span>
+                  <span class="text-xs font-mono text-gray-400">PROCESSING</span>
                   <span class="text-sm font-mono text-[#ffaa00]">
                     {Enum.count(@agents, &(&1.status == :thinking))}
                   </span>
                 </div>
                 <div class="flex justify-between items-center py-2 border-b border-[#2a2a35]">
-                  <span class="text-xs font-mono text-gray-500">ERRORS</span>
+                  <span class="text-xs font-mono text-gray-400">ERRORS</span>
                   <span class="text-sm font-mono text-[#ff4444]">
                     {Enum.count(@agents, &(&1.status == :error))}
                   </span>
                 </div>
                 <div class="flex justify-between items-center py-2">
-                  <span class="text-xs font-mono text-gray-500">CAPACITY</span>
+                  <span class="text-xs font-mono text-gray-400">CAPACITY</span>
                   <div class="flex items-center gap-2">
                     <div class="w-24 h-2 bg-[#2a2a35]">
                       <div
@@ -1461,7 +1467,7 @@ defmodule LilbotsWeb.DashboardLive do
                 <h2 class="text-lg font-mono text-[#00ff88] uppercase tracking-wider flex items-center gap-2">
                   <span class="w-3 h-3 bg-[#00ff88]"></span> RESULTS PANEL
                 </h2>
-                <span class="text-xs font-mono text-gray-500">
+                <span class="text-xs font-mono text-gray-400">
                   {map_size(@step_results)} RESPONSE{if map_size(@step_results) != 1, do: "S"}
                 </span>
               </div>
@@ -1476,7 +1482,7 @@ defmodule LilbotsWeb.DashboardLive do
     <!-- Command Display -->
             <%= if @last_step_message do %>
               <div class="mb-6 p-4 bg-[#0a0a0f] border-l-4 border-[#00ffff]">
-                <div class="text-xs font-mono text-gray-500 uppercase tracking-wider mb-2">
+                <div class="text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
                   COMMAND EXECUTED
                 </div>
                 <div class="text-sm font-mono text-[#00ffff]">{@last_step_message}</div>
@@ -1500,13 +1506,13 @@ defmodule LilbotsWeb.DashboardLive do
                           </span>
                           <span class="font-bold text-gray-100">{agent.name}</span>
                         </div>
-                        <span class="text-xs font-mono text-gray-500">{truncate_id(agent.id)}</span>
+                        <span class="text-xs font-mono text-gray-400">{truncate_id(agent.id)}</span>
                         <span class="text-xs font-mono text-[#00ffff]/70">{agent.model}</span>
                       </div>
                       <div class="flex items-center gap-3">
                         <!-- Response Time -->
-                        <div class="text-xs font-mono text-gray-500">
-                          <span class="text-gray-600">TIME:</span>
+                        <div class="text-xs font-mono text-gray-400">
+                          <span class="text-gray-400">TIME:</span>
                           <span class="text-[#ffaa00] ml-1">
                             {format_response_time(@step_timings[agent.id])}
                           </span>
@@ -1551,14 +1557,14 @@ defmodule LilbotsWeb.DashboardLive do
         
     <!-- Footer -->
         <footer class="mt-12 py-4 border-t border-[#2a2a35] text-center space-y-1">
-          <p class="text-xs font-mono text-gray-600">
+          <p class="text-xs font-mono text-gray-400">
             LILBOTS CONTROL SYSTEM // PHOENIX LIVEVIEW // ELIXIR OTP
           </p>
-          <p class="text-xs font-mono text-gray-700">
+          <p class="text-xs font-mono text-gray-400">
             BUILD: <span class="text-[#00ffff]/50">{@build_timestamp}</span>
           </p>
         </footer>
-      </div>
+      </main>
       
     <!-- Tutorial Modal -->
       <%= if @show_tutorial do %>
@@ -1715,7 +1721,7 @@ defmodule LilbotsWeb.DashboardLive do
                   <% end %>
                 </div>
                 <div>
-                  <div class="text-xs font-mono text-gray-500 uppercase tracking-wider">
+                  <div class="text-xs font-mono text-gray-400 uppercase tracking-wider">
                     MISSION BRIEFING // STEP {@tutorial_step}/{length(@tutorial_steps)}
                   </div>
                   <h2 class="text-lg font-bold text-[#ffaa00] font-mono tracking-wide">
@@ -1746,6 +1752,7 @@ defmodule LilbotsWeb.DashboardLive do
                   <button
                     phx-click="tutorial_goto"
                     phx-value-step={step.id}
+                    aria-label={"Go to tutorial step #{step.id}"}
                     class={"w-3 h-3 border transition-all duration-200 " <>
                       cond do
                         step.id == @tutorial_step -> "bg-[#ffaa00] border-[#ffaa00] scale-125"
