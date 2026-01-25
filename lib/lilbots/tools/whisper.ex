@@ -14,10 +14,15 @@ defmodule Lilbots.Tools.Whisper do
 
   @doc """
   Initialize the ETS table for whispers.
+  Thread-safe: handles concurrent initialization attempts.
   """
   def init do
-    if :ets.whereis(@table) == :undefined do
+    try do
       :ets.new(@table, [:named_table, :public, :bag])
+    rescue
+      ArgumentError ->
+        # Table already exists, which is fine
+        :ok
     end
 
     :ok
