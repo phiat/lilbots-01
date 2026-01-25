@@ -4,7 +4,7 @@ Tools and capabilities that AI agents can use during Lilbots interactions. These
 
 ---
 
-## Currently Implemented (16 tools)
+## Currently Implemented (19 tools)
 
 | Tool | Category | Status |
 |------|----------|--------|
@@ -24,6 +24,9 @@ Tools and capabilities that AI agents can use during Lilbots interactions. These
 | `get_score` | Memory/State | Implemented |
 | `leaderboard` | Memory/State | Implemented |
 | `whisper` | Communication | Implemented (private messages to specific roles) |
+| `create_poll` | Voting/Consensus | Implemented |
+| `cast_vote` | Voting/Consensus | Implemented |
+| `poll_results` | Voting/Consensus | Implemented |
 
 ---
 

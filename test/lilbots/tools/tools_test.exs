@@ -1,7 +1,7 @@
 defmodule Lilbots.Tools.ToolsTest do
   use ExUnit.Case, async: true
 
-  alias Lilbots.Tools.{Tool, Registry, Executor, Memory, Dice, Timer, Score, Random, Calculator}
+  alias Lilbots.Tools.{Tool, Registry, Executor, Memory, Dice, Timer, Score, Random, Calculator, Vote}
 
   describe "Tool struct" do
     test "creates tool definition" do
@@ -359,6 +359,127 @@ defmodule Lilbots.Tools.ToolsTest do
     end
   end
 
+  describe "Vote tools" do
+    setup do
+      Vote.init()
+      session_id = "vote_test_#{:rand.uniform(10000)}"
+      {:ok, session_id: session_id}
+    end
+
+    test "creates poll and casts vote", %{session_id: session_id} do
+      {:ok, result} =
+        Vote.execute_create(%{
+          "question" => "Best color?",
+          "options" => ["Red", "Blue", "Green"],
+          "_session_id" => session_id
+        })
+
+      assert String.contains?(result, "Poll created")
+      assert String.contains?(result, "Best color?")
+
+      # Extract poll_id from result
+      [_, poll_id] = Regex.run(~r/Poll created: (\w+)/, result)
+
+      # Cast a vote
+      {:ok, vote_result} =
+        Vote.execute_vote(%{
+          "poll_id" => poll_id,
+          "choice" => "Blue",
+          "_session_id" => session_id,
+          "_agent_id" => "agent1"
+        })
+
+      assert String.contains?(vote_result, "Vote recorded")
+      assert String.contains?(vote_result, "Blue")
+    end
+
+    test "prevents duplicate votes", %{session_id: session_id} do
+      {:ok, result} =
+        Vote.execute_create(%{
+          "question" => "Test poll",
+          "options" => ["A", "B"],
+          "_session_id" => session_id
+        })
+
+      [_, poll_id] = Regex.run(~r/Poll created: (\w+)/, result)
+
+      {:ok, _} =
+        Vote.execute_vote(%{
+          "poll_id" => poll_id,
+          "choice" => "A",
+          "_session_id" => session_id,
+          "_agent_id" => "voter1"
+        })
+
+      {:error, msg} =
+        Vote.execute_vote(%{
+          "poll_id" => poll_id,
+          "choice" => "B",
+          "_session_id" => session_id,
+          "_agent_id" => "voter1"
+        })
+
+      assert String.contains?(msg, "already voted")
+    end
+
+    test "shows poll results", %{session_id: session_id} do
+      {:ok, result} =
+        Vote.execute_create(%{
+          "question" => "Favorite number?",
+          "options" => ["1", "2", "3"],
+          "_session_id" => session_id
+        })
+
+      [_, poll_id] = Regex.run(~r/Poll created: (\w+)/, result)
+
+      # Cast some votes
+      Vote.execute_vote(%{"poll_id" => poll_id, "choice" => "2", "_session_id" => session_id, "_agent_id" => "a1"})
+      Vote.execute_vote(%{"poll_id" => poll_id, "choice" => "2", "_session_id" => session_id, "_agent_id" => "a2"})
+      Vote.execute_vote(%{"poll_id" => poll_id, "choice" => "1", "_session_id" => session_id, "_agent_id" => "a3"})
+
+      {:ok, results} =
+        Vote.execute_results(%{
+          "poll_id" => poll_id,
+          "_session_id" => session_id
+        })
+
+      assert String.contains?(results, "Favorite number?")
+      assert String.contains?(results, "Total votes: 3")
+      assert String.contains?(results, "Winner: 2")
+    end
+
+    test "rejects invalid choice", %{session_id: session_id} do
+      {:ok, result} =
+        Vote.execute_create(%{
+          "question" => "Pick one",
+          "options" => ["X", "Y"],
+          "_session_id" => session_id
+        })
+
+      [_, poll_id] = Regex.run(~r/Poll created: (\w+)/, result)
+
+      {:error, msg} =
+        Vote.execute_vote(%{
+          "poll_id" => poll_id,
+          "choice" => "Z",
+          "_session_id" => session_id,
+          "_agent_id" => "agent"
+        })
+
+      assert String.contains?(msg, "Invalid choice")
+    end
+
+    test "requires at least 2 options" do
+      {:error, msg} =
+        Vote.execute_create(%{
+          "question" => "Single option",
+          "options" => ["Only one"]
+        })
+
+      assert String.contains?(msg, "at least 2 options")
+    end
+  end
+
   describe "Registry with all tools" do
     test "has all expected tools" do
       tool_ids = Registry.list_ids()
@@ -388,10 +509,15 @@ defmodule Lilbots.Tools.ToolsTest do
 
       # Communication tools
       assert :whisper in tool_ids
+
+      # Voting tools
+      assert :create_poll in tool_ids
+      assert :cast_vote in tool_ids
+      assert :poll_results in tool_ids
     end
 
-    test "total tool count is 16" do
-      assert length(Registry.all()) == 16
+    test "total tool count is 19" do
+      assert length(Registry.all()) == 19
     end
   end
 end

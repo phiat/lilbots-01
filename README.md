@@ -103,7 +103,7 @@ See [docs/meta-presets.md](docs/meta-presets.md) for detailed pattern documentat
 
 ## Agent Tools
 
-16 tools implemented for agent capabilities:
+19 tools implemented for agent capabilities:
 
 | Tool | Description |
 |------|-------------|
@@ -117,6 +117,7 @@ See [docs/meta-presets.md](docs/meta-presets.md) for detailed pattern documentat
 | `buzzer` | Buzz in for trivia/quiz games |
 | `add_score` / `get_score` / `leaderboard` | Scoring system for games |
 | `whisper` | Send private messages to specific roles (for hidden information games) |
+| `create_poll` / `cast_vote` / `poll_results` | Voting and polling for multi-agent decisions |
 
 See [docs/agent-tools.md](docs/agent-tools.md) for the full catalog and planned tools.
 

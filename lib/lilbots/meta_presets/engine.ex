@@ -209,6 +209,9 @@ defmodule Lilbots.MetaPresets.Engine do
     # Clean up scores for this session (game_id = session_id)
     Lilbots.Tools.Score.reset_game(session_id)
 
+    # Clean up polls for this session
+    Lilbots.Tools.Vote.clear_session(session_id)
+
     # Clean up timers - timers are keyed by agent_id, not session_id
     # So we clean up timers for all agents in this session
     state.role_assignments
