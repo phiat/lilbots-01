@@ -12,8 +12,9 @@
 
 ```bash
 make help          # Show all commands
-make server-log    # Start server with logging (background)
-make restart-log   # Restart with fresh logs
+make server        # Start server (background, logs to /tmp/lilbots.log)
+make server-fg     # Start server (foreground)
+make restart       # Stop and start server fresh
 make logs          # Tail server logs
 make stop          # Stop server
 make status        # Check server status
@@ -22,6 +23,7 @@ make test-engine   # Run meta preset engine tests
 make test-e2e      # Run Playwright tests
 make debate        # Run CLI debate
 make telephone     # Run CLI telephone game
+make trivia        # Run CLI trivia game
 ```
 
 ## Key Files
@@ -36,7 +38,7 @@ make telephone     # Run CLI telephone game
 
 - Agents use `restart: :temporary` so they don't respawn when stopped
 - Sequential IDs (a001, a002...) for stable ordering
-- Logs go to `/tmp/lilbots.log` when using `make server-log` or `make restart-log`
+- Logs go to `/tmp/lilbots.log` when using `make server` or `make restart`
 - 4 agents spawn on startup with `groq/compound-mini` as default model
 - Dynamic date context injected into all system prompts at chat time
 - `.env` file auto-loaded via dotenvy (no need to source manually)
