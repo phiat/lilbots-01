@@ -1,5 +1,11 @@
 # Claude Instructions for Lilbots
 
+## Makefile Maintenance
+
+- Review and update Makefile to incorporate bash/cli commands and args for re-use
+- Any long or messy or complicated commands that have recently run multiple times are eligible
+- Check `make help` for available commands before writing raw bash
+
 ## Development Commands
 
 **Always use the Makefile for common operations. Never write raw bash commands for these tasks.**

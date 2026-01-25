@@ -94,22 +94,30 @@ Structured patterns for multi-agent interactions:
 | Pattern | Topology | Description |
 |---------|----------|-------------|
 | **Debate** | Broadcast | Pro vs Con with moderator and adjudicator (4 agents) |
+| **Trivia** | Broadcast | Quiz show with host and contestants using buzzer/scoring tools |
 | **Telephone** | Chain | Message transforms through 3-10 sequential agents |
 | **Telephone (Lossy)** | Chain | Each agent summarizes, causing information loss |
 | **Telephone (Creative)** | Chain | Each agent embellishes and adds details |
 
 See [docs/meta-presets.md](docs/meta-presets.md) for detailed pattern documentation.
 
-## Agent Tools (Planned)
+## Agent Tools
 
-70+ tools across 10 categories for agent capabilities:
-- Information (search, calculate, fact-check)
-- Memory & State (scratchpad, scores, facts)
-- Communication (private message, broadcast, whisper)
-- Voting & Consensus (polls, ranked choice)
-- Game mechanics (dice, timers, buzzers)
+14 tools implemented for agent capabilities:
 
-See [docs/agent-tools.md](docs/agent-tools.md) for the full catalog.
+| Tool | Description |
+|------|-------------|
+| `web_search` | Search the web for information |
+| `memory_save` / `memory_recall` | Persistent memory across conversations |
+| `dice` | Roll dice with standard notation (d20, 2d6+3) |
+| `coin_flip` | Flip a coin |
+| `pick_random` | Pick random item from a list |
+| `timer_start` / `timer_check` | Countdown timers for timed challenges |
+| `buzzer` | Buzz in for trivia/quiz games |
+| `add_score` / `get_score` / `leaderboard` | Scoring system for games |
+| `get_time` | Get current date/time |
+
+See [docs/agent-tools.md](docs/agent-tools.md) for the full catalog and planned tools.
 
 ## Configuration
 
@@ -162,7 +170,7 @@ lilbots/
 │   │   ├── application.ex        # OTP application + TaskSupervisor
 │   │   ├── fleet.ex              # Fleet/group configuration
 │   │   ├── llm.ex                # LLM API client
-│   │   ├── names.ex              # Random name generator
+│   │   ├── names.ex              # Random name generator (samurai, birds, wines, colors, states, tribes)
 │   │   ├── orchestrator.ex       # Multi-agent coordination
 │   │   ├── presets.ex            # Agent personalities
 │   │   └── meta_presets/
