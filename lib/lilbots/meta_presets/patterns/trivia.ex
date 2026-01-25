@@ -85,6 +85,9 @@ defmodule Lilbots.MetaPresets.Patterns.Trivia do
       Topic: "{{topic}}"
       Your role: Host
 
+      Today's contestants:
+      {{participants}}
+
       Welcome to the trivia game! You are the host.
 
       IMPORTANT: You have access to these tools - USE THEM:
@@ -93,7 +96,7 @@ defmodule Lilbots.MetaPresets.Patterns.Trivia do
       - `pick_random` to select question categories
 
       Your tasks for the introduction:
-      1. Welcome the contestants enthusiastically
+      1. Welcome each contestant BY NAME with enthusiasm
       2. Explain the rules: #{@rounds} rounds, #{@points_correct} points per correct answer
       3. Use `pick_random` with options ["Science", "History", "Pop Culture", "Geography", "Sports"] to pick today's category theme
       4. Build excitement!
@@ -124,6 +127,9 @@ defmodule Lilbots.MetaPresets.Patterns.Trivia do
       Topic theme: "{{topic}}"
       Your role: Host
 
+      Contestants:
+      {{participants}}
+
       Ask a trivia question for round #{round_num} of #{@rounds}.
 
       Guidelines:
@@ -131,9 +137,9 @@ defmodule Lilbots.MetaPresets.Patterns.Trivia do
       - Make it challenging but fair
       - Vary difficulty (this is round #{round_num}/#{@rounds})
       - State the question clearly
-      - Remind contestants to BUZZ IN using the `buzzer` tool
+      - Address the contestants and remind them to BUZZ IN using the `buzzer` tool
 
-      Format: "Question #{round_num}: [Your question here]. Contestants, buzz in when ready!"
+      Format: "Question #{round_num}: [Your question here]. [Contestant names], buzz in when ready!"
       """
     }
   end
@@ -197,16 +203,19 @@ defmodule Lilbots.MetaPresets.Patterns.Trivia do
       TRIVIA GAME - RULING (Round #{round_num})
       Your role: Host
 
+      Contestants in this game:
+      {{participants}}
+
       Review the contestant responses:
       {{transcript}}
 
       Your tasks:
       1. Determine who buzzed in first (check for "BUZZ!" in responses)
       2. Evaluate their answer - was it correct?
-      3. Use `add_score` tool to award points:
+      3. Use `add_score` tool to award points to the contestant BY NAME:
          - Correct answer: #{@points_correct} points
          - Wrong answer: 0 points (another contestant can steal for #{@points_steal})
-      4. Announce if correct or incorrect with enthusiasm
+      4. Announce if correct or incorrect with enthusiasm, addressing them by name
       5. If wrong, give the correct answer
       6. Use `leaderboard` to show current standings
 
@@ -226,14 +235,17 @@ defmodule Lilbots.MetaPresets.Patterns.Trivia do
       TRIVIA GAME - FINALE
       Your role: Host
 
+      Today's contestants:
+      {{participants}}
+
       The game is complete! Here's the full transcript:
       {{transcript}}
 
       Your tasks:
       1. Use `leaderboard` to display final standings
-      2. Announce the WINNER with fanfare!
+      2. Announce the WINNER BY NAME with fanfare!
       3. Highlight memorable moments from the game
-      4. Thank the contestants
+      4. Thank each contestant BY NAME for playing
       5. Sign off with energy
 
       Make it a memorable finale!
