@@ -16,6 +16,7 @@ defmodule Lilbots.Tools.Registry do
     Random,
     Rhyme,
     Score,
+    TicTacToeBoard,
     Timer,
     Vote,
     WebSearch,
@@ -61,7 +62,11 @@ defmodule Lilbots.Tools.Registry do
       Rhyme.check_definition(),
       CodenamesBoard.generate_definition(),
       CodenamesBoard.reveal_definition(),
-      CodenamesBoard.view_definition()
+      CodenamesBoard.view_definition(),
+      # Tic-Tac-Toe tools
+      TicTacToeBoard.generate_definition(),
+      TicTacToeBoard.move_definition(),
+      TicTacToeBoard.view_definition()
     ]
   end
 

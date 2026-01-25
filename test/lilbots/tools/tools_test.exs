@@ -516,9 +516,9 @@ defmodule Lilbots.Tools.ToolsTest do
       assert :poll_results in tool_ids
     end
 
-    test "total tool count is 27" do
-      # 19 original + 8 word game tools
-      assert length(Registry.all()) == 27
+    test "total tool count is 30" do
+      # 19 original + 8 word game tools + 3 tic-tac-toe tools
+      assert length(Registry.all()) == 30
     end
   end
 end

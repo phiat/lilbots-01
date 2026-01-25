@@ -774,6 +774,7 @@ defmodule LilbotsWeb.MetaPresetLive do
 
   # Detect game type from preset for board rendering
   defp detect_game_type(%{id: :codenames}), do: :codenames
+  defp detect_game_type(%{id: :tic_tac_toe}), do: :tic_tac_toe
   defp detect_game_type(_), do: nil
 
   # Get agent by ID from list

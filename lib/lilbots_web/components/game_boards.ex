@@ -25,6 +25,7 @@ defmodule LilbotsWeb.Components.GameBoards do
   end
 
   defp render_board(%{game_type: :codenames} = assigns), do: codenames_board(assigns)
+  defp render_board(%{game_type: :tic_tac_toe} = assigns), do: tic_tac_toe_board(assigns)
   defp render_board(assigns), do: text_board(assigns)
 
   # ── Codenames (5x5 word grid) ──
@@ -89,6 +90,50 @@ defmodule LilbotsWeb.Components.GameBoards do
 
       true ->
         "bg-[#111118] border-[#2a2a35]"
+    end
+  end
+
+  # ── Tic-Tac-Toe (3x3 grid) ──
+
+  attr :board, :map, required: true
+
+  def tic_tac_toe_board(assigns) do
+    ~H"""
+    <div class="space-y-2">
+      <div class="grid grid-cols-3 gap-1 max-w-[200px] mx-auto">
+        <%= for {cell, idx} <- Enum.with_index(@board.grid) do %>
+          <div class={[
+            "aspect-square flex items-center justify-center border-2 font-mono text-3xl font-bold transition-all duration-300",
+            ttt_cell_class(cell)
+          ]}>
+            <%= case cell do %>
+              <% :x -> %><span class="text-[#00ffff]">X</span>
+              <% :o -> %><span class="text-[#ff66aa]">O</span>
+              <% nil -> %><span class="text-gray-700 text-sm">{idx + 1}</span>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+      <div class="text-center font-mono text-xs">
+        <%= case @board.status do %>
+          <% :in_progress -> %>
+            <span class="text-[#ffaa00]">
+              {String.upcase(to_string(@board.current_turn))}'s turn
+            </span>
+          <% :x_wins -> %><span class="text-[#00ffff] font-bold">X WINS!</span>
+          <% :o_wins -> %><span class="text-[#ff66aa] font-bold">O WINS!</span>
+          <% :draw -> %><span class="text-gray-400">DRAW</span>
+        <% end %>
+      </div>
+    </div>
+    """
+  end
+
+  defp ttt_cell_class(cell) do
+    case cell do
+      :x -> "bg-[#00ffff]/10 border-[#00ffff]/50"
+      :o -> "bg-[#ff66aa]/10 border-[#ff66aa]/50"
+      nil -> "bg-[#111118] border-[#2a2a35]"
     end
   end
 

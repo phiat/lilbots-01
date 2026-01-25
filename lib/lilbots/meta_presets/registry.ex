@@ -12,6 +12,7 @@ defmodule Lilbots.MetaPresets.Registry do
     RhymeBattle,
     Taboo,
     Telephone,
+    TicTacToe,
     Trivia,
     WordChain,
     WritersRoom
@@ -27,6 +28,7 @@ defmodule Lilbots.MetaPresets.Registry do
     telephone: &Telephone.definition/0,
     telephone_lossy: &Telephone.lossy_variant/0,
     telephone_creative: &Telephone.creative_variant/0,
+    tic_tac_toe: &TicTacToe.definition/0,
     trivia: &Trivia.definition/0,
     word_chain: &WordChain.definition/0,
     writers_room: &WritersRoom.definition/0

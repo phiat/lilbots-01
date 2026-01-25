@@ -1,7 +1,7 @@
 defmodule Lilbots.Tools.WordGamesToolsTest do
   use ExUnit.Case, async: true
 
-  alias Lilbots.Tools.{ForbiddenWords, WordTracker, Rhyme, CodenamesBoard}
+  alias Lilbots.Tools.{ForbiddenWords, WordTracker, Rhyme, CodenamesBoard, TicTacToeBoard}
 
   describe "ForbiddenWords tool" do
     setup do
@@ -264,12 +264,18 @@ defmodule Lilbots.Tools.WordGamesToolsTest do
       CodenamesBoard.execute_generate(%{"_session_id" => session_id})
 
       {:ok, board} = CodenamesBoard.get_board(session_id)
-      first_word = hd(hd(board.grid)).word
 
-      {:ok, _} = CodenamesBoard.execute_reveal(%{"word" => first_word, "_session_id" => session_id})
+      # Pick a non-assassin word to avoid ending the game on first reveal
+      safe_word =
+        board.grid
+        |> List.flatten()
+        |> Enum.find(fn cell -> cell.team != :assassin end)
+        |> Map.get(:word)
+
+      {:ok, _} = CodenamesBoard.execute_reveal(%{"word" => safe_word, "_session_id" => session_id})
 
       {:error, msg} =
-        CodenamesBoard.execute_reveal(%{"word" => first_word, "_session_id" => session_id})
+        CodenamesBoard.execute_reveal(%{"word" => safe_word, "_session_id" => session_id})
 
       assert String.contains?(msg, "already been revealed")
     end
@@ -344,6 +350,189 @@ defmodule Lilbots.Tools.WordGamesToolsTest do
     end
   end
 
+  describe "TicTacToeBoard tool" do
+    setup do
+      TicTacToeBoard.init()
+      session_id = "ttt_test_#{:rand.uniform(10000)}"
+      TicTacToeBoard.clear_session(session_id)
+      {:ok, session_id: session_id}
+    end
+
+    test "generates empty board", %{session_id: session_id} do
+      {:ok, result} =
+        TicTacToeBoard.execute_generate(%{"_session_id" => session_id})
+
+      assert String.contains?(result, "X goes first")
+
+      {:ok, board} = TicTacToeBoard.get_board(session_id)
+      assert board.current_turn == :x
+      assert board.status == :in_progress
+      assert board.move_count == 0
+      assert length(board.grid) == 9
+      assert Enum.all?(board.grid, &is_nil/1)
+    end
+
+    test "makes valid move", %{session_id: session_id} do
+      TicTacToeBoard.execute_generate(%{"_session_id" => session_id})
+
+      {:ok, result} =
+        TicTacToeBoard.execute_move(%{
+          "position" => 5,
+          "_session_id" => session_id
+        })
+
+      assert String.contains?(result, "X placed at position 5")
+      assert String.contains?(result, "O's turn")
+
+      {:ok, board} = TicTacToeBoard.get_board(session_id)
+      assert Enum.at(board.grid, 4) == :x
+      assert board.current_turn == :o
+      assert board.move_count == 1
+    end
+
+    test "alternates turns", %{session_id: session_id} do
+      TicTacToeBoard.execute_generate(%{"_session_id" => session_id})
+      TicTacToeBoard.execute_move(%{"position" => 1, "_session_id" => session_id})
+      TicTacToeBoard.execute_move(%{"position" => 2, "_session_id" => session_id})
+
+      {:ok, board} = TicTacToeBoard.get_board(session_id)
+      assert Enum.at(board.grid, 0) == :x
+      assert Enum.at(board.grid, 1) == :o
+      assert board.current_turn == :x
+      assert board.move_count == 2
+    end
+
+    test "rejects occupied position", %{session_id: session_id} do
+      TicTacToeBoard.execute_generate(%{"_session_id" => session_id})
+      TicTacToeBoard.execute_move(%{"position" => 5, "_session_id" => session_id})
+
+      {:error, msg} =
+        TicTacToeBoard.execute_move(%{
+          "position" => 5,
+          "_session_id" => session_id
+        })
+
+      assert String.contains?(msg, "already taken")
+    end
+
+    test "rejects out-of-range position", %{session_id: session_id} do
+      TicTacToeBoard.execute_generate(%{"_session_id" => session_id})
+
+      {:error, msg} = TicTacToeBoard.execute_move(%{"position" => 0, "_session_id" => session_id})
+      assert String.contains?(msg, "Invalid position")
+
+      {:error, msg} = TicTacToeBoard.execute_move(%{"position" => 10, "_session_id" => session_id})
+      assert String.contains?(msg, "Invalid position")
+    end
+
+    test "detects X win (row)", %{session_id: session_id} do
+      TicTacToeBoard.execute_generate(%{"_session_id" => session_id})
+      # X: 1, O: 4, X: 2, O: 5, X: 3 (top row)
+      TicTacToeBoard.execute_move(%{"position" => 1, "_session_id" => session_id})
+      TicTacToeBoard.execute_move(%{"position" => 4, "_session_id" => session_id})
+      TicTacToeBoard.execute_move(%{"position" => 2, "_session_id" => session_id})
+      TicTacToeBoard.execute_move(%{"position" => 5, "_session_id" => session_id})
+
+      {:ok, result} =
+        TicTacToeBoard.execute_move(%{"position" => 3, "_session_id" => session_id})
+
+      assert String.contains?(result, "X WINS")
+
+      {:ok, board} = TicTacToeBoard.get_board(session_id)
+      assert board.status == :x_wins
+    end
+
+    test "detects O win (diagonal)", %{session_id: session_id} do
+      TicTacToeBoard.execute_generate(%{"_session_id" => session_id})
+      # X: 2, O: 1, X: 4, O: 5, X: 6, O: 9 (diagonal 1,5,9)
+      TicTacToeBoard.execute_move(%{"position" => 2, "_session_id" => session_id})
+      TicTacToeBoard.execute_move(%{"position" => 1, "_session_id" => session_id})
+      TicTacToeBoard.execute_move(%{"position" => 4, "_session_id" => session_id})
+      TicTacToeBoard.execute_move(%{"position" => 5, "_session_id" => session_id})
+      TicTacToeBoard.execute_move(%{"position" => 6, "_session_id" => session_id})
+
+      {:ok, result} =
+        TicTacToeBoard.execute_move(%{"position" => 9, "_session_id" => session_id})
+
+      assert String.contains?(result, "O WINS")
+
+      {:ok, board} = TicTacToeBoard.get_board(session_id)
+      assert board.status == :o_wins
+    end
+
+    test "detects draw", %{session_id: session_id} do
+      TicTacToeBoard.execute_generate(%{"_session_id" => session_id})
+      # X O X
+      # X X O
+      # O X O
+      TicTacToeBoard.execute_move(%{"position" => 1, "_session_id" => session_id})  # X
+      TicTacToeBoard.execute_move(%{"position" => 2, "_session_id" => session_id})  # O
+      TicTacToeBoard.execute_move(%{"position" => 3, "_session_id" => session_id})  # X
+      TicTacToeBoard.execute_move(%{"position" => 6, "_session_id" => session_id})  # O
+      TicTacToeBoard.execute_move(%{"position" => 4, "_session_id" => session_id})  # X
+      TicTacToeBoard.execute_move(%{"position" => 7, "_session_id" => session_id})  # O
+      TicTacToeBoard.execute_move(%{"position" => 5, "_session_id" => session_id})  # X
+      TicTacToeBoard.execute_move(%{"position" => 9, "_session_id" => session_id})  # O
+
+      {:ok, result} =
+        TicTacToeBoard.execute_move(%{"position" => 8, "_session_id" => session_id})  # X
+
+      assert String.contains?(result, "DRAW")
+
+      {:ok, board} = TicTacToeBoard.get_board(session_id)
+      assert board.status == :draw
+    end
+
+    test "rejects move after game over", %{session_id: session_id} do
+      TicTacToeBoard.execute_generate(%{"_session_id" => session_id})
+      # Quick X win: top row
+      TicTacToeBoard.execute_move(%{"position" => 1, "_session_id" => session_id})
+      TicTacToeBoard.execute_move(%{"position" => 4, "_session_id" => session_id})
+      TicTacToeBoard.execute_move(%{"position" => 2, "_session_id" => session_id})
+      TicTacToeBoard.execute_move(%{"position" => 5, "_session_id" => session_id})
+      TicTacToeBoard.execute_move(%{"position" => 3, "_session_id" => session_id})
+
+      {:error, msg} =
+        TicTacToeBoard.execute_move(%{"position" => 6, "_session_id" => session_id})
+
+      assert String.contains?(msg, "already over")
+    end
+
+    test "views board state", %{session_id: session_id} do
+      TicTacToeBoard.execute_generate(%{"_session_id" => session_id})
+      TicTacToeBoard.execute_move(%{"position" => 5, "_session_id" => session_id})
+
+      {:ok, result} = TicTacToeBoard.execute_view(%{"_session_id" => session_id})
+
+      assert String.contains?(result, "TIC-TAC-TOE")
+      assert String.contains?(result, "X")
+    end
+
+    test "requires board for move", %{session_id: session_id} do
+      other_session = "other_#{session_id}"
+
+      {:error, msg} =
+        TicTacToeBoard.execute_move(%{
+          "position" => 1,
+          "_session_id" => other_session
+        })
+
+      assert String.contains?(msg, "No board exists")
+    end
+
+    test "handles string position parameter", %{session_id: session_id} do
+      TicTacToeBoard.execute_generate(%{"_session_id" => session_id})
+
+      {:ok, result} =
+        TicTacToeBoard.execute_move(%{
+          "position" => "5",
+          "_session_id" => session_id
+        })
+
+      assert String.contains?(result, "X placed at position 5")
+    end
+  end
+
   describe "Registry integration" do
     test "includes all word game tools" do
       tool_ids = Lilbots.Tools.Registry.list_ids()
@@ -356,11 +545,14 @@ defmodule Lilbots.Tools.WordGamesToolsTest do
       assert :generate_board in tool_ids
       assert :reveal_word in tool_ids
       assert :view_board in tool_ids
+      assert :generate_ttt_board in tool_ids
+      assert :ttt_move in tool_ids
+      assert :view_ttt_board in tool_ids
     end
 
-    test "total tool count is 27" do
-      # 19 original + 8 new word game tools
-      assert length(Lilbots.Tools.Registry.all()) == 27
+    test "total tool count is 30" do
+      # 19 original + 8 word game tools + 3 tic-tac-toe tools
+      assert length(Lilbots.Tools.Registry.all()) == 30
     end
   end
 end

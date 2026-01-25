@@ -2,7 +2,7 @@ defmodule Lilbots.MetaPresets.WordGamesTest do
   use ExUnit.Case, async: true
 
   alias Lilbots.MetaPresets.{Registry, MetaPreset}
-  alias Lilbots.MetaPresets.Patterns.{Taboo, WordChain, RhymeBattle, Codenames}
+  alias Lilbots.MetaPresets.Patterns.{Taboo, WordChain, RhymeBattle, Codenames, TicTacToe}
 
   describe "Taboo preset" do
     test "has correct structure" do
@@ -228,6 +228,69 @@ defmodule Lilbots.MetaPresets.WordGamesTest do
     end
   end
 
+  describe "TicTacToe preset" do
+    test "has correct structure" do
+      preset = TicTacToe.definition()
+
+      assert preset.id == :tic_tac_toe
+      assert preset.name == "Tic-Tac-Toe"
+      assert preset.topology == :broadcast
+      assert preset.min_agents == 3
+      assert preset.max_agents == 3
+    end
+
+    test "has all required roles" do
+      preset = TicTacToe.definition()
+      role_ids = Enum.map(preset.roles, & &1.id)
+
+      assert :referee in role_ids
+      assert :player_x in role_ids
+      assert :player_o in role_ids
+    end
+
+    test "referee has board management tools" do
+      preset = TicTacToe.definition()
+      referee = MetaPreset.get_role(preset, :referee)
+
+      assert :generate_ttt_board in referee.tools
+      assert :view_ttt_board in referee.tools
+    end
+
+    test "players have move and view tools" do
+      preset = TicTacToe.definition()
+      player_x = MetaPreset.get_role(preset, :player_x)
+      player_o = MetaPreset.get_role(preset, :player_o)
+
+      assert :ttt_move in player_x.tools
+      assert :view_ttt_board in player_x.tools
+      assert :ttt_move in player_o.tools
+      assert :view_ttt_board in player_o.tools
+    end
+
+    test "has setup and alternating move phases" do
+      preset = TicTacToe.definition()
+
+      # First phase is setup
+      assert hd(preset.phases).id == :setup
+
+      # Last phase is finale
+      assert List.last(preset.phases).id == :finale
+
+      # Should have X and O move phases
+      x_moves = Enum.filter(preset.phases, fn p ->
+        String.starts_with?(to_string(p.id), "x_move")
+      end)
+
+      o_moves = Enum.filter(preset.phases, fn p ->
+        String.starts_with?(to_string(p.id), "o_move")
+      end)
+
+      # 5 X moves, 4 O moves (X goes first, 9 total positions)
+      assert length(x_moves) == 5
+      assert length(o_moves) == 4
+    end
+  end
+
   describe "Registry integration" do
     test "all word game presets are registered" do
       preset_ids = Registry.list()
@@ -236,24 +299,25 @@ defmodule Lilbots.MetaPresets.WordGamesTest do
       assert :word_chain in preset_ids
       assert :rhyme_battle in preset_ids
       assert :codenames in preset_ids
+      assert :tic_tac_toe in preset_ids
     end
 
     test "can fetch each preset" do
-      for id <- [:taboo, :word_chain, :rhyme_battle, :codenames] do
+      for id <- [:taboo, :word_chain, :rhyme_battle, :codenames, :tic_tac_toe] do
         assert {:ok, preset} = Registry.get(id)
         assert preset.id == id
       end
     end
 
-    test "total preset count is 12" do
-      # 8 original + 4 new word game presets
-      assert length(Registry.list()) == 12
+    test "total preset count is 13" do
+      # 8 original + 4 word game presets + 1 tic-tac-toe
+      assert length(Registry.list()) == 13
     end
   end
 
   describe "Preset validation" do
     test "all word game presets pass validation" do
-      for id <- [:taboo, :word_chain, :rhyme_battle, :codenames] do
+      for id <- [:taboo, :word_chain, :rhyme_battle, :codenames, :tic_tac_toe] do
         {:ok, preset} = Registry.get(id)
         assert :ok = MetaPreset.validate(preset)
       end

@@ -37,6 +37,7 @@ defmodule Lilbots.Application do
     Lilbots.Tools.ForbiddenWords.init()
     Lilbots.Tools.WordTracker.init()
     Lilbots.Tools.CodenamesBoard.init()
+    Lilbots.Tools.TicTacToeBoard.init()
 
     # Spawn 4 default agents on startup
     spawn_default_agents()

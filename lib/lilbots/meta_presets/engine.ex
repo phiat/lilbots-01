@@ -223,6 +223,7 @@ defmodule Lilbots.MetaPresets.Engine do
     Lilbots.Tools.ForbiddenWords.clear_session(session_id)
     Lilbots.Tools.WordTracker.clear_session(session_id)
     Lilbots.Tools.CodenamesBoard.clear_session(session_id)
+    Lilbots.Tools.TicTacToeBoard.clear_session(session_id)
 
     :ok
   end
