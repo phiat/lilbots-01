@@ -204,6 +204,13 @@ defmodule Lilbots.Tools.WordGamesToolsTest do
     test "requires both words" do
       {:error, _} = Rhyme.execute_check(%{"word1" => "cat"})
     end
+
+    test "rejects empty or punctuation-only input" do
+      {:error, msg} = Rhyme.execute_check(%{"word1" => "!!!", "word2" => "cat"})
+      assert String.contains?(msg, "at least one letter")
+
+      {:error, _} = Rhyme.execute_check(%{"word1" => "", "word2" => "hello"})
+    end
   end
 
   describe "CodenamesBoard tool" do

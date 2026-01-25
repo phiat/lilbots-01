@@ -98,20 +98,14 @@ defmodule Lilbots.Tools.ForbiddenWords do
     case :ets.lookup(@table, key) do
       [{^key, %{target: target, forbidden: forbidden, original_target: original}}] ->
         clue_lower = String.downcase(clue)
-        clue_words = extract_words(clue_lower)
+        clue_words = extract_words(clue_lower) |> MapSet.new()
 
-        # Check for target word in clue (not allowed!)
-        target_violation = Enum.any?(clue_words, fn word ->
-          String.contains?(word, target) or String.contains?(target, word)
-        end)
+        # Check for target word in clue (exact match only)
+        target_violation = MapSet.member?(clue_words, target)
 
-        # Check for forbidden words
-        violations =
-          Enum.filter(forbidden, fn word ->
-            Enum.any?(clue_words, fn clue_word ->
-              String.contains?(clue_word, word) or String.contains?(word, clue_word)
-            end)
-          end)
+        # Check for forbidden words (exact match only)
+        forbidden_set = MapSet.new(forbidden)
+        violations = MapSet.intersection(clue_words, forbidden_set) |> MapSet.to_list()
 
         cond do
           target_violation ->

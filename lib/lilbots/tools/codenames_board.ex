@@ -8,7 +8,7 @@ defmodule Lilbots.Tools.CodenamesBoard do
 
   @table :lilbots_codenames
 
-  # Default word pool for generating boards
+  # Default word pool for generating boards (must have at least 25 words)
   @word_pool ~w(
     apple beach castle dragon eagle flame garden harbor island jungle
     knight lemon mountain night ocean palace queen river sword tower
@@ -20,6 +20,11 @@ defmodule Lilbots.Tools.CodenamesBoard do
     utopia vision waterfall xenon yeti zodiac alchemy blizzard cobalt dynamo
     eclipse fjord goblin hydra inferno jupiter kelp lunar mystic nebula
   )
+
+  # Compile-time validation
+  if length(@word_pool) < 25 do
+    raise CompileError, description: "Word pool must contain at least 25 words for Codenames"
+  end
 
   @doc """
   Initialize the ETS table for Codenames boards.

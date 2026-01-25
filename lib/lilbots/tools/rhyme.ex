@@ -38,6 +38,9 @@ defmodule Lilbots.Tools.Rhyme do
     w2 = normalize(word2)
 
     cond do
+      w1 == "" or w2 == "" ->
+        {:error, "Both words must contain at least one letter."}
+
       w1 == w2 ->
         {:ok, "SAME_WORD: '#{word1}' and '#{word2}' are the same word - not a valid rhyme."}
 

@@ -34,6 +34,9 @@ defmodule Lilbots.Application do
     Lilbots.Tools.Memory.init()
     Lilbots.Tools.Timer.init()
     Lilbots.Tools.Score.init()
+    Lilbots.Tools.ForbiddenWords.init()
+    Lilbots.Tools.WordTracker.init()
+    Lilbots.Tools.CodenamesBoard.init()
 
     # Spawn 4 default agents on startup
     spawn_default_agents()

@@ -73,25 +73,23 @@ defmodule Lilbots.Tools.WordTracker do
       {:error, "Word cannot be empty"}
     else
       case :ets.lookup(@table, key) do
-        [{^key, words}] ->
-          # Check if word already used
-          used_words = Enum.map(words, fn {w, _, _} -> w end)
-
-          if word_lower in used_words do
+        [{^key, %{words: words, used: used}}] ->
+          # Check if word already used (O(1) lookup with MapSet)
+          if MapSet.member?(used, word_lower) do
             {:error, "Word '#{word}' has already been used in this chain!"}
           else
             # Check chain rule: new word must start with last letter of previous word
-            case List.last(words) do
-              nil ->
+            case words do
+              [] ->
                 # First word, no rule check needed
-                add_word_to_chain(key, words, word_lower, player)
+                add_word_to_chain(key, words, used, word_lower, player)
 
-              {last_word, _, _} ->
+              [{last_word, _, _} | _] ->
                 last_letter = String.last(last_word)
                 first_letter = String.first(word_lower)
 
                 if last_letter == first_letter do
-                  add_word_to_chain(key, words, word_lower, player)
+                  add_word_to_chain(key, words, used, word_lower, player)
                 else
                   {:error, "Chain broken! '#{word}' must start with '#{last_letter}' (last letter of '#{last_word}')"}
                 end
@@ -100,18 +98,21 @@ defmodule Lilbots.Tools.WordTracker do
 
         [] ->
           # First word in chain
-          add_word_to_chain(key, [], word_lower, player)
+          add_word_to_chain(key, [], MapSet.new(), word_lower, player)
       end
     end
   end
 
   def execute_add(_), do: {:error, "Missing required parameter: word"}
 
-  defp add_word_to_chain(key, words, word, player) do
+  # Prepend for O(1) insertion, reverse when displaying
+  defp add_word_to_chain(key, words, used, word, player) do
     new_entry = {word, player, DateTime.utc_now()}
-    :ets.insert(@table, {key, words ++ [new_entry]})
+    new_words = [new_entry | words]
+    new_used = MapSet.put(used, word)
+    :ets.insert(@table, {key, %{words: new_words, used: new_used}})
 
-    chain_length = length(words) + 1
+    chain_length = length(new_words)
     {:ok, "Added '#{word}' to chain. Chain length: #{chain_length}"}
   end
 
@@ -122,15 +123,18 @@ defmodule Lilbots.Tools.WordTracker do
     key = {session_id, :words}
 
     case :ets.lookup(@table, key) do
-      [{^key, words}] when words != [] ->
+      [{^key, %{words: words}}] when words != [] ->
+        # Reverse to get chronological order (we prepend for O(1) insert)
+        ordered = Enum.reverse(words)
         chain =
-          words
+          ordered
           |> Enum.with_index(1)
           |> Enum.map_join("\n", fn {{word, player, _time}, index} ->
             "#{index}. #{word} (#{player})"
           end)
 
-        last_word = words |> List.last() |> elem(0)
+        # First element in reversed list is the last word added
+        {last_word, _, _} = hd(words)
         next_letter = String.last(last_word)
 
         {:ok, "Word Chain (#{length(words)} words):\n#{chain}\n\nNext word must start with: '#{next_letter}'"}
@@ -149,8 +153,8 @@ defmodule Lilbots.Tools.WordTracker do
     key = {session_id, :words}
 
     case :ets.lookup(@table, key) do
-      [{^key, words}] when words != [] ->
-        {word, _, _} = List.last(words)
+      [{^key, %{words: [head | _]}}] ->
+        {word, _, _} = head
         {:ok, word}
 
       _ ->
@@ -167,7 +171,7 @@ defmodule Lilbots.Tools.WordTracker do
     key = {session_id, :words}
 
     case :ets.lookup(@table, key) do
-      [{^key, words}] -> length(words)
+      [{^key, %{words: words}}] -> length(words)
       _ -> 0
     end
   end
