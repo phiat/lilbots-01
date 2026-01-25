@@ -7,6 +7,9 @@ config :lilbots, LilbotsWeb.Endpoint,
   secret_key_base: "/GVvk5NpERVpXXzrtl0tpY1JKtLF9zTMZjmzIr4ToJ340l+xSoOrDq0FbtV0CH2C",
   server: false
 
+# Use mock LLM module for testing
+config :lilbots, :llm_module, Lilbots.MockLLM
+
 # Print only warnings and errors during test
 config :logger, level: :warning
 
