@@ -24,7 +24,10 @@ defmodule Lilbots.Agent do
     connection_role: nil,
     topology_position: 0,
     conversation_depth: 0,
-    created_at: nil
+    created_at: nil,
+    # Tool configuration
+    tools_enabled: true,
+    tools: [:web_search, :memory_save, :memory_recall, :dice]
   ]
 
   @type t :: %__MODULE__{}
@@ -181,7 +184,9 @@ defmodule Lilbots.Agent do
       traits: args[:traits] || %{},
       connections: args[:connections] || [],
       conversation_depth: 0,
-      created_at: DateTime.utc_now()
+      created_at: DateTime.utc_now(),
+      tools_enabled: Map.get(args, :tools_enabled, true),
+      tools: Map.get(args, :tools, [:web_search, :memory_save, :memory_recall, :dice])
     }
 
     # Subscribe to agent's direct message topic
@@ -208,7 +213,9 @@ defmodule Lilbots.Agent do
         system_prompt: config[:system_prompt] || state.system_prompt,
         temperature: config[:temperature] || state.temperature,
         traits: config[:traits] || state.traits,
-        connections: config[:connections] || state.connections
+        connections: config[:connections] || state.connections,
+        tools_enabled: Map.get(config, :tools_enabled, state.tools_enabled),
+        tools: Map.get(config, :tools, state.tools)
     }
 
     Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
@@ -260,9 +267,20 @@ defmodule Lilbots.Agent do
       | Enum.take(messages, -state.message_window)
     ]
 
+    # Build LLM options
+    llm_opts = [temperature: state.temperature]
+
+    # Add tools if enabled
+    llm_opts =
+      if state.tools_enabled and state.tools != [] do
+        llm_opts ++ [tools: state.tools, agent_id: state.id]
+      else
+        llm_opts
+      end
+
     # Call LLM (returns {:ok, response, metrics} or {:error, reason})
     # Uses LLM.impl() to allow mocking in tests
-    result = LLM.impl().chat(state.model, full_messages, temperature: state.temperature)
+    result = LLM.impl().chat(state.model, full_messages, llm_opts)
 
     case result do
       {:ok, response, metrics} ->
@@ -452,7 +470,27 @@ defmodule Lilbots.Agent do
         ""
       end
 
-    base_prompt = date_context <> state.system_prompt <> traits_text <> multi_agent_text
+    # Add tool awareness if tools are enabled
+    tools_text =
+      if state.tools_enabled and state.tools != [] do
+        tool_names = state.tools |> Enum.map(&to_string/1) |> Enum.join(", ")
+
+        """
+
+        ---
+        [Tools Available]
+        You have access to tools that extend your capabilities. Available: #{tool_names}
+        Use tools when they would help answer the user's question more accurately.
+        - Use web_search for current information or facts you're unsure about
+        - Use memory_save to remember important information for later
+        - Use memory_recall to retrieve previously saved information
+        - Use dice to roll dice for games or random selections
+        """
+      else
+        ""
+      end
+
+    base_prompt = date_context <> state.system_prompt <> traits_text <> multi_agent_text <> tools_text
 
     # Prepend fleet/group prefix if provided
     case prompt_prefix do

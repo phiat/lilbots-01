@@ -30,6 +30,9 @@ defmodule Lilbots.Application do
     opts = [strategy: :one_for_one, name: Lilbots.Supervisor]
     result = Supervisor.start_link(children, opts)
 
+    # Initialize memory ETS table for tool use
+    Lilbots.Tools.Memory.init()
+
     # Spawn 4 default agents on startup
     spawn_default_agents()
 

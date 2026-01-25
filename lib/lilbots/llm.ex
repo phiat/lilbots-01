@@ -3,6 +3,8 @@ defmodule Lilbots.LLM do
   LLM client for Groq API.
   Handles chat completions for all supported models.
 
+  Supports function calling (tool use) with automatic execution loop.
+
   In test environment, the LLM module can be replaced by setting:
 
       config :lilbots, :llm_module, Lilbots.MockLLM
@@ -12,8 +14,11 @@ defmodule Lilbots.LLM do
 
   require Logger
 
+  alias Lilbots.Tools.{Registry, Executor}
+
   @groq_api_url "https://api.groq.com/openai/v1/chat/completions"
   @provider "groq"
+  @max_tool_rounds 5
 
   @doc """
   Returns the configured LLM module (allows mocking in tests).
@@ -28,6 +33,8 @@ defmodule Lilbots.LLM do
   ## Options
     - `:temperature` - Sampling temperature (0.0-2.0, default 0.7)
     - `:max_tokens` - Maximum tokens to generate (default 4096)
+    - `:tools` - List of tool IDs to enable (e.g., [:web_search, :memory_save])
+    - `:agent_id` - Agent ID for tool execution context
 
   ## Returns
     - `{:ok, response, metrics}` on success, where metrics contains timing and token info
@@ -37,7 +44,10 @@ defmodule Lilbots.LLM do
   def chat(model, messages, opts \\ []) do
     temperature = Keyword.get(opts, :temperature, 0.7)
     max_tokens = Keyword.get(opts, :max_tokens, 8192)
+    tool_ids = Keyword.get(opts, :tools, [])
+    agent_id = Keyword.get(opts, :agent_id)
 
+    # Build base request body
     body = %{
       model: model,
       messages: messages,
@@ -45,6 +55,26 @@ defmodule Lilbots.LLM do
       max_completion_tokens: max_tokens
     }
 
+    # Add tools if specified
+    body =
+      if tool_ids != [] do
+        tools = Registry.get_many(tool_ids)
+        function_defs = Registry.to_function_defs(tools)
+        Map.put(body, :tools, function_defs)
+      else
+        body
+      end
+
+    # Execute with tool calling loop if tools enabled
+    if tool_ids != [] do
+      chat_with_tools(body, messages, 0, agent_id)
+    else
+      execute_chat(body)
+    end
+  end
+
+  # Execute chat with tool calling loop
+  defp chat_with_tools(body, messages, round, agent_id) when round < @max_tool_rounds do
     headers = [
       {"authorization", "Bearer #{api_key()}"},
       {"content-type", "application/json"}
@@ -53,16 +83,81 @@ defmodule Lilbots.LLM do
     start_time = System.monotonic_time(:millisecond)
 
     case Req.post(@groq_api_url, json: body, headers: headers, receive_timeout: 60_000) do
-      {:ok, %{status: 200, body: body}} ->
+      {:ok, %{status: 200, body: response_body}} ->
+        if Executor.has_tool_calls?(response_body) do
+          # Get tool calls and assistant message
+          tool_calls = Executor.get_tool_calls(response_body)
+          assistant_msg = Executor.get_assistant_message(response_body)
+
+          Logger.info("Tool calls requested: #{length(tool_calls)}")
+
+          # Execute tools
+          tool_results = Executor.execute_tool_calls(tool_calls, agent_id: agent_id)
+
+          # Build updated messages with assistant message + tool results
+          new_messages = messages ++ [assistant_msg] ++ tool_results
+
+          # Continue loop with tool results
+          new_body = Map.put(body, :messages, new_messages)
+          chat_with_tools(new_body, new_messages, round + 1, agent_id)
+        else
+          # No tool calls, return final response
+          end_time = System.monotonic_time(:millisecond)
+          duration_ms = end_time - start_time
+
+          response = get_in(response_body, ["choices", Access.at(0), "message", "content"])
+          usage = Map.get(response_body, "usage", %{})
+
+          metrics = %{
+            provider: @provider,
+            model: body.model,
+            duration_ms: duration_ms,
+            prompt_tokens: Map.get(usage, "prompt_tokens", 0),
+            completion_tokens: Map.get(usage, "completion_tokens", 0),
+            total_tokens: Map.get(usage, "total_tokens", 0),
+            tokens_per_second: calculate_tokens_per_second(usage, duration_ms),
+            tool_rounds: round
+          }
+
+          {:ok, response, metrics}
+        end
+
+      {:ok, %{status: status, body: response_body}} ->
+        error_msg = get_in(response_body, ["error", "message"]) || "Unknown error"
+        Logger.error("Groq API error (#{status}): #{error_msg}")
+        {:error, "API error: #{error_msg}"}
+
+      {:error, %{reason: reason}} ->
+        Logger.error("Groq API request failed: #{inspect(reason)}")
+        {:error, "Request failed: #{inspect(reason)}"}
+    end
+  end
+
+  defp chat_with_tools(_body, _messages, round, _agent_id) do
+    Logger.warning("Max tool rounds (#{round}) reached")
+    {:error, "Max tool calling rounds exceeded"}
+  end
+
+  # Simple chat without tools
+  defp execute_chat(body) do
+    headers = [
+      {"authorization", "Bearer #{api_key()}"},
+      {"content-type", "application/json"}
+    ]
+
+    start_time = System.monotonic_time(:millisecond)
+
+    case Req.post(@groq_api_url, json: body, headers: headers, receive_timeout: 60_000) do
+      {:ok, %{status: 200, body: response_body}} ->
         end_time = System.monotonic_time(:millisecond)
         duration_ms = end_time - start_time
 
-        response = get_in(body, ["choices", Access.at(0), "message", "content"])
-        usage = Map.get(body, "usage", %{})
+        response = get_in(response_body, ["choices", Access.at(0), "message", "content"])
+        usage = Map.get(response_body, "usage", %{})
 
         metrics = %{
           provider: @provider,
-          model: model,
+          model: body.model,
           duration_ms: duration_ms,
           prompt_tokens: Map.get(usage, "prompt_tokens", 0),
           completion_tokens: Map.get(usage, "completion_tokens", 0),
@@ -72,8 +167,8 @@ defmodule Lilbots.LLM do
 
         {:ok, response, metrics}
 
-      {:ok, %{status: status, body: body}} ->
-        error_msg = get_in(body, ["error", "message"]) || "Unknown error"
+      {:ok, %{status: status, body: response_body}} ->
+        error_msg = get_in(response_body, ["error", "message"]) || "Unknown error"
         Logger.error("Groq API error (#{status}): #{error_msg}")
         {:error, "API error: #{error_msg}"}
 

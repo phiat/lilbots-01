@@ -1,0 +1,69 @@
+defmodule Lilbots.Tools.Registry do
+  @moduledoc """
+  Registry of available tools for agents.
+
+  Tools are registered at compile time and can be looked up by ID.
+  """
+
+  alias Lilbots.Tools.Tool
+  alias Lilbots.Tools.{WebSearch, Memory, Dice}
+
+  @doc """
+  Get all registered tools.
+  """
+  def all do
+    [
+      WebSearch.definition(),
+      Memory.save_definition(),
+      Memory.recall_definition(),
+      Dice.definition()
+    ]
+  end
+
+  @doc """
+  Get a tool by ID.
+  """
+  def get(tool_id) when is_atom(tool_id) do
+    case Enum.find(all(), &(&1.id == tool_id)) do
+      nil -> {:error, :not_found}
+      tool -> {:ok, tool}
+    end
+  end
+
+  def get(tool_id) when is_binary(tool_id) do
+    get(String.to_existing_atom(tool_id))
+  rescue
+    ArgumentError -> {:error, :not_found}
+  end
+
+  @doc """
+  Get multiple tools by their IDs.
+  """
+  def get_many(tool_ids) when is_list(tool_ids) do
+    tool_ids
+    |> Enum.map(&get/1)
+    |> Enum.filter(&match?({:ok, _}, &1))
+    |> Enum.map(fn {:ok, tool} -> tool end)
+  end
+
+  @doc """
+  Convert tools to OpenAI-compatible function definitions.
+  """
+  def to_function_defs(tools) when is_list(tools) do
+    Enum.map(tools, &Tool.to_function_def/1)
+  end
+
+  @doc """
+  List all tool IDs.
+  """
+  def list_ids do
+    Enum.map(all(), & &1.id)
+  end
+
+  @doc """
+  Default tools for new agents.
+  """
+  def default_tools do
+    [:web_search, :memory_save, :memory_recall]
+  end
+end
