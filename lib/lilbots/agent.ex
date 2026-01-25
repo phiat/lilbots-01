@@ -504,20 +504,13 @@ defmodule Lilbots.Agent do
       end
 
     # Add tool awareness if tools are enabled AND model supports them
+    # Note: Keep this minimal - the LLM already knows about tools via the API
     tools_text =
       if state.tools_enabled and state.tools != [] and supports_tools?(state.model) do
-        tool_names = state.tools |> Enum.map(&to_string/1) |> Enum.join(", ")
-
         """
 
         ---
-        [Tools Available]
-        You have access to tools that extend your capabilities. Available: #{tool_names}
-        Use tools when they would help answer the user's question more accurately.
-        - Use web_search for current information or facts you're unsure about
-        - Use memory_save to remember important information for later
-        - Use memory_recall to retrieve previously saved information
-        - Use dice to roll dice for games or random selections
+        [Note: You have function calling capabilities. Use them when helpful.]
         """
       else
         ""

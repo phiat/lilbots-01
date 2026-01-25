@@ -60,7 +60,12 @@ defmodule Lilbots.LLM do
       if tool_ids != [] do
         tools = Registry.get_many(tool_ids)
         function_defs = Registry.to_function_defs(tools)
-        Map.put(body, :tools, function_defs)
+
+        Logger.debug("Sending #{length(function_defs)} tools to API")
+
+        body
+        |> Map.put(:tools, function_defs)
+        |> Map.put(:tool_choice, "auto")
       else
         body
       end
