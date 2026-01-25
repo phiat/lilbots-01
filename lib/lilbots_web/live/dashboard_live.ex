@@ -1566,20 +1566,20 @@ defmodule LilbotsWeb.DashboardLive do
         </footer>
       </main>
       
-    <!-- Tutorial Modal -->
+    <!-- Tutorial Modal - Bottom Left positioned to not block highlighted elements -->
       <%= if @show_tutorial do %>
         <% current_step = get_current_tutorial_step(@tutorial_steps, @tutorial_step) %>
         <div
           id="tutorial-modal"
           phx-hook="TutorialHighlight"
           data-selector={current_step.highlight_selector}
-          class="fixed inset-0 z-[100] flex items-center justify-center"
+          class="fixed inset-0 z-[100] flex items-end justify-start pointer-events-none"
         >
-          <!-- Dark Overlay -->
-          <div class="absolute inset-0 bg-black/80 backdrop-blur-sm" phx-click="hide_tutorial"></div>
-          
-    <!-- Tutorial Content -->
-          <div class="relative z-10 w-full max-w-2xl mx-4 neo-panel p-0 border-2 border-[#ffaa00] shadow-[0_0_30px_rgba(255,170,0,0.3)]">
+          <!-- Dark Overlay - lighter to keep UI visible -->
+          <div class="absolute inset-0 bg-black/50 pointer-events-auto" phx-click="hide_tutorial"></div>
+
+    <!-- Tutorial Content - Bottom Left -->
+          <div class="relative z-10 w-full max-w-md m-4 neo-panel p-0 border-2 border-[#ffaa00] shadow-[0_0_30px_rgba(255,170,0,0.3)] pointer-events-auto">
             <!-- Header -->
             <div class="p-4 border-b-2 border-[#2a2a35] bg-[#111118] flex items-center justify-between">
               <div class="flex items-center gap-3">

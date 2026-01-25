@@ -1,7 +1,7 @@
 defmodule Lilbots.Names do
   @moduledoc """
-  Generates cool agent names from samurai, birds, wines, and colors.
-  Examples: musashi-wren, magenta-pinot, crimson-falcon, miyamoto-merlot
+  Generates cool agent names from samurai, birds, wines, colors, states, and tribes.
+  Examples: musashi-wren, magenta-pinot, crimson-falcon, texas-hawk, seminole-raven
   """
 
   @samurai [
@@ -112,12 +112,92 @@ defmodule Lilbots.Names do
     "pearl"
   ]
 
+  # Single-word US state names
+  @states [
+    "texas",
+    "ohio",
+    "utah",
+    "iowa",
+    "maine",
+    "alaska",
+    "hawaii",
+    "idaho",
+    "indiana",
+    "kansas",
+    "montana",
+    "nevada",
+    "oregon",
+    "vermont",
+    "wyoming",
+    "arizona",
+    "florida",
+    "georgia",
+    "alabama",
+    "colorado",
+    "delaware",
+    "kentucky",
+    "maryland",
+    "michigan",
+    "missouri",
+    "nebraska",
+    "oklahoma",
+    "tennessee",
+    "virginia",
+    "wisconsin"
+  ]
+
+  # North American indigenous tribe names
+  @tribes [
+    "apache",
+    "navajo",
+    "cherokee",
+    "sioux",
+    "iroquois",
+    "mohawk",
+    "seminole",
+    "choctaw",
+    "blackfoot",
+    "comanche",
+    "shawnee",
+    "pawnee",
+    "cheyenne",
+    "arapaho",
+    "hopi",
+    "zuni",
+    "havasupai",
+    "mojave",
+    "pima",
+    "yaqui",
+    "cree",
+    "ojibwe",
+    "lakota",
+    "dakota",
+    "crow",
+    "nezperce",
+    "yakama",
+    "salish",
+    "chinook",
+    "tlingit"
+  ]
+
   @doc """
   Generate a random agent name.
-  Randomly picks a pattern: samurai-bird, color-wine, samurai-wine, color-bird
+  Randomly picks a pattern from various combinations.
   """
   def generate do
-    pattern = Enum.random([:samurai_bird, :color_wine, :samurai_wine, :color_bird])
+    pattern =
+      Enum.random([
+        :samurai_bird,
+        :color_wine,
+        :samurai_wine,
+        :color_bird,
+        :state_bird,
+        :state_wine,
+        :tribe_bird,
+        :tribe_wine,
+        :tribe_color
+      ])
+
     generate(pattern)
   end
 
@@ -135,6 +215,26 @@ defmodule Lilbots.Names do
 
   def generate(:color_bird) do
     "#{Enum.random(@colors)}-#{Enum.random(@birds)}"
+  end
+
+  def generate(:state_bird) do
+    "#{Enum.random(@states)}-#{Enum.random(@birds)}"
+  end
+
+  def generate(:state_wine) do
+    "#{Enum.random(@states)}-#{Enum.random(@wines)}"
+  end
+
+  def generate(:tribe_bird) do
+    "#{Enum.random(@tribes)}-#{Enum.random(@birds)}"
+  end
+
+  def generate(:tribe_wine) do
+    "#{Enum.random(@tribes)}-#{Enum.random(@wines)}"
+  end
+
+  def generate(:tribe_color) do
+    "#{Enum.random(@tribes)}-#{Enum.random(@colors)}"
   end
 
   @max_names 100
@@ -181,7 +281,9 @@ defmodule Lilbots.Names do
       samurai: @samurai,
       birds: @birds,
       wines: @wines,
-      colors: @colors
+      colors: @colors,
+      states: @states,
+      tribes: @tribes
     }
   end
 end
