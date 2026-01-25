@@ -69,6 +69,27 @@ defmodule Lilbots.EngineCase do
   end
 
   @doc """
+  Get the index of a phase by its ID for a given preset.
+
+  ## Example
+
+      iex> phase_index(:debate, :rebuttal)
+      2
+  """
+  def phase_index(preset_id, phase_id) do
+    preset = Lilbots.MetaPresets.Registry.get!(preset_id)
+    Enum.find_index(preset.phases, &(&1.id == phase_id))
+  end
+
+  @doc """
+  Get the phase struct by its ID for a given preset.
+  """
+  def get_phase(preset_id, phase_id) do
+    preset = Lilbots.MetaPresets.Registry.get!(preset_id)
+    Enum.find(preset.phases, &(&1.id == phase_id))
+  end
+
+  @doc """
   Creates agents for a debate session with standard role assignments.
   """
   def create_debate_agents do

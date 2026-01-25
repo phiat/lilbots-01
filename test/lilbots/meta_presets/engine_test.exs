@@ -25,7 +25,7 @@ defmodule Lilbots.MetaPresets.EngineTest do
 
       assert state.id == session_id
       assert state.status == :ready
-      assert state.current_phase_index == 0
+      assert state.current_phase_index == phase_index(:debate, :introduction)
       assert state.current_turn == 0
       assert state.topic == "AI is beneficial"
       assert state.role_assignments == role_assignments
@@ -112,7 +112,7 @@ defmodule Lilbots.MetaPresets.EngineTest do
       updated_state = Engine.get_state(session_id)
       # After intro phase (1 turn), advances to next phase, turn resets to 0
       assert updated_state.current_turn == 0
-      assert updated_state.current_phase_index == 1
+      assert updated_state.current_phase_index == phase_index(:debate, :opening)
       assert length(updated_state.messages) > 0
     end
   end
@@ -148,7 +148,7 @@ defmodule Lilbots.MetaPresets.EngineTest do
 
       state_after_intro = Engine.get_state(session_id)
       # Should have moved to next phase (opening)
-      assert state_after_intro.current_phase_index == 1
+      assert state_after_intro.current_phase_index == phase_index(:debate, :opening)
       assert state_after_intro.current_turn == 0
     end
 
@@ -235,7 +235,7 @@ defmodule Lilbots.MetaPresets.EngineTest do
 
       # Now in rebuttal phase (2 turns)
       state = Engine.get_state(session_id)
-      assert state.current_phase_index == 2  # rebuttal is third phase
+      assert state.current_phase_index == phase_index(:debate, :rebuttal)
 
       # First rebuttal turn
       {:ok, rebuttal_1} = Engine.step(session_id)
@@ -247,7 +247,7 @@ defmodule Lilbots.MetaPresets.EngineTest do
 
       # Should now advance to cross-examination
       state_after = Engine.get_state(session_id)
-      assert state_after.current_phase_index == 3  # cross
+      assert state_after.current_phase_index == phase_index(:debate, :cross)
     end
 
     test "session completes after verdict phase" do
