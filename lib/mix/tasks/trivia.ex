@@ -63,16 +63,17 @@ defmodule Mix.Tasks.Trivia do
     assignments =
       Map.new([{:host, host_id} | contestant_ids])
 
-    result = case Engine.start_session(:trivia, assignments, topic: topic) do
-      {:ok, session_id} ->
-        log(log_file, "  Session ID: #{session_id}")
-        log(log_file, "")
-        run_game(session_id, log_file)
+    result =
+      case Engine.start_session(:trivia, assignments, topic: topic) do
+        {:ok, session_id} ->
+          log(log_file, "  Session ID: #{session_id}")
+          log(log_file, "")
+          run_game(session_id, log_file)
 
-      {:error, reason} ->
-        log(log_file, "ERROR: Failed to start session: #{inspect(reason)}")
-        {:error, reason}
-    end
+        {:error, reason} ->
+          log(log_file, "ERROR: Failed to start session: #{inspect(reason)}")
+          {:error, reason}
+      end
 
     # Cleanup
     log(log_file, "")
@@ -90,7 +91,12 @@ defmodule Mix.Tasks.Trivia do
     log(log_file, "=== SUMMARY ===")
     log(log_file, "Duration: #{Float.round(duration, 1)}s")
     log(log_file, "Total tokens: #{total_tokens}")
-    log(log_file, "Avg tokens/s: #{if total_time_ms > 0, do: Float.round(total_tokens / (total_time_ms / 1000), 1), else: 0}")
+
+    log(
+      log_file,
+      "Avg tokens/s: #{if total_time_ms > 0, do: Float.round(total_tokens / (total_time_ms / 1000), 1), else: 0}"
+    )
+
     log(log_file, "Result: #{if match?({:ok, _}, result), do: "SUCCESS", else: "FAILED"}")
     log(log_file, "Ended: #{DateTime.utc_now() |> DateTime.to_string()}")
 
@@ -108,10 +114,12 @@ defmodule Mix.Tasks.Trivia do
   end
 
   defp generate_log_path do
-    timestamp = DateTime.utc_now()
+    timestamp =
+      DateTime.utc_now()
       |> DateTime.to_string()
       |> String.replace(~r/[:\s]/, "-")
       |> String.replace(".", "-")
+
     Path.join(@logs_dir, "trivia_#{timestamp}.log")
   end
 
@@ -172,16 +180,20 @@ defmodule Mix.Tasks.Trivia do
       color = role_color(resp.role_id)
 
       # Build metrics string if available
-      metrics_str = if Map.has_key?(resp, :metrics) do
-        m = resp.metrics
-        tool_str = if Map.get(m, :tool_rounds, 0) > 0, do: " | #{m.tool_rounds} tools", else: ""
-        " [#{m.duration_ms}ms | #{m.completion_tokens} tok#{tool_str}]"
-      else
-        ""
-      end
+      metrics_str =
+        if Map.has_key?(resp, :metrics) do
+          m = resp.metrics
+          tool_str = if Map.get(m, :tool_rounds, 0) > 0, do: " | #{m.tool_rounds} tools", else: ""
+          " [#{m.duration_ms}ms | #{m.completion_tokens} tok#{tool_str}]"
+        else
+          ""
+        end
 
       # Console with color
-      IO.puts("\n#{color}[#{role}]#{IO.ANSI.reset()}#{IO.ANSI.faint()}#{metrics_str}#{IO.ANSI.reset()}")
+      IO.puts(
+        "\n#{color}[#{role}]#{IO.ANSI.reset()}#{IO.ANSI.faint()}#{metrics_str}#{IO.ANSI.reset()}"
+      )
+
       # File without color
       IO.write(log_file, "\n[#{role}]#{metrics_str}\n")
 

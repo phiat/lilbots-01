@@ -26,7 +26,8 @@ defmodule Lilbots.Tools.Timer do
     Tool.new(%{
       id: :timer_start,
       name: "Start Timer",
-      description: "Start a countdown timer for a specified number of seconds. Use for timed challenges, turn limits, or buzzer games.",
+      description:
+        "Start a countdown timer for a specified number of seconds. Use for timed challenges, turn limits, or buzzer games.",
       parameters: %{
         "type" => "object",
         "properties" => %{
@@ -52,7 +53,8 @@ defmodule Lilbots.Tools.Timer do
     Tool.new(%{
       id: :timer_check,
       name: "Check Timer",
-      description: "Check how much time is remaining on a timer. Returns time left or indicates if timer has expired.",
+      description:
+        "Check how much time is remaining on a timer. Returns time left or indicates if timer has expired.",
       parameters: %{
         "type" => "object",
         "properties" => %{
@@ -74,7 +76,8 @@ defmodule Lilbots.Tools.Timer do
     Tool.new(%{
       id: :buzzer,
       name: "Buzzer",
-      description: "Buzz in to claim a turn or answer. Records the timestamp. Use in quiz/trivia games to determine who answered first.",
+      description:
+        "Buzz in to claim a turn or answer. Records the timestamp. Use in quiz/trivia games to determine who answered first.",
       parameters: %{
         "type" => "object",
         "properties" => %{

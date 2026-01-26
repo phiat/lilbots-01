@@ -16,7 +16,8 @@ defmodule Lilbots.MetaPresets.EngineConcurrentTest do
       role_assignments = create_debate_agents()
       setup_debate_responses()
 
-      {:ok, session_id} = Engine.start_session(:debate, role_assignments, topic: "Test concurrency")
+      {:ok, session_id} =
+        Engine.start_session(:debate, role_assignments, topic: "Test concurrency")
 
       # Spawn multiple concurrent step calls
       tasks =
@@ -30,11 +31,12 @@ defmodule Lilbots.MetaPresets.EngineConcurrentTest do
       results = Task.await_many(tasks, 30_000)
 
       # Count successful responses vs done results
-      successes = Enum.count(results, fn
-        {:ok, _responses} -> true
-        {:done, _results} -> true
-        {:error, _reason} -> false
-      end)
+      successes =
+        Enum.count(results, fn
+          {:ok, _responses} -> true
+          {:done, _results} -> true
+          {:error, _reason} -> false
+        end)
 
       # All calls should succeed (GenServer serializes them)
       assert successes == 5
@@ -63,11 +65,12 @@ defmodule Lilbots.MetaPresets.EngineConcurrentTest do
 
       # All should complete (may be a mix of {:ok, _} and {:done, _})
       assert Enum.all?(results, fn
-        {:ok, _} -> true
-        {:done, _} -> true
-        {:error, :paused} -> false  # Should not be paused
-        _ -> false
-      end)
+               {:ok, _} -> true
+               {:done, _} -> true
+               # Should not be paused
+               {:error, :paused} -> false
+               _ -> false
+             end)
     end
 
     test "concurrent steps maintain message ordering integrity" do
@@ -115,9 +118,10 @@ defmodule Lilbots.MetaPresets.EngineConcurrentTest do
       {:ok, session_id} = Engine.start_session(:debate, role_assignments, topic: "Stop test")
 
       # Start a step in background
-      step_task = Task.async(fn ->
-        Engine.step(session_id)
-      end)
+      step_task =
+        Task.async(fn ->
+          Engine.step(session_id)
+        end)
 
       # Give the step a moment to start
       Process.sleep(100)
@@ -143,8 +147,8 @@ defmodule Lilbots.MetaPresets.EngineConcurrentTest do
 
       # Step result may succeed, error, or exit (all are acceptable)
       assert step_result in [:task_exited] or
-        match?({:ok, _}, step_result) or
-        match?({:error, _}, step_result)
+               match?({:ok, _}, step_result) or
+               match?({:error, _}, step_result)
     end
 
     test "pause during step prevents further progress" do
@@ -322,11 +326,12 @@ defmodule Lilbots.MetaPresets.EngineConcurrentTest do
       assert state.status in [:ready, :running, :completed]
 
       # At least some results should have succeeded
-      successes = Enum.count(results, fn
-        {:ok, _} -> true
-        {:done, _} -> true
-        _ -> false
-      end)
+      successes =
+        Enum.count(results, fn
+          {:ok, _} -> true
+          {:done, _} -> true
+          _ -> false
+        end)
 
       assert successes >= 1
     end

@@ -156,7 +156,8 @@ defmodule Lilbots.AgentTest do
     test "updates tools configuration" do
       id = create_agent("config_tools", tools: [:dice], tools_enabled: true)
 
-      :ok = Agent.update_config(id, %{tools: [:memory_save, :memory_recall], tools_enabled: false})
+      :ok =
+        Agent.update_config(id, %{tools: [:memory_save, :memory_recall], tools_enabled: false})
 
       state = Agent.get_state(id)
       assert state.tools == [:memory_save, :memory_recall]
@@ -209,7 +210,8 @@ defmodule Lilbots.AgentTest do
       {:ok, _, _} = Agent.chat_sync(id, "Message 3")
 
       messages = Agent.get_messages(id)
-      assert length(messages) == 6  # 3 user + 3 assistant
+      # 3 user + 3 assistant
+      assert length(messages) == 6
     end
 
     test "respects message window limit" do
@@ -250,7 +252,8 @@ defmodule Lilbots.AgentTest do
         {:ok, "OK", MockLLM.default_metrics()}
       end)
 
-      {:ok, _, _} = Agent.chat_sync(id, "Test", prompt_prefix: "FLEET CONTEXT: You are part of a team.")
+      {:ok, _, _} =
+        Agent.chat_sync(id, "Test", prompt_prefix: "FLEET CONTEXT: You are part of a team.")
     end
 
     test "updates status during chat" do
@@ -499,7 +502,12 @@ defmodule Lilbots.AgentTest do
     end
 
     test "includes tool note when tools enabled and supported" do
-      id = create_agent("prompt_tools", model: "llama-3.3-70b-versatile", tools_enabled: true, tools: [:dice])
+      id =
+        create_agent("prompt_tools",
+          model: "llama-3.3-70b-versatile",
+          tools_enabled: true,
+          tools: [:dice]
+        )
 
       MockLLM.set_response_fn(fn _model, messages, _opts ->
         system_msg = Enum.find(messages, &(&1.role == "system"))

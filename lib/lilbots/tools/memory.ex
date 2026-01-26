@@ -30,13 +30,15 @@ defmodule Lilbots.Tools.Memory do
     Tool.new(%{
       id: :memory_save,
       name: "Save to Memory",
-      description: "Save important information to long-term memory. Use this to remember facts, user preferences, or anything you want to recall later.",
+      description:
+        "Save important information to long-term memory. Use this to remember facts, user preferences, or anything you want to recall later.",
       parameters: %{
         "type" => "object",
         "properties" => %{
           "key" => %{
             "type" => "string",
-            "description" => "A short key/label for this memory (e.g., 'user_name', 'favorite_color')"
+            "description" =>
+              "A short key/label for this memory (e.g., 'user_name', 'favorite_color')"
           },
           "value" => %{
             "type" => "string",
@@ -56,13 +58,15 @@ defmodule Lilbots.Tools.Memory do
     Tool.new(%{
       id: :memory_recall,
       name: "Recall from Memory",
-      description: "Recall previously saved information from memory. Use this to retrieve facts you've stored.",
+      description:
+        "Recall previously saved information from memory. Use this to retrieve facts you've stored.",
       parameters: %{
         "type" => "object",
         "properties" => %{
           "key" => %{
             "type" => "string",
-            "description" => "The key/label of the memory to recall (optional - omit to list all memories)"
+            "description" =>
+              "The key/label of the memory to recall (optional - omit to list all memories)"
           }
         },
         "required" => []

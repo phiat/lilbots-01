@@ -364,7 +364,9 @@ defmodule Lilbots.MetaPresets.Engine do
 
   # Execute a single agent for a role
   defp execute_single_agent(role_id, agent_id, state, phase, topology_opts) do
-    context = Topology.build_context(state.meta_preset.topology, role_id, state.messages, topology_opts)
+    context =
+      Topology.build_context(state.meta_preset.topology, role_id, state.messages, topology_opts)
+
     prompt = build_prompt(state, phase, role_id, context)
 
     # Get tools for this role (if defined in the preset)
@@ -422,7 +424,7 @@ defmodule Lilbots.MetaPresets.Engine do
     # Get last response for {{last_response}} placeholder
     last_response =
       context
-      |> Enum.filter(&(Map.has_key?(&1, :content)))
+      |> Enum.filter(&Map.has_key?(&1, :content))
       |> List.last()
       |> case do
         nil -> state.initial_message || ""

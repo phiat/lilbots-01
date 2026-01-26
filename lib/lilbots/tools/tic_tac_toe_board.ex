@@ -49,13 +49,15 @@ defmodule Lilbots.Tools.TicTacToeBoard do
     Tool.new(%{
       id: :ttt_move,
       name: "Make Tic-Tac-Toe Move",
-      description: "Place your mark (X or O) at a position (1-9). Positions are numbered left-to-right, top-to-bottom: 1=top-left, 5=center, 9=bottom-right.",
+      description:
+        "Place your mark (X or O) at a position (1-9). Positions are numbered left-to-right, top-to-bottom: 1=top-left, 5=center, 9=bottom-right.",
       parameters: %{
         "type" => "object",
         "properties" => %{
           "position" => %{
             "type" => "integer",
-            "description" => "Board position 1-9 (1=top-left, 2=top-center, 3=top-right, 4=mid-left, 5=center, 6=mid-right, 7=bottom-left, 8=bottom-center, 9=bottom-right)"
+            "description" =>
+              "Board position 1-9 (1=top-left, 2=top-center, 3=top-right, 4=mid-left, 5=center, 6=mid-right, 7=bottom-left, 8=bottom-center, 9=bottom-right)"
           }
         },
         "required" => ["position"]

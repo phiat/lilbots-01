@@ -260,7 +260,8 @@ defmodule Lilbots.Names do
   end
 
   defp generate_unique(_remaining, _seen, attempts) when attempts >= @max_attempts do
-    raise RuntimeError, "Unable to generate unique name after #{@max_attempts} attempts. Name space exhausted."
+    raise RuntimeError,
+          "Unable to generate unique name after #{@max_attempts} attempts. Name space exhausted."
   end
 
   defp generate_unique(remaining, seen, attempts) do

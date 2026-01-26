@@ -16,7 +16,8 @@ defmodule Lilbots.MetaPresets.EngineTest do
       role_assignments = create_debate_agents()
       setup_debate_responses()
 
-      {:ok, session_id} = Engine.start_session(:debate, role_assignments, topic: "AI is beneficial")
+      {:ok, session_id} =
+        Engine.start_session(:debate, role_assignments, topic: "AI is beneficial")
 
       assert is_binary(session_id)
       assert String.length(session_id) > 0
@@ -229,8 +230,10 @@ defmodule Lilbots.MetaPresets.EngineTest do
 
       # Step through to rebuttal phase
       # Introduction: 1 turn, Opening: 1 turn
-      {:ok, _} = Engine.step(session_id)  # intro
-      {:ok, _} = Engine.step(session_id)  # opening
+      # intro
+      {:ok, _} = Engine.step(session_id)
+      # opening
+      {:ok, _} = Engine.step(session_id)
 
       # Now in rebuttal phase (2 turns)
       state = Engine.get_state(session_id)
@@ -284,6 +287,7 @@ defmodule Lilbots.MetaPresets.EngineTest do
       # Check that each role was assigned to the correct agent
       Enum.each(state.results, fn result ->
         expected_agents = Map.get(role_assignments, result.role_id)
+
         assert result.agent_id in expected_agents,
                "Role #{result.role_id} should use one of #{inspect(expected_agents)}, got #{result.agent_id}"
       end)
@@ -304,7 +308,8 @@ defmodule Lilbots.MetaPresets.EngineTest do
 
       # Should still be able to step through phases
       {:ok, intro_responses} = Engine.step(session_id)
-      assert length(intro_responses) == 1  # moderator responds
+      # moderator responds
+      assert length(intro_responses) == 1
 
       # When verdict phase comes, adjudicator will be skipped (nil)
       {:ok, _all} = Engine.run_to_completion(session_id)
@@ -322,7 +327,8 @@ defmodule Lilbots.MetaPresets.EngineTest do
       role_assignments = create_debate_agents(num_adjudicators: 3)
       setup_debate_responses()
 
-      {:ok, session_id} = Engine.start_session(:debate, role_assignments, topic: "Multi-judge debate")
+      {:ok, session_id} =
+        Engine.start_session(:debate, role_assignments, topic: "Multi-judge debate")
 
       {:ok, _all} = Engine.run_to_completion(session_id)
 
@@ -330,11 +336,13 @@ defmodule Lilbots.MetaPresets.EngineTest do
       assert state.status == :completed
 
       # Should have 3 verdict results from adjudicators
-      verdict_results = Enum.filter(state.results, fn r ->
-        r.role_id == :adjudicator and r.phase_id == :verdict
-      end)
+      verdict_results =
+        Enum.filter(state.results, fn r ->
+          r.role_id == :adjudicator and r.phase_id == :verdict
+        end)
 
-      assert length(verdict_results) == 3, "Expected 3 adjudicator verdicts, got #{length(verdict_results)}"
+      assert length(verdict_results) == 3,
+             "Expected 3 adjudicator verdicts, got #{length(verdict_results)}"
 
       # Verify all 3 different adjudicators responded
       adjudicator_ids = Enum.map(verdict_results, & &1.agent_id) |> Enum.uniq()
@@ -395,7 +403,8 @@ defmodule Lilbots.MetaPresets.EngineTest do
       {:ok, turn2_responses} = Engine.step(session_id)
 
       Enum.each(turn2_responses, fn response ->
-        assert response.turn == 1  # Turn resets per phase
+        # Turn resets per phase
+        assert response.turn == 1
       end)
     end
   end
@@ -678,7 +687,8 @@ defmodule Lilbots.MetaPresets.EngineTest do
 
       setup_debate_responses()
 
-      {:ok, session_id} = Engine.start_session(:brainstorm, role_assignments, topic: "New product ideas")
+      {:ok, session_id} =
+        Engine.start_session(:brainstorm, role_assignments, topic: "New product ideas")
 
       {:ok, _all_results} = Engine.run_to_completion(session_id)
 
@@ -712,7 +722,8 @@ defmodule Lilbots.MetaPresets.EngineTest do
 
       setup_debate_responses()
 
-      {:ok, session_id} = Engine.start_session(:writers_room, role_assignments, topic: "A mystery short story")
+      {:ok, session_id} =
+        Engine.start_session(:writers_room, role_assignments, topic: "A mystery short story")
 
       {:ok, _all_results} = Engine.run_to_completion(session_id)
 
@@ -743,7 +754,8 @@ defmodule Lilbots.MetaPresets.EngineTest do
 
       setup_debate_responses()
 
-      {:ok, session_id} = Engine.start_session(:panel_discussion, role_assignments, topic: "AI Ethics")
+      {:ok, session_id} =
+        Engine.start_session(:panel_discussion, role_assignments, topic: "AI Ethics")
 
       {:ok, _all_results} = Engine.run_to_completion(session_id)
 

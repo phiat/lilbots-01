@@ -68,7 +68,8 @@ defmodule Lilbots.MetaPresets.Patterns.Telephone do
         id: :"node_#{i}",
         name: "Node #{i}",
         description: "Chain position #{i} - receives and passes the message",
-        required: i <= 3  # First 3 nodes are required for min_agents
+        # First 3 nodes are required for min_agents
+        required: i <= 3
       }
     end
   end

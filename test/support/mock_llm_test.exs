@@ -41,7 +41,8 @@ defmodule Lilbots.MockLLMTest do
       MockLLM.set_error(:rate_limit_exceeded)
 
       # First call returns error
-      assert {:error, :rate_limit_exceeded} = MockLLM.chat("model", [%{role: "user", content: "hello"}])
+      assert {:error, :rate_limit_exceeded} =
+               MockLLM.chat("model", [%{role: "user", content: "hello"}])
 
       # Second call succeeds
       assert {:ok, _, _} = MockLLM.chat("model", [%{role: "user", content: "hello"}])
@@ -105,9 +106,12 @@ defmodule Lilbots.MockLLMTest do
     test "call_count is still incremented on error" do
       MockLLM.set_error_after(1, :timeout)
 
-      MockLLM.chat("model", [])  # success, count = 1
-      MockLLM.chat("model", [])  # error, count = 2
-      MockLLM.chat("model", [])  # success, count = 3
+      # success, count = 1
+      MockLLM.chat("model", [])
+      # error, count = 2
+      MockLLM.chat("model", [])
+      # success, count = 3
+      MockLLM.chat("model", [])
 
       assert MockLLM.call_count() == 3
     end

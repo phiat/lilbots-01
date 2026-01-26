@@ -150,6 +150,7 @@ defmodule Mix.Tasks.Telephone do
       case Agent.chat_sync(agent_id, current_message, timeout: 60_000) do
         {:ok, response, metrics} ->
           IO.puts("#{IO.ANSI.faint()}  Output: #{truncate(response, 60)}#{IO.ANSI.reset()}")
+
           IO.puts(
             "#{IO.ANSI.faint()}  [#{metrics.duration_ms}ms | #{metrics.completion_tokens} tokens | #{metrics.tokens_per_second} tok/s]#{IO.ANSI.reset()}"
           )

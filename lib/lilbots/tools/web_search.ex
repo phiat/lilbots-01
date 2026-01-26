@@ -16,7 +16,8 @@ defmodule Lilbots.Tools.WebSearch do
     Tool.new(%{
       id: :web_search,
       name: "Web Search",
-      description: "Search the web for current information. Use this when you need up-to-date facts, news, or information not in your training data.",
+      description:
+        "Search the web for current information. Use this when you need up-to-date facts, news, or information not in your training data.",
       parameters: %{
         "type" => "object",
         "properties" => %{

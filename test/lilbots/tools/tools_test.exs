@@ -1,7 +1,18 @@
 defmodule Lilbots.Tools.ToolsTest do
   use ExUnit.Case, async: true
 
-  alias Lilbots.Tools.{Tool, Registry, Executor, Memory, Dice, Timer, Score, Random, Calculator, Vote}
+  alias Lilbots.Tools.{
+    Tool,
+    Registry,
+    Executor,
+    Memory,
+    Dice,
+    Timer,
+    Score,
+    Random,
+    Calculator,
+    Vote
+  }
 
   describe "Tool struct" do
     test "creates tool definition" do
@@ -433,9 +444,26 @@ defmodule Lilbots.Tools.ToolsTest do
       [_, poll_id] = Regex.run(~r/Poll created: (\w+)/, result)
 
       # Cast some votes
-      Vote.execute_vote(%{"poll_id" => poll_id, "choice" => "2", "_session_id" => session_id, "_agent_id" => "a1"})
-      Vote.execute_vote(%{"poll_id" => poll_id, "choice" => "2", "_session_id" => session_id, "_agent_id" => "a2"})
-      Vote.execute_vote(%{"poll_id" => poll_id, "choice" => "1", "_session_id" => session_id, "_agent_id" => "a3"})
+      Vote.execute_vote(%{
+        "poll_id" => poll_id,
+        "choice" => "2",
+        "_session_id" => session_id,
+        "_agent_id" => "a1"
+      })
+
+      Vote.execute_vote(%{
+        "poll_id" => poll_id,
+        "choice" => "2",
+        "_session_id" => session_id,
+        "_agent_id" => "a2"
+      })
+
+      Vote.execute_vote(%{
+        "poll_id" => poll_id,
+        "choice" => "1",
+        "_session_id" => session_id,
+        "_agent_id" => "a3"
+      })
 
       {:ok, results} =
         Vote.execute_results(%{

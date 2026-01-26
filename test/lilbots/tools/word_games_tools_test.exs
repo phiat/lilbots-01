@@ -106,7 +106,11 @@ defmodule Lilbots.Tools.WordGamesToolsTest do
     end
 
     test "enforces chain rule - word must start with last letter", %{session_id: session_id} do
-      WordTracker.execute_add(%{"word" => "elephant", "_session_id" => session_id, "_agent_id" => "p1"})
+      WordTracker.execute_add(%{
+        "word" => "elephant",
+        "_session_id" => session_id,
+        "_agent_id" => "p1"
+      })
 
       {:ok, result} =
         WordTracker.execute_add(%{
@@ -120,7 +124,11 @@ defmodule Lilbots.Tools.WordGamesToolsTest do
     end
 
     test "rejects word that doesn't follow chain rule", %{session_id: session_id} do
-      WordTracker.execute_add(%{"word" => "elephant", "_session_id" => session_id, "_agent_id" => "p1"})
+      WordTracker.execute_add(%{
+        "word" => "elephant",
+        "_session_id" => session_id,
+        "_agent_id" => "p1"
+      })
 
       {:error, msg} =
         WordTracker.execute_add(%{
@@ -134,8 +142,17 @@ defmodule Lilbots.Tools.WordGamesToolsTest do
     end
 
     test "rejects duplicate words", %{session_id: session_id} do
-      WordTracker.execute_add(%{"word" => "apple", "_session_id" => session_id, "_agent_id" => "p1"})
-      WordTracker.execute_add(%{"word" => "elephant", "_session_id" => session_id, "_agent_id" => "p2"})
+      WordTracker.execute_add(%{
+        "word" => "apple",
+        "_session_id" => session_id,
+        "_agent_id" => "p1"
+      })
+
+      WordTracker.execute_add(%{
+        "word" => "elephant",
+        "_session_id" => session_id,
+        "_agent_id" => "p2"
+      })
 
       {:error, msg} =
         WordTracker.execute_add(%{
@@ -148,9 +165,23 @@ defmodule Lilbots.Tools.WordGamesToolsTest do
     end
 
     test "lists all words in chain", %{session_id: session_id} do
-      WordTracker.execute_add(%{"word" => "apple", "_session_id" => session_id, "_agent_id" => "p1"})
-      WordTracker.execute_add(%{"word" => "elephant", "_session_id" => session_id, "_agent_id" => "p2"})
-      WordTracker.execute_add(%{"word" => "tiger", "_session_id" => session_id, "_agent_id" => "p3"})
+      WordTracker.execute_add(%{
+        "word" => "apple",
+        "_session_id" => session_id,
+        "_agent_id" => "p1"
+      })
+
+      WordTracker.execute_add(%{
+        "word" => "elephant",
+        "_session_id" => session_id,
+        "_agent_id" => "p2"
+      })
+
+      WordTracker.execute_add(%{
+        "word" => "tiger",
+        "_session_id" => session_id,
+        "_agent_id" => "p3"
+      })
 
       {:ok, result} = WordTracker.execute_list(%{"_session_id" => session_id})
 
@@ -161,7 +192,11 @@ defmodule Lilbots.Tools.WordGamesToolsTest do
     end
 
     test "shows next required letter", %{session_id: session_id} do
-      WordTracker.execute_add(%{"word" => "hello", "_session_id" => session_id, "_agent_id" => "p1"})
+      WordTracker.execute_add(%{
+        "word" => "hello",
+        "_session_id" => session_id,
+        "_agent_id" => "p1"
+      })
 
       {:ok, result} = WordTracker.execute_list(%{"_session_id" => session_id})
 
@@ -272,7 +307,8 @@ defmodule Lilbots.Tools.WordGamesToolsTest do
         |> Enum.find(fn cell -> cell.team != :assassin end)
         |> Map.get(:word)
 
-      {:ok, _} = CodenamesBoard.execute_reveal(%{"word" => safe_word, "_session_id" => session_id})
+      {:ok, _} =
+        CodenamesBoard.execute_reveal(%{"word" => safe_word, "_session_id" => session_id})
 
       {:error, msg} =
         CodenamesBoard.execute_reveal(%{"word" => safe_word, "_session_id" => session_id})
@@ -421,7 +457,9 @@ defmodule Lilbots.Tools.WordGamesToolsTest do
       {:error, msg} = TicTacToeBoard.execute_move(%{"position" => 0, "_session_id" => session_id})
       assert String.contains?(msg, "Invalid position")
 
-      {:error, msg} = TicTacToeBoard.execute_move(%{"position" => 10, "_session_id" => session_id})
+      {:error, msg} =
+        TicTacToeBoard.execute_move(%{"position" => 10, "_session_id" => session_id})
+
       assert String.contains?(msg, "Invalid position")
     end
 
@@ -465,17 +503,26 @@ defmodule Lilbots.Tools.WordGamesToolsTest do
       # X O X
       # X X O
       # O X O
-      TicTacToeBoard.execute_move(%{"position" => 1, "_session_id" => session_id})  # X
-      TicTacToeBoard.execute_move(%{"position" => 2, "_session_id" => session_id})  # O
-      TicTacToeBoard.execute_move(%{"position" => 3, "_session_id" => session_id})  # X
-      TicTacToeBoard.execute_move(%{"position" => 6, "_session_id" => session_id})  # O
-      TicTacToeBoard.execute_move(%{"position" => 4, "_session_id" => session_id})  # X
-      TicTacToeBoard.execute_move(%{"position" => 7, "_session_id" => session_id})  # O
-      TicTacToeBoard.execute_move(%{"position" => 5, "_session_id" => session_id})  # X
-      TicTacToeBoard.execute_move(%{"position" => 9, "_session_id" => session_id})  # O
+      # X
+      TicTacToeBoard.execute_move(%{"position" => 1, "_session_id" => session_id})
+      # O
+      TicTacToeBoard.execute_move(%{"position" => 2, "_session_id" => session_id})
+      # X
+      TicTacToeBoard.execute_move(%{"position" => 3, "_session_id" => session_id})
+      # O
+      TicTacToeBoard.execute_move(%{"position" => 6, "_session_id" => session_id})
+      # X
+      TicTacToeBoard.execute_move(%{"position" => 4, "_session_id" => session_id})
+      # O
+      TicTacToeBoard.execute_move(%{"position" => 7, "_session_id" => session_id})
+      # X
+      TicTacToeBoard.execute_move(%{"position" => 5, "_session_id" => session_id})
+      # O
+      TicTacToeBoard.execute_move(%{"position" => 9, "_session_id" => session_id})
 
+      # X
       {:ok, result} =
-        TicTacToeBoard.execute_move(%{"position" => 8, "_session_id" => session_id})  # X
+        TicTacToeBoard.execute_move(%{"position" => 8, "_session_id" => session_id})
 
       assert String.contains?(result, "DRAW")
 

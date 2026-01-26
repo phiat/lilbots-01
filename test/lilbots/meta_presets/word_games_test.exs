@@ -145,9 +145,10 @@ defmodule Lilbots.MetaPresets.WordGamesTest do
     test "has compose phase with parallel execution" do
       preset = RhymeBattle.definition()
 
-      compose_phases = Enum.filter(preset.phases, fn p ->
-        String.contains?(to_string(p.id), "compose")
-      end)
+      compose_phases =
+        Enum.filter(preset.phases, fn p ->
+          String.contains?(to_string(p.id), "compose")
+        end)
 
       assert length(compose_phases) > 0
 
@@ -216,9 +217,10 @@ defmodule Lilbots.MetaPresets.WordGamesTest do
       assert hd(preset.phases).id == :setup
 
       # Should have red and blue clue phases
-      clue_phases = Enum.filter(preset.phases, fn p ->
-        String.contains?(to_string(p.id), "clue_")
-      end)
+      clue_phases =
+        Enum.filter(preset.phases, fn p ->
+          String.contains?(to_string(p.id), "clue_")
+        end)
 
       red_clues = Enum.filter(clue_phases, &String.contains?(to_string(&1.id), "red"))
       blue_clues = Enum.filter(clue_phases, &String.contains?(to_string(&1.id), "blue"))
@@ -277,13 +279,15 @@ defmodule Lilbots.MetaPresets.WordGamesTest do
       assert List.last(preset.phases).id == :finale
 
       # Should have X and O move phases
-      x_moves = Enum.filter(preset.phases, fn p ->
-        String.starts_with?(to_string(p.id), "x_move")
-      end)
+      x_moves =
+        Enum.filter(preset.phases, fn p ->
+          String.starts_with?(to_string(p.id), "x_move")
+        end)
 
-      o_moves = Enum.filter(preset.phases, fn p ->
-        String.starts_with?(to_string(p.id), "o_move")
-      end)
+      o_moves =
+        Enum.filter(preset.phases, fn p ->
+          String.starts_with?(to_string(p.id), "o_move")
+        end)
 
       # 5 X moves, 4 O moves (X goes first, 9 total positions)
       assert length(x_moves) == 5

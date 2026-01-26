@@ -31,7 +31,8 @@ defmodule Lilbots.MetaPresets.Patterns.WordChain do
     MetaPreset.new!(%{
       id: :word_chain,
       name: "Word Chain",
-      description: "Players build a chain where each word starts with the last letter of the previous",
+      description:
+        "Players build a chain where each word starts with the last letter of the previous",
       topology: :ring,
       turn_order: :round_robin,
       min_agents: 4,

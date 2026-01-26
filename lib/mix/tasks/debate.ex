@@ -57,6 +57,7 @@ defmodule Mix.Tasks.Debate do
 
     # Start debate session
     log(log_file, "Starting debate session...")
+
     assignments = %{
       pro: pro_id,
       con: con_id,
@@ -64,21 +65,22 @@ defmodule Mix.Tasks.Debate do
       adjudicator: adj_id
     }
 
-    result = case Engine.start_session(:debate, assignments, topic: topic) do
-      {:ok, session_id} ->
-        log(log_file, "  Session ID: #{session_id}")
-        log(log_file, "")
+    result =
+      case Engine.start_session(:debate, assignments, topic: topic) do
+        {:ok, session_id} ->
+          log(log_file, "  Session ID: #{session_id}")
+          log(log_file, "")
 
-        if step_mode do
-          run_steps(session_id, log_file)
-        else
-          run_all(session_id, log_file)
-        end
+          if step_mode do
+            run_steps(session_id, log_file)
+          else
+            run_all(session_id, log_file)
+          end
 
-      {:error, reason} ->
-        log(log_file, "ERROR: Failed to start session: #{inspect(reason)}")
-        {:error, reason}
-    end
+        {:error, reason} ->
+          log(log_file, "ERROR: Failed to start session: #{inspect(reason)}")
+          {:error, reason}
+      end
 
     # Cleanup
     log(log_file, "")
@@ -98,7 +100,12 @@ defmodule Mix.Tasks.Debate do
     log(log_file, "=== SUMMARY ===")
     log(log_file, "Duration: #{Float.round(duration, 1)}s")
     log(log_file, "Total tokens: #{total_tokens}")
-    log(log_file, "Avg tokens/s: #{if total_time_ms > 0, do: Float.round(total_tokens / (total_time_ms / 1000), 1), else: 0}")
+
+    log(
+      log_file,
+      "Avg tokens/s: #{if total_time_ms > 0, do: Float.round(total_tokens / (total_time_ms / 1000), 1), else: 0}"
+    )
+
     log(log_file, "Result: #{if match?({:ok, _}, result), do: "SUCCESS", else: "FAILED"}")
     log(log_file, "Ended: #{DateTime.utc_now() |> DateTime.to_string()}")
 
@@ -116,10 +123,12 @@ defmodule Mix.Tasks.Debate do
   end
 
   defp generate_log_path do
-    timestamp = DateTime.utc_now()
+    timestamp =
+      DateTime.utc_now()
       |> DateTime.to_string()
       |> String.replace(~r/[:\s]/, "-")
       |> String.replace(".", "-")
+
     Path.join(@logs_dir, "debate_#{timestamp}.log")
   end
 
@@ -206,15 +215,19 @@ defmodule Mix.Tasks.Debate do
       color = role_color(resp.role_id)
 
       # Build metrics string if available
-      metrics_str = if Map.has_key?(resp, :metrics) do
-        m = resp.metrics
-        " [#{m.duration_ms}ms | #{m.completion_tokens} tokens | #{m.tokens_per_second} tok/s]"
-      else
-        ""
-      end
+      metrics_str =
+        if Map.has_key?(resp, :metrics) do
+          m = resp.metrics
+          " [#{m.duration_ms}ms | #{m.completion_tokens} tokens | #{m.tokens_per_second} tok/s]"
+        else
+          ""
+        end
 
       # Console with color
-      IO.puts("\n#{color}[#{role}]#{IO.ANSI.reset()}#{IO.ANSI.faint()}#{metrics_str}#{IO.ANSI.reset()}")
+      IO.puts(
+        "\n#{color}[#{role}]#{IO.ANSI.reset()}#{IO.ANSI.faint()}#{metrics_str}#{IO.ANSI.reset()}"
+      )
+
       # File without color
       IO.write(log_file, "\n[#{role}]#{metrics_str}\n")
 

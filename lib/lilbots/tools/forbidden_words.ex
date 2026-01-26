@@ -27,7 +27,8 @@ defmodule Lilbots.Tools.ForbiddenWords do
     Tool.new(%{
       id: :set_forbidden_words,
       name: "Set Forbidden Words",
-      description: "Set the target word and forbidden words for a Taboo round. Only the host should use this.",
+      description:
+        "Set the target word and forbidden words for a Taboo round. Only the host should use this.",
       parameters: %{
         "type" => "object",
         "properties" => %{
@@ -55,7 +56,8 @@ defmodule Lilbots.Tools.ForbiddenWords do
     Tool.new(%{
       id: :check_forbidden_words,
       name: "Check Forbidden Words",
-      description: "Check if a clue contains any forbidden words. Returns violations if any found.",
+      description:
+        "Check if a clue contains any forbidden words. Returns violations if any found.",
       parameters: %{
         "type" => "object",
         "properties" => %{
@@ -81,7 +83,10 @@ defmodule Lilbots.Tools.ForbiddenWords do
     target_lower = String.downcase(target)
     forbidden_lower = Enum.map(forbidden, &String.downcase/1)
 
-    :ets.insert(@table, {key, %{target: target_lower, forbidden: forbidden_lower, original_target: target}})
+    :ets.insert(
+      @table,
+      {key, %{target: target_lower, forbidden: forbidden_lower, original_target: target}}
+    )
 
     forbidden_list = Enum.join(forbidden, ", ")
     {:ok, "Round set! Target: '#{target}'. Forbidden words: #{forbidden_list}"}
@@ -119,7 +124,8 @@ defmodule Lilbots.Tools.ForbiddenWords do
         end
 
       [] ->
-        {:error, "No forbidden words set for this session. Host must call set_forbidden_words first."}
+        {:error,
+         "No forbidden words set for this session. Host must call set_forbidden_words first."}
     end
   end
 

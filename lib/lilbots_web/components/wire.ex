@@ -22,7 +22,11 @@ defmodule LilbotsWeb.Components.Wire do
 
   defp render_wire(assigns) do
     ~H"""
-    <svg class="absolute inset-0 pointer-events-none overflow-visible" aria-hidden="true" role="presentation">
+    <svg
+      class="absolute inset-0 pointer-events-none overflow-visible"
+      aria-hidden="true"
+      role="presentation"
+    >
       <defs>
         <linearGradient id={"wire-gradient-#{@from.id}-#{@to.id}"} x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" style={"stop-color: #{@color}"} />
@@ -79,7 +83,10 @@ defmodule LilbotsWeb.Components.Wire do
     assigns = assign(assigns, :valid_connections, valid_connections)
 
     ~H"""
-    <div class="absolute inset-0 pointer-events-none wire-overlay" style={"z-index: #{if @in_front, do: 50, else: 1};"}>
+    <div
+      class="absolute inset-0 pointer-events-none wire-overlay"
+      style={"z-index: #{if @in_front, do: 50, else: 1};"}
+    >
       <%= for {from_id, to_id} <- @valid_connections do %>
         <% from_pos = Map.get(@positions, from_id) %>
         <% to_pos = Map.get(@positions, to_id) %>
@@ -100,7 +107,8 @@ defmodule LilbotsWeb.Components.Wire do
     mid_x = (from.x + to.x) / 2
     # Droop amount based on distance
     distance = abs(to.x - from.x) + abs(to.y - from.y)
-    droop = min(distance * 0.2, 80) # Cap droop at 80px
+    # Cap droop at 80px
+    droop = min(distance * 0.2, 80)
     mid_y = max(from.y, to.y) + droop
 
     "M #{from.x} #{from.y} Q #{mid_x} #{mid_y} #{to.x} #{to.y}"

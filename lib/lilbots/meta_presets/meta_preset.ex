@@ -145,7 +145,10 @@ defmodule Lilbots.MetaPresets.MetaPreset do
   defp validate_phase(phase, _role_ids), do: {:error, "invalid phase: #{inspect(phase)}"}
 
   defp validate_agent_counts(%{min_agents: min, max_agents: :unlimited}) when min > 0, do: :ok
-  defp validate_agent_counts(%{min_agents: min, max_agents: max}) when min > 0 and max >= min, do: :ok
+
+  defp validate_agent_counts(%{min_agents: min, max_agents: max}) when min > 0 and max >= min,
+    do: :ok
+
   defp validate_agent_counts(_), do: {:error, "invalid min/max agent counts"}
 
   @doc """

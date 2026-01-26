@@ -44,7 +44,8 @@ defmodule Lilbots.Tools.Whisper do
         "properties" => %{
           "to_role" => %{
             "type" => "string",
-            "description" => "The role to send the private message to (e.g., 'detective', 'moderator', 'pro')"
+            "description" =>
+              "The role to send the private message to (e.g., 'detective', 'moderator', 'pro')"
           },
           "message" => %{
             "type" => "string",

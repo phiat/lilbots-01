@@ -26,7 +26,8 @@ defmodule Lilbots.Tools.Score do
     Tool.new(%{
       id: :add_score,
       name: "Add Score",
-      description: "Award points to a player/agent. Use positive values to add points, negative to subtract.",
+      description:
+        "Award points to a player/agent. Use positive values to add points, negative to subtract.",
       parameters: %{
         "type" => "object",
         "properties" => %{

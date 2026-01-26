@@ -27,7 +27,8 @@ defmodule Lilbots.Tools.Calculator do
         "properties" => %{
           "expression" => %{
             "type" => "string",
-            "description" => "Mathematical expression to evaluate (e.g., '2 + 3 * 4', '(10 - 2) / 4', '2^8')"
+            "description" =>
+              "Mathematical expression to evaluate (e.g., '2 + 3 * 4', '(10 - 2) / 4', '2^8')"
           }
         },
         "required" => ["expression"]

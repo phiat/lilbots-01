@@ -62,7 +62,9 @@ defmodule Lilbots.MetaPresets.Topology do
     children = Keyword.get(opts, :children, %{})
 
     case Map.get(children, sender_role, []) do
-      [] -> []
+      [] ->
+        []
+
       child_roles ->
         child_roles
         |> Enum.flat_map(&get_role_agents(role_assignments, &1))
@@ -146,6 +148,7 @@ defmodule Lilbots.MetaPresets.Topology do
     # BFS order from root
     root = Keyword.fetch!(opts, :root)
     children = Keyword.get(opts, :children, %{})
+
     bfs_order([root], children, [])
     |> Enum.filter(&(&1 in roles))
   end

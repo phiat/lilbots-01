@@ -77,16 +77,16 @@ defmodule LilbotsWeb.MetaPresetLive do
                         "bg-[#111118] border-[#2a2a35] hover:border-[#ff66aa]/50"
                       end}
                   >
-                    <div class="font-bold"><%= preset.name %></div>
+                    <div class="font-bold">{preset.name}</div>
                     <div class="text-[10px] text-gray-600">
-                      <%= preset.topology %> | <%= length(preset.roles) %> roles
+                      {preset.topology} | {length(preset.roles)} roles
                     </div>
                   </button>
                 <% end %>
               </div>
             </div>
-
-            <!-- Role Assignment -->
+            
+    <!-- Role Assignment -->
             <div class="neo-panel p-4">
               <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider mb-3">
                 ASSIGN ROLES
@@ -94,79 +94,83 @@ defmodule LilbotsWeb.MetaPresetLive do
 
               <%= if @selected_preset do %>
                 <div class="space-y-3">
-                <form phx-change="form_change" phx-submit="start_session">
-                  <%= for role <- @selected_preset.roles do %>
-                    <% assigned_agents = get_role_agents(@role_assignments, role.id) %>
-                    <% role_max = MetaPreset.role_max_agents(role) %>
-                    <% role_min = MetaPreset.role_min_agents(role) %>
-                    <div class="p-2 bg-[#0a0a0f] border border-[#2a2a35]">
-                      <div class="flex items-center justify-between mb-1">
-                        <span class="font-mono text-xs text-[#ffaa00]">
-                          <%= role.name %>
-                          <%= if role.required do %>
-                            <span class="text-[#ff4444]">*</span>
-                          <% end %>
-                          <span class="text-gray-500 text-[10px]">
-                            (<%= length(assigned_agents) %>/<%= if role_max > 1, do: "#{role_min}-#{role_max}", else: "1" %>)
-                          </span>
-                        </span>
-                      </div>
-
-                      <!-- Assigned agents as chips -->
-                      <%= if length(assigned_agents) > 0 do %>
-                        <div class="flex flex-wrap gap-1 mb-2">
-                          <%= for agent_id <- assigned_agents do %>
-                            <% agent = get_agent(@agents, agent_id) %>
-                            <%= if agent do %>
-                              <span class="bg-[#ff66aa]/20 border border-[#ff66aa] px-2 py-0.5 text-[10px] rounded flex items-center gap-1">
-                                <%= agent.name %>
-                                <button
-                                  type="button"
-                                  phx-click="remove_agent"
-                                  phx-value-role={role.id}
-                                  phx-value-agent={agent_id}
-                                  class="text-[#ff4444] hover:text-white ml-1"
-                                >x</button>
-                              </span>
+                  <form phx-change="form_change" phx-submit="start_session">
+                    <%= for role <- @selected_preset.roles do %>
+                      <% assigned_agents = get_role_agents(@role_assignments, role.id) %>
+                      <% role_max = MetaPreset.role_max_agents(role) %>
+                      <% role_min = MetaPreset.role_min_agents(role) %>
+                      <div class="p-2 bg-[#0a0a0f] border border-[#2a2a35]">
+                        <div class="flex items-center justify-between mb-1">
+                          <span class="font-mono text-xs text-[#ffaa00]">
+                            {role.name}
+                            <%= if role.required do %>
+                              <span class="text-[#ff4444]">*</span>
                             <% end %>
-                          <% end %>
+                            <span class="text-gray-500 text-[10px]">
+                              ({length(assigned_agents)}/{if role_max > 1,
+                                do: "#{role_min}-#{role_max}",
+                                else: "1"})
+                            </span>
+                          </span>
                         </div>
-                      <% end %>
-
-                      <!-- Add agent dropdown (only if under max) -->
-                      <%= if length(assigned_agents) < role_max do %>
-                        <select
-                          id={"add_agent_#{role.id}_#{length(assigned_agents)}"}
-                          name={"role_#{role.id}"}
-                          class="w-full bg-[#111118] border border-[#2a2a35] text-gray-100 p-1.5 font-mono text-xs cursor-pointer hover:border-[#ff66aa]/50"
-                        >
-                          <option value="">+ Add agent</option>
-                          <%= for agent <- available_agents_for_role(@agents, @role_assignments, role.id) do %>
-                            <option value={agent.id}><%= agent.name %></option>
-                          <% end %>
-                        </select>
-                      <% end %>
+                        
+    <!-- Assigned agents as chips -->
+                        <%= if length(assigned_agents) > 0 do %>
+                          <div class="flex flex-wrap gap-1 mb-2">
+                            <%= for agent_id <- assigned_agents do %>
+                              <% agent = get_agent(@agents, agent_id) %>
+                              <%= if agent do %>
+                                <span class="bg-[#ff66aa]/20 border border-[#ff66aa] px-2 py-0.5 text-[10px] rounded flex items-center gap-1">
+                                  {agent.name}
+                                  <button
+                                    type="button"
+                                    phx-click="remove_agent"
+                                    phx-value-role={role.id}
+                                    phx-value-agent={agent_id}
+                                    class="text-[#ff4444] hover:text-white ml-1"
+                                  >
+                                    x
+                                  </button>
+                                </span>
+                              <% end %>
+                            <% end %>
+                          </div>
+                        <% end %>
+                        
+    <!-- Add agent dropdown (only if under max) -->
+                        <%= if length(assigned_agents) < role_max do %>
+                          <select
+                            id={"add_agent_#{role.id}_#{length(assigned_agents)}"}
+                            name={"role_#{role.id}"}
+                            class="w-full bg-[#111118] border border-[#2a2a35] text-gray-100 p-1.5 font-mono text-xs cursor-pointer hover:border-[#ff66aa]/50"
+                          >
+                            <option value="">+ Add agent</option>
+                            <%= for agent <- available_agents_for_role(@agents, @role_assignments, role.id) do %>
+                              <option value={agent.id}>{agent.name}</option>
+                            <% end %>
+                          </select>
+                        <% end %>
+                      </div>
+                    <% end %>
+                    
+    <!-- Topic Input -->
+                    <div class="p-2 bg-[#0a0a0f] border border-[#2a2a35]">
+                      <label class="block font-mono text-xs text-[#ffaa00] mb-1">TOPIC</label>
+                      <input
+                        type="text"
+                        name="topic"
+                        value={@topic}
+                        placeholder="Enter topic..."
+                        class="w-full bg-[#111118] border border-[#2a2a35] text-gray-100 p-1.5 font-mono text-xs"
+                      />
                     </div>
-                  <% end %>
-
-                  <!-- Topic Input -->
-                  <div class="p-2 bg-[#0a0a0f] border border-[#2a2a35]">
-                    <label class="block font-mono text-xs text-[#ffaa00] mb-1">TOPIC</label>
-                    <input
-                      type="text"
-                      name="topic"
-                      value={@topic}
-                      placeholder="Enter topic..."
-                      class="w-full bg-[#111118] border border-[#2a2a35] text-gray-100 p-1.5 font-mono text-xs"
-                    />
-                  </div>
-                </form>
-
-                <!-- Start Button -->
-                <button
-                  phx-click="start_session"
-                  disabled={not can_start?(@selected_preset, @role_assignments)}
-                  class={"w-full py-2 font-mono text-sm uppercase tracking-wider transition-all mt-2 " <>
+                  </form>
+                  
+    <!-- Start Button -->
+                  <button
+                    phx-click="start_session"
+                    disabled={not can_start?(@selected_preset, @role_assignments)}
+                    class={"w-full py-2 font-mono text-sm uppercase tracking-wider transition-all mt-2 " <>
                       if can_start?(@selected_preset, @role_assignments) do
                         "bg-[#00ff88]/20 text-[#00ff88] border border-[#00ff88] hover:bg-[#00ff88]/30"
                       else
@@ -181,18 +185,18 @@ defmodule LilbotsWeb.MetaPresetLive do
               <% end %>
             </div>
           </div>
-
-          <!-- Right Column: Session & Results (2/3) -->
+          
+    <!-- Right Column: Session & Results (2/3) -->
           <div class="lg:col-span-2 neo-panel p-4 flex flex-col" style="min-height: 80vh;">
             <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider mb-4">
               SESSION
             </h2>
-
-            <!-- Topology Visualization (when roles assigned) -->
+            
+    <!-- Topology Visualization (when roles assigned) -->
             <%= if @selected_preset && map_size(@role_assignments) > 0 do %>
               <div class="mb-4 p-3 bg-[#0a0a0f] border border-[#2a2a35]">
                 <div class="text-xs font-mono text-[#ff66aa] uppercase tracking-wider mb-2">
-                  TOPOLOGY: <%= @selected_preset.topology %>
+                  TOPOLOGY: {@selected_preset.topology}
                 </div>
                 <div class="relative" id="meta-wire-container" phx-hook="WireTracker">
                   <!-- Wire overlay -->
@@ -214,13 +218,14 @@ defmodule LilbotsWeb.MetaPresetLive do
                           >
                             <div class="flex items-center justify-center gap-1 mb-1">
                               <span class="w-2 h-2 rounded-full bg-[#00ff88]"></span>
-                              <span class="connection-port w-3 h-3 rounded-full border-2 bg-[#ff66aa]/30 border-[#ff66aa]"></span>
+                              <span class="connection-port w-3 h-3 rounded-full border-2 bg-[#ff66aa]/30 border-[#ff66aa]">
+                              </span>
                             </div>
                             <div class="text-xs font-mono text-gray-300 truncate max-w-[70px]">
-                              <%= agent.name %>
+                              {agent.name}
                             </div>
                             <div class="text-[10px] font-mono text-[#ffaa00]">
-                              <%= role_id %>
+                              {role_id}
                             </div>
                           </div>
                         <% end %>
@@ -237,29 +242,29 @@ defmodule LilbotsWeb.MetaPresetLive do
                 <div class="flex justify-between text-xs font-mono">
                   <span class="text-gray-500">STATUS</span>
                   <span class={status_color(@session_state.status)}>
-                    <%= @session_state.status %>
+                    {@session_state.status}
                   </span>
                 </div>
                 <div class="flex justify-between text-xs font-mono mt-1">
                   <span class="text-gray-500">PHASE</span>
                   <span class="text-[#ffaa00]">
-                    <%= phase_name(@session_state) %>
+                    {phase_name(@session_state)}
                   </span>
                 </div>
                 <div class="flex justify-between text-xs font-mono mt-1">
                   <span class="text-gray-500">TURN</span>
                   <span class="text-gray-300">
-                    <%= @session_state.current_turn %>
+                    {@session_state.current_turn}
                   </span>
                 </div>
               </div>
-
-              <!-- Game Board (visual rendering) -->
+              
+    <!-- Game Board (visual rendering) -->
               <%= if @board_state do %>
                 <.game_board game_type={@board_game_type} board={@board_state} />
               <% end %>
-
-              <!-- Controls -->
+              
+    <!-- Controls -->
               <div class="flex gap-2 mb-4">
                 <button
                   phx-click="step"
@@ -288,10 +293,10 @@ defmodule LilbotsWeb.MetaPresetLive do
                   <% end %>
                 </button>
               </div>
-
-              <!-- Results Header -->
+              
+    <!-- Results Header -->
               <div class="flex items-center justify-between mb-2">
-                <span class="text-xs font-mono text-gray-500"><%= length(@results) %> responses</span>
+                <span class="text-xs font-mono text-gray-500">{length(@results)} responses</span>
                 <%= if length(@results) > 0 do %>
                   <div class="flex gap-2">
                     <button
@@ -309,8 +314,8 @@ defmodule LilbotsWeb.MetaPresetLive do
                   </div>
                 <% end %>
               </div>
-
-              <!-- Results -->
+              
+    <!-- Results -->
               <div class="flex-1 overflow-y-auto space-y-3">
                 <%= for {result, idx} <- Enum.with_index(Enum.reverse(@results)) do %>
                   <% is_expanded = MapSet.member?(@expanded_results, idx) %>
@@ -326,29 +331,34 @@ defmodule LilbotsWeb.MetaPresetLive do
                         <span class={"transform transition-transform " <> if is_expanded, do: "rotate-90", else: ""}>
                           ▶
                         </span>
-                        <span class="text-[#ffaa00] font-mono text-sm font-bold"><%= result.role_id %></span>
-                        <span class="text-gray-500 text-xs"><%= result.phase_id %></span>
+                        <span class="text-[#ffaa00] font-mono text-sm font-bold">
+                          {result.role_id}
+                        </span>
+                        <span class="text-gray-500 text-xs">{result.phase_id}</span>
                       </div>
                       <%= if Map.has_key?(result, :metrics) do %>
                         <span class="text-gray-600 text-[10px] font-mono">
-                          <%= result.metrics.completion_tokens %> tokens
+                          {result.metrics.completion_tokens} tokens
                         </span>
                       <% end %>
                     </button>
-
-                    <!-- Content (collapsible) -->
-                    <div class={"px-3 pb-3 " <> if is_expanded, do: "", else: "hidden"} id={result_key}>
+                    
+    <!-- Content (collapsible) -->
+                    <div
+                      class={"px-3 pb-3 " <> if is_expanded, do: "", else: "hidden"}
+                      id={result_key}
+                    >
                       <%= if Map.has_key?(result, :content) do %>
                         <div class="text-gray-300 prose prose-invert prose-sm max-w-none text-sm leading-relaxed">
                           {Markdown.render(result.content)}
                         </div>
                         <%= if Map.has_key?(result, :metrics) do %>
                           <div class="mt-2 pt-2 border-t border-[#2a2a35] text-[10px] font-mono text-gray-600">
-                            <%= result.metrics.duration_ms %>ms | <%= result.metrics.total_tokens %> tokens | <%= result.metrics.tokens_per_second %> tok/s
+                            {result.metrics.duration_ms}ms | {result.metrics.total_tokens} tokens | {result.metrics.tokens_per_second} tok/s
                           </div>
                         <% end %>
                       <% else %>
-                        <p class="text-[#ff4444] text-sm">Error: <%= inspect(result.error) %></p>
+                        <p class="text-[#ff4444] text-sm">Error: {inspect(result.error)}</p>
                       <% end %>
                     </div>
                   </div>
@@ -389,14 +399,16 @@ defmodule LilbotsWeb.MetaPresetLive do
 
   def handle_event("form_change", params, socket) do
     # Handle topic change
-    socket = if Map.has_key?(params, "topic") do
-      assign(socket, :topic, params["topic"])
-    else
-      socket
-    end
+    socket =
+      if Map.has_key?(params, "topic") do
+        assign(socket, :topic, params["topic"])
+      else
+        socket
+      end
 
     # Handle role assignments - add agent to role's list
-    socket = params
+    socket =
+      params
       |> Enum.filter(fn {k, _v} -> String.starts_with?(k, "role_") end)
       |> Enum.reduce(socket, fn {key, value}, acc ->
         role_str = String.replace_prefix(key, "role_", "")
@@ -427,11 +439,12 @@ defmodule LilbotsWeb.MetaPresetLive do
       current_list = get_role_agents(socket.assigns.role_assignments, role_id)
       new_list = Enum.reject(current_list, &(&1 == agent_id))
 
-      assignments = if new_list == [] do
-        Map.delete(socket.assigns.role_assignments, role_id)
-      else
-        Map.put(socket.assigns.role_assignments, role_id, new_list)
-      end
+      assignments =
+        if new_list == [] do
+          Map.delete(socket.assigns.role_assignments, role_id)
+        else
+          Map.put(socket.assigns.role_assignments, role_id, new_list)
+        end
 
       {:noreply, assign(socket, :role_assignments, assignments)}
     else
@@ -445,7 +458,9 @@ defmodule LilbotsWeb.MetaPresetLive do
     assignments = socket.assigns.role_assignments
     topic = socket.assigns.topic
 
-    Logger.warning("START_SESSION: preset=#{inspect(preset.id)}, assignments=#{inspect(assignments)}")
+    Logger.warning(
+      "START_SESSION: preset=#{inspect(preset.id)}, assignments=#{inspect(assignments)}"
+    )
 
     opts = if topic != "", do: [topic: topic], else: []
 
@@ -523,12 +538,13 @@ defmodule LilbotsWeb.MetaPresetLive do
     Logger.warning("RUN_ALL: Starting run_to_completion for session #{session_id}")
 
     # Run in a supervised task with async_nolink so we can monitor completion
-    task = Task.Supervisor.async_nolink(Lilbots.TaskSupervisor, fn ->
-      Logger.warning("RUN_ALL: Task started for session #{session_id}")
-      result = Engine.run_to_completion(session_id)
-      Logger.warning("RUN_ALL: Completed with result type: #{inspect(elem(result, 0))}")
-      result
-    end)
+    task =
+      Task.Supervisor.async_nolink(Lilbots.TaskSupervisor, fn ->
+        Logger.warning("RUN_ALL: Task started for session #{session_id}")
+        result = Engine.run_to_completion(session_id)
+        Logger.warning("RUN_ALL: Completed with result type: #{inspect(elem(result, 0))}")
+        result
+      end)
 
     # Schedule a timeout message
     timeout_ref = Process.send_after(self(), {:run_all_timeout, task.ref}, @run_all_timeout_ms)
@@ -543,11 +559,12 @@ defmodule LilbotsWeb.MetaPresetLive do
     idx = String.to_integer(idx_str)
     expanded = socket.assigns.expanded_results
 
-    updated = if MapSet.member?(expanded, idx) do
-      MapSet.delete(expanded, idx)
-    else
-      MapSet.put(expanded, idx)
-    end
+    updated =
+      if MapSet.member?(expanded, idx) do
+        MapSet.delete(expanded, idx)
+      else
+        MapSet.put(expanded, idx)
+      end
 
     {:noreply, assign(socket, :expanded_results, updated)}
   end
@@ -617,6 +634,7 @@ defmodule LilbotsWeb.MetaPresetLive do
       %Task{ref: ^ref} ->
         cancel_timeout(socket)
         Logger.error("RUN_ALL: Task crashed with reason: #{inspect(reason)}")
+
         {:noreply,
          socket
          |> assign(:running, false)
@@ -718,7 +736,8 @@ defmodule LilbotsWeb.MetaPresetLive do
 
   defp topology_connections(preset, assignments) do
     # Flatten all agent IDs from role assignments (handles both lists and single values)
-    agent_ids = assignments
+    agent_ids =
+      assignments
       |> Map.values()
       |> List.flatten()
       |> Enum.filter(&(&1 != nil))
@@ -730,7 +749,8 @@ defmodule LilbotsWeb.MetaPresetLive do
 
       :chain ->
         # Sequential: A→B→C (following role order, flatten multi-agent roles)
-        ordered_ids = preset.roles
+        ordered_ids =
+          preset.roles
           |> Enum.flat_map(fn role -> get_role_agents(assignments, role.id) end)
 
         ordered_ids
@@ -739,10 +759,12 @@ defmodule LilbotsWeb.MetaPresetLive do
 
       :ring ->
         # Chain plus last→first
-        ordered_ids = preset.roles
+        ordered_ids =
+          preset.roles
           |> Enum.flat_map(fn role -> get_role_agents(assignments, role.id) end)
 
-        chain = ordered_ids
+        chain =
+          ordered_ids
           |> Enum.chunk_every(2, 1, :discard)
           |> Enum.map(fn [a, b] -> {a, b} end)
 

@@ -12,7 +12,8 @@ defmodule Lilbots.Tools.Dice do
     Tool.new(%{
       id: :dice,
       name: "Roll Dice",
-      description: "Roll one or more dice. Use standard dice notation like '2d6' (two six-sided dice) or 'd20' (one twenty-sided die).",
+      description:
+        "Roll one or more dice. Use standard dice notation like '2d6' (two six-sided dice) or 'd20' (one twenty-sided die).",
       parameters: %{
         "type" => "object",
         "properties" => %{

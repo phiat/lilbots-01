@@ -34,7 +34,8 @@ defmodule Lilbots.Tools.Random do
     Tool.new(%{
       id: :shuffle,
       name: "Shuffle",
-      description: "Randomly shuffle a list of items. Useful for randomizing turn order, dealing cards, etc.",
+      description:
+        "Randomly shuffle a list of items. Useful for randomizing turn order, dealing cards, etc.",
       parameters: %{
         "type" => "object",
         "properties" => %{
@@ -57,7 +58,8 @@ defmodule Lilbots.Tools.Random do
     Tool.new(%{
       id: :draw_card,
       name: "Draw Card",
-      description: "Draw one or more random items from a list (without replacement). Great for card games or random selection.",
+      description:
+        "Draw one or more random items from a list (without replacement). Great for card games or random selection.",
       parameters: %{
         "type" => "object",
         "properties" => %{
@@ -84,7 +86,8 @@ defmodule Lilbots.Tools.Random do
     Tool.new(%{
       id: :pick_random,
       name: "Pick Random",
-      description: "Pick a random item from a list. Unlike draw_card, this doesn't track what's been picked.",
+      description:
+        "Pick a random item from a list. Unlike draw_card, this doesn't track what's been picked.",
       parameters: %{
         "type" => "object",
         "properties" => %{
@@ -129,7 +132,8 @@ defmodule Lilbots.Tools.Random do
         heads = Enum.count(results, &(&1 == "H"))
         tails = count - heads
 
-        {:ok, "Flipped #{count} coins: #{Enum.join(results, " ")} (#{heads} heads, #{tails} tails)"}
+        {:ok,
+         "Flipped #{count} coins: #{Enum.join(results, " ")} (#{heads} heads, #{tails} tails)"}
     end
   end
 

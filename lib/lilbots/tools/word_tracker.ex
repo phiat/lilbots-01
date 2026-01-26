@@ -27,7 +27,8 @@ defmodule Lilbots.Tools.WordTracker do
     Tool.new(%{
       id: :track_word,
       name: "Track Word",
-      description: "Add a word to the word chain. Validates that the word hasn't been used and follows chain rules.",
+      description:
+        "Add a word to the word chain. Validates that the word hasn't been used and follows chain rules.",
       parameters: %{
         "type" => "object",
         "properties" => %{
@@ -91,7 +92,8 @@ defmodule Lilbots.Tools.WordTracker do
                 if last_letter == first_letter do
                   add_word_to_chain(key, words, used, word_lower, player)
                 else
-                  {:error, "Chain broken! '#{word}' must start with '#{last_letter}' (last letter of '#{last_word}')"}
+                  {:error,
+                   "Chain broken! '#{word}' must start with '#{last_letter}' (last letter of '#{last_word}')"}
                 end
             end
           end
@@ -126,6 +128,7 @@ defmodule Lilbots.Tools.WordTracker do
       [{^key, %{words: words}}] when words != [] ->
         # Reverse to get chronological order (we prepend for O(1) insert)
         ordered = Enum.reverse(words)
+
         chain =
           ordered
           |> Enum.with_index(1)
@@ -137,7 +140,8 @@ defmodule Lilbots.Tools.WordTracker do
         {last_word, _, _} = hd(words)
         next_letter = String.last(last_word)
 
-        {:ok, "Word Chain (#{length(words)} words):\n#{chain}\n\nNext word must start with: '#{next_letter}'"}
+        {:ok,
+         "Word Chain (#{length(words)} words):\n#{chain}\n\nNext word must start with: '#{next_letter}'"}
 
       _ ->
         {:ok, "No words in chain yet. Start the chain with any word!"}

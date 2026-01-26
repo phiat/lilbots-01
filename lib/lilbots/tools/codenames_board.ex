@@ -44,7 +44,8 @@ defmodule Lilbots.Tools.CodenamesBoard do
     Tool.new(%{
       id: :generate_board,
       name: "Generate Codenames Board",
-      description: "Create a new 5x5 Codenames board with random words. Red goes first (9 words), Blue has 8, 7 neutral, 1 assassin.",
+      description:
+        "Create a new 5x5 Codenames board with random words. Red goes first (9 words), Blue has 8, 7 neutral, 1 assassin.",
       parameters: %{
         "type" => "object",
         "properties" => %{},
@@ -83,14 +84,16 @@ defmodule Lilbots.Tools.CodenamesBoard do
     Tool.new(%{
       id: :view_board,
       name: "View Codenames Board",
-      description: "View the current Codenames board. Spymasters see colors, guessers see only revealed words.",
+      description:
+        "View the current Codenames board. Spymasters see colors, guessers see only revealed words.",
       parameters: %{
         "type" => "object",
         "properties" => %{
           "view_type" => %{
             "type" => "string",
             "enum" => ["spymaster", "guesser"],
-            "description" => "View type: 'spymaster' sees all colors, 'guesser' sees only revealed"
+            "description" =>
+              "View type: 'spymaster' sees all colors, 'guesser' sees only revealed"
           }
         },
         "required" => ["view_type"]
@@ -109,11 +112,35 @@ defmodule Lilbots.Tools.CodenamesBoard do
     words = @word_pool |> Enum.shuffle() |> Enum.take(25)
 
     # Assign teams: 9 red, 8 blue, 7 neutral, 1 assassin
-    assignments = [:red, :red, :red, :red, :red, :red, :red, :red, :red,
-                   :blue, :blue, :blue, :blue, :blue, :blue, :blue, :blue,
-                   :neutral, :neutral, :neutral, :neutral, :neutral, :neutral, :neutral,
-                   :assassin]
-                  |> Enum.shuffle()
+    assignments =
+      [
+        :red,
+        :red,
+        :red,
+        :red,
+        :red,
+        :red,
+        :red,
+        :red,
+        :red,
+        :blue,
+        :blue,
+        :blue,
+        :blue,
+        :blue,
+        :blue,
+        :blue,
+        :blue,
+        :neutral,
+        :neutral,
+        :neutral,
+        :neutral,
+        :neutral,
+        :neutral,
+        :neutral,
+        :assassin
+      ]
+      |> Enum.shuffle()
 
     # Build grid (5x5)
     grid =
@@ -133,7 +160,8 @@ defmodule Lilbots.Tools.CodenamesBoard do
 
     broadcast_board_update(session_id, board)
 
-    {:ok, "Codenames board generated! 25 words in a 5x5 grid. Red team goes first (9 words to find). Blue has 8 words. Beware the assassin!"}
+    {:ok,
+     "Codenames board generated! 25 words in a 5x5 grid. Red team goes first (9 words to find). Blue has 8 words. Beware the assassin!"}
   end
 
   def execute_reveal(%{"word" => word} = args) when is_binary(word) do
@@ -188,32 +216,39 @@ defmodule Lilbots.Tools.CodenamesBoard do
           case word_entry.team do
             :red ->
               new_red = board.red_remaining - 1
+
               if new_red == 0 do
                 {new_red, board.blue_remaining, :game_over, "RED WINS! All red agents found!"}
               else
-                {new_red, board.blue_remaining, :in_progress, "RED agent revealed! #{new_red} red remaining."}
+                {new_red, board.blue_remaining, :in_progress,
+                 "RED agent revealed! #{new_red} red remaining."}
               end
 
             :blue ->
               new_blue = board.blue_remaining - 1
+
               if new_blue == 0 do
                 {board.red_remaining, new_blue, :game_over, "BLUE WINS! All blue agents found!"}
               else
-                {board.red_remaining, new_blue, :in_progress, "BLUE agent revealed! #{new_blue} blue remaining."}
+                {board.red_remaining, new_blue, :in_progress,
+                 "BLUE agent revealed! #{new_blue} blue remaining."}
               end
 
             :neutral ->
-              {board.red_remaining, board.blue_remaining, :in_progress, "NEUTRAL bystander revealed. Turn ends."}
+              {board.red_remaining, board.blue_remaining, :in_progress,
+               "NEUTRAL bystander revealed. Turn ends."}
 
             :assassin ->
-              {board.red_remaining, board.blue_remaining, :game_over, "ASSASSIN! The guessing team loses immediately!"}
+              {board.red_remaining, board.blue_remaining, :game_over,
+               "ASSASSIN! The guessing team loses immediately!"}
           end
 
-        new_board = %{board |
-          grid: new_grid,
-          red_remaining: new_red,
-          blue_remaining: new_blue,
-          status: status
+        new_board = %{
+          board
+          | grid: new_grid,
+            red_remaining: new_red,
+            blue_remaining: new_blue,
+            status: status
         }
 
         :ets.insert(@table, {key, new_board})
@@ -225,7 +260,8 @@ defmodule Lilbots.Tools.CodenamesBoard do
     end
   end
 
-  def execute_view(%{"view_type" => view_type} = args) when view_type in ["spymaster", "guesser"] do
+  def execute_view(%{"view_type" => view_type} = args)
+      when view_type in ["spymaster", "guesser"] do
     init()
 
     session_id = Map.get(args, "_session_id", "default")
@@ -285,6 +321,7 @@ defmodule Lilbots.Tools.CodenamesBoard do
           :neutral -> "[N]"
           :assassin -> "[X]"
         end
+
       String.pad_trailing("*#{cell.word}#{team_marker}", 12)
     else
       String.pad_trailing(cell.word, 12)

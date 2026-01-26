@@ -126,17 +126,19 @@ defmodule Lilbots.Tools.Vote do
 
     :ets.insert(@table, {full_id, poll})
 
-    options_list = options |> Enum.with_index(1) |> Enum.map_join("\n", fn {opt, i} -> "  #{i}. #{opt}" end)
+    options_list =
+      options |> Enum.with_index(1) |> Enum.map_join("\n", fn {opt, i} -> "  #{i}. #{opt}" end)
 
-    {:ok, """
-    Poll created: #{poll_id}
+    {:ok,
+     """
+     Poll created: #{poll_id}
 
-    Question: #{question}
-    Options:
-    #{options_list}
+     Question: #{question}
+     Options:
+     #{options_list}
 
-    Agents can vote using: cast_vote(poll_id: "#{poll_id}", choice: "<option>")
-    """}
+     Agents can vote using: cast_vote(poll_id: "#{poll_id}", choice: "<option>")
+     """}
   end
 
   def execute_create(%{"options" => options}) when length(options) < 2 do
@@ -211,14 +213,15 @@ defmodule Lilbots.Tools.Vote do
 
         winner = determine_winner(tally)
 
-        {:ok, """
-        Poll Results: #{poll.question}
+        {:ok,
+         """
+         Poll Results: #{poll.question}
 
-        #{Enum.join(result_lines, "\n")}
+         #{Enum.join(result_lines, "\n")}
 
-        Total votes: #{total}
-        #{winner}
-        """}
+         Total votes: #{total}
+         #{winner}
+         """}
 
       [] ->
         {:error, "Poll not found: #{poll_id}"}

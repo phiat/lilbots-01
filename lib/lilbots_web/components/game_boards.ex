@@ -43,14 +43,15 @@ defmodule LilbotsWeb.Components.GameBoards do
           "px-2 py-0.5 border",
           if(@board.status == :game_over,
             do: "text-[#ff4444] border-[#ff4444]",
-            else: "text-[#00ffff] border-[#00ffff]")
+            else: "text-[#00ffff] border-[#00ffff]"
+          )
         ]}>
           {if @board.status == :game_over, do: "GAME OVER", else: "IN PLAY"}
         </span>
         <span class="text-blue-400">BLUE: {@board.blue_remaining}</span>
       </div>
-
-      <!-- Board grid -->
+      
+    <!-- Board grid -->
       <div class="grid grid-cols-5 gap-1">
         <%= for row <- @board.grid, cell <- row do %>
           <div class={[
@@ -107,9 +108,12 @@ defmodule LilbotsWeb.Components.GameBoards do
             ttt_cell_class(cell)
           ]}>
             <%= case cell do %>
-              <% :x -> %><span class="text-[#00ffff]">X</span>
-              <% :o -> %><span class="text-[#ff66aa]">O</span>
-              <% nil -> %><span class="text-gray-700 text-sm">{idx + 1}</span>
+              <% :x -> %>
+                <span class="text-[#00ffff]">X</span>
+              <% :o -> %>
+                <span class="text-[#ff66aa]">O</span>
+              <% nil -> %>
+                <span class="text-gray-700 text-sm">{idx + 1}</span>
             <% end %>
           </div>
         <% end %>
@@ -120,9 +124,12 @@ defmodule LilbotsWeb.Components.GameBoards do
             <span class="text-[#ffaa00]">
               {String.upcase(to_string(@board.current_turn))}'s turn
             </span>
-          <% :x_wins -> %><span class="text-[#00ffff] font-bold">X WINS!</span>
-          <% :o_wins -> %><span class="text-[#ff66aa] font-bold">O WINS!</span>
-          <% :draw -> %><span class="text-gray-400">DRAW</span>
+          <% :x_wins -> %>
+            <span class="text-[#00ffff] font-bold">X WINS!</span>
+          <% :o_wins -> %>
+            <span class="text-[#ff66aa] font-bold">O WINS!</span>
+          <% :draw -> %>
+            <span class="text-gray-400">DRAW</span>
         <% end %>
       </div>
     </div>
