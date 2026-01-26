@@ -1,0 +1,769 @@
+{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "https://excalidraw.com",
+  "elements": [
+    {
+      "id": "title",
+      "type": "text",
+      "x": 400,
+      "y": 20,
+      "width": 500,
+      "height": 35,
+      "fontSize": 28,
+      "fontFamily": 1,
+      "text": "Dashboard LiveView Architecture",
+      "textAlign": "center",
+      "verticalAlign": "top",
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent"
+    },
+
+    {
+      "id": "user-box",
+      "type": "rectangle",
+      "x": 450,
+      "y": 80,
+      "width": 200,
+      "height": 50,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "#ffc9c9",
+      "fillStyle": "hachure",
+      "strokeWidth": 2,
+      "roughness": 1
+    },
+    {
+      "id": "user-text",
+      "type": "text",
+      "x": 490,
+      "y": 92,
+      "width": 120,
+      "height": 25,
+      "fontSize": 18,
+      "text": "User (Browser)",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "arrow-user-liveview",
+      "type": "arrow",
+      "x": 550,
+      "y": 130,
+      "width": 0,
+      "height": 40,
+      "strokeColor": "#f57c00",
+      "strokeWidth": 2,
+      "points": [[0, 0], [0, 40]],
+      "startArrowhead": "arrow",
+      "endArrowhead": "arrow"
+    },
+    {
+      "id": "ws-label",
+      "type": "text",
+      "x": 560,
+      "y": 140,
+      "width": 80,
+      "height": 20,
+      "fontSize": 12,
+      "text": "WebSocket",
+      "strokeColor": "#f57c00"
+    },
+
+    {
+      "id": "liveview-box",
+      "type": "rectangle",
+      "x": 200,
+      "y": 170,
+      "width": 900,
+      "height": 300,
+      "strokeColor": "#5e35b1",
+      "backgroundColor": "#f3e8ff",
+      "fillStyle": "hachure",
+      "strokeWidth": 2,
+      "roughness": 1
+    },
+    {
+      "id": "liveview-label",
+      "type": "text",
+      "x": 220,
+      "y": 180,
+      "width": 300,
+      "height": 25,
+      "fontSize": 16,
+      "text": "DashboardLive (LiveView Process)",
+      "strokeColor": "#5e35b1"
+    },
+
+    {
+      "id": "events-box",
+      "type": "rectangle",
+      "x": 220,
+      "y": 210,
+      "width": 250,
+      "height": 110,
+      "strokeColor": "#d32f2f",
+      "backgroundColor": "#ffebee",
+      "fillStyle": "hachure",
+      "strokeWidth": 1,
+      "roughness": 1
+    },
+    {
+      "id": "events-text",
+      "type": "text",
+      "x": 230,
+      "y": 215,
+      "width": 230,
+      "height": 100,
+      "fontSize": 11,
+      "text": "handle_event/3\n- spawn/remove/select agent\n- update_agent, apply_preset\n- run_step (broadcast)\n- connect/disconnect agents\n- fleet/group config\n- wire_positions_updated",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "pubsub-handlers-box",
+      "type": "rectangle",
+      "x": 490,
+      "y": 210,
+      "width": 250,
+      "height": 110,
+      "strokeColor": "#1565c0",
+      "backgroundColor": "#e3f2fd",
+      "fillStyle": "hachure",
+      "strokeWidth": 1,
+      "roughness": 1
+    },
+    {
+      "id": "pubsub-handlers-text",
+      "type": "text",
+      "x": 500,
+      "y": 215,
+      "width": 230,
+      "height": 100,
+      "fontSize": 11,
+      "text": "handle_info/2\n- :agent_token -> buffer tokens\n- :flush_tokens -> batch render\n- :agent_stream_done -> finalize\n- :agent_created/updated/removed\n- :cost_updated -> update panel\n- {:run_step, msg} -> broadcast",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "assigns-box",
+      "type": "rectangle",
+      "x": 760,
+      "y": 210,
+      "width": 320,
+      "height": 110,
+      "strokeColor": "#2e7d32",
+      "backgroundColor": "#e8f5e9",
+      "fillStyle": "hachure",
+      "strokeWidth": 1,
+      "roughness": 1
+    },
+    {
+      "id": "assigns-text",
+      "type": "text",
+      "x": 770,
+      "y": 215,
+      "width": 300,
+      "height": 100,
+      "fontSize": 11,
+      "text": "Socket Assigns (State)\n- agents[], selected_agent, fleet_config\n- stepping, step_results{}, step_timings{}\n- streaming_responses{}, token_buffer{}\n- stream_complete (MapSet), flush_pending\n- global_cost, wire_positions{}\n- show_new_agent_form, new_agent{}",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "ui-sections-label",
+      "type": "text",
+      "x": 220,
+      "y": 330,
+      "width": 100,
+      "height": 15,
+      "fontSize": 12,
+      "text": "UI Sections:",
+      "strokeColor": "#5e35b1"
+    },
+
+    {
+      "id": "ui-status",
+      "type": "rectangle",
+      "x": 220,
+      "y": 350,
+      "width": 120,
+      "height": 35,
+      "strokeColor": "#00897b",
+      "backgroundColor": "#e0f2f1",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 0
+    },
+    {
+      "id": "ui-status-text",
+      "type": "text",
+      "x": 232,
+      "y": 357,
+      "width": 100,
+      "height": 20,
+      "fontSize": 11,
+      "text": "Status Bar\n+ Cost Badge",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "ui-grid",
+      "type": "rectangle",
+      "x": 355,
+      "y": 350,
+      "width": 120,
+      "height": 35,
+      "strokeColor": "#00897b",
+      "backgroundColor": "#e0f2f1",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 0
+    },
+    {
+      "id": "ui-grid-text",
+      "type": "text",
+      "x": 365,
+      "y": 357,
+      "width": 100,
+      "height": 20,
+      "fontSize": 11,
+      "text": "Agent Grid\n+ Wire Overlay",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "ui-broadcast",
+      "type": "rectangle",
+      "x": 490,
+      "y": 350,
+      "width": 120,
+      "height": 35,
+      "strokeColor": "#00897b",
+      "backgroundColor": "#e0f2f1",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 0
+    },
+    {
+      "id": "ui-broadcast-text",
+      "type": "text",
+      "x": 500,
+      "y": 357,
+      "width": 100,
+      "height": 20,
+      "fontSize": 11,
+      "text": "Broadcast\n+ Fleet/Groups",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "ui-results",
+      "type": "rectangle",
+      "x": 625,
+      "y": 350,
+      "width": 100,
+      "height": 35,
+      "strokeColor": "#00897b",
+      "backgroundColor": "#e0f2f1",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 0
+    },
+    {
+      "id": "ui-results-text",
+      "type": "text",
+      "x": 637,
+      "y": 357,
+      "width": 80,
+      "height": 20,
+      "fontSize": 11,
+      "text": "Results\n+ Streaming",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "ui-sidebar",
+      "type": "rectangle",
+      "x": 740,
+      "y": 350,
+      "width": 110,
+      "height": 35,
+      "strokeColor": "#00897b",
+      "backgroundColor": "#e0f2f1",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 0
+    },
+    {
+      "id": "ui-sidebar-text",
+      "type": "text",
+      "x": 748,
+      "y": 357,
+      "width": 100,
+      "height": 20,
+      "fontSize": 11,
+      "text": "Config Sidebar\n+ Presets",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "ui-cost",
+      "type": "rectangle",
+      "x": 865,
+      "y": 350,
+      "width": 110,
+      "height": 35,
+      "strokeColor": "#00897b",
+      "backgroundColor": "#e0f2f1",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 0
+    },
+    {
+      "id": "ui-cost-text",
+      "type": "text",
+      "x": 875,
+      "y": 357,
+      "width": 100,
+      "height": 20,
+      "fontSize": 11,
+      "text": "Cost Panel\n+ Sparklines",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "arrow-lv-pubsub",
+      "type": "arrow",
+      "x": 550,
+      "y": 470,
+      "width": 0,
+      "height": 40,
+      "strokeColor": "#1565c0",
+      "strokeWidth": 2,
+      "points": [[0, 0], [0, 40]],
+      "startArrowhead": "arrow",
+      "endArrowhead": "arrow"
+    },
+    {
+      "id": "pubsub-label-arrow",
+      "type": "text",
+      "x": 560,
+      "y": 480,
+      "width": 80,
+      "height": 20,
+      "fontSize": 12,
+      "text": "PubSub",
+      "strokeColor": "#1565c0"
+    },
+
+    {
+      "id": "pubsub-box",
+      "type": "rectangle",
+      "x": 200,
+      "y": 510,
+      "width": 900,
+      "height": 60,
+      "strokeColor": "#1565c0",
+      "backgroundColor": "#bbdefb",
+      "fillStyle": "hachure",
+      "strokeWidth": 2,
+      "roughness": 1
+    },
+    {
+      "id": "pubsub-text",
+      "type": "text",
+      "x": 220,
+      "y": 520,
+      "width": 860,
+      "height": 40,
+      "fontSize": 13,
+      "text": "Phoenix.PubSub Topics\n\"agents\" (lifecycle, status, responses)    \"agent:<id>\" (streaming tokens)    \"costs\" (cost updates)",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "arrow-pubsub-agents",
+      "type": "arrow",
+      "x": 400,
+      "y": 570,
+      "width": 0,
+      "height": 40,
+      "strokeColor": "#2e7d32",
+      "strokeWidth": 2,
+      "points": [[0, 0], [0, 40]],
+      "startArrowhead": "arrow",
+      "endArrowhead": "arrow"
+    },
+
+    {
+      "id": "arrow-pubsub-cost",
+      "type": "arrow",
+      "x": 800,
+      "y": 570,
+      "width": 0,
+      "height": 40,
+      "strokeColor": "#e65100",
+      "strokeWidth": 2,
+      "points": [[0, 0], [0, 40]],
+      "startArrowhead": null,
+      "endArrowhead": "arrow"
+    },
+
+    {
+      "id": "agent-sup-box",
+      "type": "rectangle",
+      "x": 200,
+      "y": 610,
+      "width": 500,
+      "height": 180,
+      "strokeColor": "#2e7d32",
+      "backgroundColor": "#c8e6c9",
+      "fillStyle": "hachure",
+      "strokeWidth": 2,
+      "roughness": 1
+    },
+    {
+      "id": "agent-sup-label",
+      "type": "text",
+      "x": 220,
+      "y": 615,
+      "width": 300,
+      "height": 20,
+      "fontSize": 14,
+      "text": "AgentSupervisor (DynamicSupervisor)",
+      "strokeColor": "#2e7d32"
+    },
+
+    {
+      "id": "agent1-box",
+      "type": "rectangle",
+      "x": 220,
+      "y": 645,
+      "width": 130,
+      "height": 60,
+      "strokeColor": "#1b5e20",
+      "backgroundColor": "#a5d6a7",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 0
+    },
+    {
+      "id": "agent1-text",
+      "type": "text",
+      "x": 230,
+      "y": 650,
+      "width": 110,
+      "height": 50,
+      "fontSize": 10,
+      "text": "Agent GenServer\nname, model, prompt\nstatus, connections\nchat_sync/chat_stream",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "agent2-box",
+      "type": "rectangle",
+      "x": 370,
+      "y": 645,
+      "width": 130,
+      "height": 60,
+      "strokeColor": "#1b5e20",
+      "backgroundColor": "#a5d6a7",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 0
+    },
+    {
+      "id": "agent2-text",
+      "type": "text",
+      "x": 380,
+      "y": 650,
+      "width": 110,
+      "height": 50,
+      "fontSize": 10,
+      "text": "Agent GenServer\nname, model, prompt\nstatus, connections\nchat_sync/chat_stream",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "agent3-box",
+      "type": "rectangle",
+      "x": 520,
+      "y": 645,
+      "width": 130,
+      "height": 60,
+      "strokeColor": "#1b5e20",
+      "backgroundColor": "#a5d6a7",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 0
+    },
+    {
+      "id": "agent3-text",
+      "type": "text",
+      "x": 530,
+      "y": 650,
+      "width": 110,
+      "height": 50,
+      "fontSize": 10,
+      "text": "Agent GenServer\n...\n(up to 10 agents)",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "agent-wire-label",
+      "type": "text",
+      "x": 220,
+      "y": 720,
+      "width": 460,
+      "height": 50,
+      "fontSize": 11,
+      "text": "Agent-to-Agent messaging via topology rules (broadcast/chain/ring/star)\nDepth limit: 10 messages per chain | Connections are bidirectional",
+      "strokeColor": "#1b5e20"
+    },
+
+    {
+      "id": "cost-tracker-box",
+      "type": "rectangle",
+      "x": 720,
+      "y": 610,
+      "width": 200,
+      "height": 80,
+      "strokeColor": "#e65100",
+      "backgroundColor": "#fff3e0",
+      "fillStyle": "hachure",
+      "strokeWidth": 2,
+      "roughness": 1
+    },
+    {
+      "id": "cost-tracker-text",
+      "type": "text",
+      "x": 730,
+      "y": 615,
+      "width": 180,
+      "height": 70,
+      "fontSize": 11,
+      "text": "CostTracker GenServer\n- ETS table :lilbots_costs\n- Per-model pricing table\n- Tracks per-agent & global\n- Last 30 data points",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "arrow-agents-llm",
+      "type": "arrow",
+      "x": 400,
+      "y": 790,
+      "width": 0,
+      "height": 40,
+      "strokeColor": "#6a1b9a",
+      "strokeWidth": 2,
+      "points": [[0, 0], [0, 40]],
+      "startArrowhead": null,
+      "endArrowhead": "arrow"
+    },
+
+    {
+      "id": "llm-box",
+      "type": "rectangle",
+      "x": 250,
+      "y": 830,
+      "width": 300,
+      "height": 70,
+      "strokeColor": "#6a1b9a",
+      "backgroundColor": "#f3e5f5",
+      "fillStyle": "hachure",
+      "strokeWidth": 2,
+      "roughness": 1
+    },
+    {
+      "id": "llm-text",
+      "type": "text",
+      "x": 260,
+      "y": 835,
+      "width": 280,
+      "height": 60,
+      "fontSize": 12,
+      "text": "LLM Module (llm.ex)\nchat/3 (sync) | chat_stream/4 (async)\nTool calling loop (max 10 rounds)\nSSE parser for streaming responses",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "arrow-llm-api",
+      "type": "arrow",
+      "x": 400,
+      "y": 900,
+      "width": 0,
+      "height": 35,
+      "strokeColor": "#b71c1c",
+      "strokeWidth": 2,
+      "points": [[0, 0], [0, 35]],
+      "startArrowhead": null,
+      "endArrowhead": "arrow"
+    },
+
+    {
+      "id": "api-box",
+      "type": "rectangle",
+      "x": 300,
+      "y": 935,
+      "width": 200,
+      "height": 50,
+      "strokeColor": "#b71c1c",
+      "backgroundColor": "#ffcdd2",
+      "fillStyle": "hachure",
+      "strokeWidth": 2,
+      "roughness": 1
+    },
+    {
+      "id": "api-text",
+      "type": "text",
+      "x": 320,
+      "y": 945,
+      "width": 160,
+      "height": 30,
+      "fontSize": 14,
+      "text": "Groq / OpenAI API\n(SSE streaming)",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "components-label",
+      "type": "text",
+      "x": 940,
+      "y": 615,
+      "width": 150,
+      "height": 15,
+      "fontSize": 13,
+      "text": "Imported Components",
+      "strokeColor": "#795548"
+    },
+
+    {
+      "id": "comp1",
+      "type": "rectangle",
+      "x": 940,
+      "y": 640,
+      "width": 160,
+      "height": 30,
+      "strokeColor": "#795548",
+      "backgroundColor": "#efebe9",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 0
+    },
+    {
+      "id": "comp1-text",
+      "type": "text",
+      "x": 950,
+      "y": 645,
+      "width": 140,
+      "height": 20,
+      "fontSize": 11,
+      "text": "CostDisplay (SVG)\ncost_badge, sparkline",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "comp2",
+      "type": "rectangle",
+      "x": 940,
+      "y": 680,
+      "width": 160,
+      "height": 30,
+      "strokeColor": "#795548",
+      "backgroundColor": "#efebe9",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 0
+    },
+    {
+      "id": "comp2-text",
+      "type": "text",
+      "x": 950,
+      "y": 685,
+      "width": 140,
+      "height": 20,
+      "fontSize": 11,
+      "text": "Wire (SVG)\nwire_overlay, cables",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "comp3",
+      "type": "rectangle",
+      "x": 940,
+      "y": 720,
+      "width": 160,
+      "height": 30,
+      "strokeColor": "#795548",
+      "backgroundColor": "#efebe9",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 0
+    },
+    {
+      "id": "comp3-text",
+      "type": "text",
+      "x": 950,
+      "y": 725,
+      "width": 140,
+      "height": 20,
+      "fontSize": 11,
+      "text": "Presets (50+)\nhistorical, fun, pro",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "comp4",
+      "type": "rectangle",
+      "x": 940,
+      "y": 760,
+      "width": 160,
+      "height": 30,
+      "strokeColor": "#795548",
+      "backgroundColor": "#efebe9",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 0
+    },
+    {
+      "id": "comp4-text",
+      "type": "text",
+      "x": 950,
+      "y": 765,
+      "width": 140,
+      "height": 20,
+      "fontSize": 11,
+      "text": "Fleet\ngroups, prompt stacking",
+      "strokeColor": "#1e1e1e"
+    },
+
+    {
+      "id": "streaming-note",
+      "type": "rectangle",
+      "x": 620,
+      "y": 830,
+      "width": 280,
+      "height": 70,
+      "strokeColor": "#0277bd",
+      "backgroundColor": "#e1f5fe",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 0
+    },
+    {
+      "id": "streaming-note-text",
+      "type": "text",
+      "x": 630,
+      "y": 835,
+      "width": 260,
+      "height": 60,
+      "fontSize": 11,
+      "text": "Token Streaming Flow\n1. :agent_token -> buffer (token_buffer{})\n2. :flush_tokens fires every 50ms\n3. buffer -> streaming_responses{}\n4. :agent_stream_done -> step_results{}",
+      "strokeColor": "#1e1e1e"
+    }
+  ],
+  "appState": {
+    "gridSize": null,
+    "viewBackgroundColor": "#ffffff"
+  },
+  "files": {}
+}
