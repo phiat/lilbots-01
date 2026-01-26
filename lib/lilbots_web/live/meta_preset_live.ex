@@ -495,35 +495,8 @@ defmodule LilbotsWeb.MetaPresetLive do
   end
 
   def handle_event("step", _params, socket) do
-    session_id = socket.assigns.session_id
-
-    socket = assign(socket, :running, true)
-
-    case Engine.step(session_id) do
-      {:ok, responses} ->
-        state = Engine.get_state(session_id)
-
-        {:noreply,
-         socket
-         |> assign(:running, false)
-         |> assign(:session_state, state)
-         |> assign(:results, socket.assigns.results ++ responses)}
-
-      {:done, responses} ->
-        state = Engine.get_state(session_id)
-
-        {:noreply,
-         socket
-         |> assign(:running, false)
-         |> assign(:session_state, state)
-         |> assign(:results, socket.assigns.results ++ responses)}
-
-      {:error, reason} ->
-        {:noreply,
-         socket
-         |> assign(:running, false)
-         |> put_flash(:error, "Step failed: #{inspect(reason)}")}
-    end
+    send(self(), :do_step)
+    {:noreply, assign(socket, :running, true)}
   end
 
   # 5 minute timeout for run_all task
@@ -589,6 +562,36 @@ defmodule LilbotsWeb.MetaPresetLive do
   end
 
   @impl true
+  def handle_info(:do_step, socket) do
+    session_id = socket.assigns.session_id
+
+    case Engine.step(session_id) do
+      {:ok, responses} ->
+        state = Engine.get_state(session_id)
+
+        {:noreply,
+         socket
+         |> assign(:running, false)
+         |> assign(:session_state, state)
+         |> assign(:results, socket.assigns.results ++ responses)}
+
+      {:done, responses} ->
+        state = Engine.get_state(session_id)
+
+        {:noreply,
+         socket
+         |> assign(:running, false)
+         |> assign(:session_state, state)
+         |> assign(:results, socket.assigns.results ++ responses)}
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> assign(:running, false)
+         |> put_flash(:error, "Step failed: #{inspect(reason)}")}
+    end
+  end
+
   # Handle successful task completion from Task.Supervisor.async_nolink
   def handle_info({ref, {:ok, all_results}}, socket) when is_reference(ref) do
     # Flush the DOWN message since the task completed normally

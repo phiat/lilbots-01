@@ -19,7 +19,7 @@ defmodule Lilbots.LLM do
 
   @groq_api_url "https://api.groq.com/openai/v1/chat/completions"
   @provider "groq"
-  @max_tool_rounds 5
+  @max_tool_rounds 10
 
   @doc """
   Returns the configured LLM module (allows mocking in tests).
