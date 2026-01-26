@@ -19,6 +19,13 @@ defmodule Lilbots.LLM.Anthropic do
   @provider "anthropic"
   @max_tool_rounds 10
 
+  # Per-model max output token limits (API-enforced)
+  @max_output_tokens %{
+    "claude-3-haiku-20240307" => 4096,
+    "claude-3-5-haiku-20241022" => 8192
+  }
+  @default_max_output 8192
+
   # ── Public API ──────────────────────────────────────────────────────────
 
   @doc """
@@ -42,6 +49,7 @@ defmodule Lilbots.LLM.Anthropic do
 
     # Strip provider prefix for API call
     api_model = strip_prefix(model)
+    max_tokens = clamp_max_tokens(api_model, max_tokens)
 
     body = %{
       model: api_model,
@@ -106,6 +114,7 @@ defmodule Lilbots.LLM.Anthropic do
 
     {system, api_messages} = prepare_messages(messages)
     api_model = strip_prefix(model)
+    max_tokens = clamp_max_tokens(api_model, max_tokens)
 
     body = %{
       model: api_model,
@@ -458,6 +467,12 @@ defmodule Lilbots.LLM.Anthropic do
 
   defp strip_prefix("anthropic/" <> model), do: model
   defp strip_prefix(model), do: model
+
+  # Clamp max_tokens to the model's API-enforced limit
+  defp clamp_max_tokens(api_model, requested) do
+    limit = Map.get(@max_output_tokens, api_model, @default_max_output)
+    min(requested, limit)
+  end
 
   # Extract text from Anthropic content blocks
   defp extract_text(content) when is_list(content) do
