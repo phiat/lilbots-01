@@ -2,19 +2,21 @@
 
 ![Lilbots Dashboard](docs/dashboard.png)
 
-A multi-agent orchestration system built with Phoenix LiveView. Create, configure, and coordinate multiple AI agents in real-time collaborative or competitive interactions.
+A multi-agent LLM orchestration platform built with Elixir and Phoenix LiveView. Spawn AI agents, wire them together, run structured games and debates, and watch them interact in real-time with streaming responses and cost tracking.
 
 ## Features
 
-- **Agent Management**: Spawn up to 10 concurrent AI agents with individual configurations
-- **Agent-to-Agent Communication**: Connect agents for autonomous conversations with context-aware messaging
-- **Wire Visualization**: Visual cables show agent connections with topology-based routing
-- **Presets Library**: 28 personality presets across 5 categories (historical, fictional, professional, personality, fun)
-- **Fleet Configuration**: Group agents, apply shared prompts, coordinate responses
-- **Real-time Dashboard**: LiveView-powered UI with instant updates
-- **Meta Presets**: Structured multi-agent interaction patterns (Debate, Telephone, Panel, etc.)
-- **Multiple LLM Support**: Groq/OpenRouter API integration with model selection per agent
-- **Supervised Tasks**: Robust async processing with OTP supervision
+- **Agent Grid**: Spawn up to 10 concurrent agents, each with independent model, personality, and temperature
+- **Real-time Streaming**: Token-by-token response rendering via SSE with 50ms batched UI updates
+- **Agent Wiring**: SVG cable visualization connecting agents with topology-based message routing (broadcast, chain, ring, star)
+- **31 Personality Presets**: Historical figures, fictional characters, professionals, personality types, and fun personas
+- **11 Meta Presets**: Structured multi-agent interaction patterns with game boards, scoring, and tools
+- **14 Agent Tools**: Web search, memory, calculator, dice, timers, buzzers, scoring, voting, whisper, word tracking, rhyme checking
+- **Cost Tracking**: Real-time LLM cost display with per-model pricing, sparkline graphs, and per-agent breakdowns
+- **Fleet Configuration**: Group agents, apply shared prompts, coordinate broadcast responses
+- **9 LLM Models**: Groq and OpenRouter models including Llama 4, GPT-OSS, Qwen, and compound models
+- **Platform Bridge**: Revolt chat integration for running agents in external chat channels
+- **CLI Games**: Run debates, telephone, and trivia directly from the terminal
 
 ## Quick Start
 
@@ -22,143 +24,94 @@ A multi-agent orchestration system built with Phoenix LiveView. Create, configur
 # Install dependencies
 mix setup
 
-# Create .env file with your API key
+# Create .env file (see env.example for all options)
 echo "GROQ_API_KEY=your_key_here" > .env
 
 # Start the server
-mix phx.server
+make server
 ```
 
-Visit [`localhost:4000`](http://localhost:4000) to access the dashboard.
+Visit [`localhost:4000`](http://localhost:4000) for the dashboard, or [`localhost:4000/meta`](http://localhost:4000/meta) for meta preset sessions.
 
-**On startup:** 4 agents spawn automatically using `groq/compound-mini` (with web search). All agents receive dynamic date context in their system prompts.
+4 agents spawn on startup using `openai/gpt-oss-20b`. All agents receive dynamic date context in system prompts.
 
-## Architecture
+## Meta Presets
 
-See [docs/architecture.md](docs/architecture.md) for the full system diagram.
-See [docs/prompt-diagram.md](docs/prompt-diagram.md) for prompt flow details.
+Structured multi-agent interaction patterns with game-specific tools and visual boards:
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    Phoenix LiveView                         │
-│              (Dashboard + Meta Presets UI)                  │
-│                   Wire Visualization                        │
-└─────────────────────┬───────────────────────────────────────┘
-                      │ PubSub
-┌─────────────────────▼───────────────────────────────────────┐
-│              Orchestrator / MetaPreset Engine               │
-│    (Coordinates interactions, manages topologies)           │
-└─────────────────────┬───────────────────────────────────────┘
-                      │
-┌─────────────────────▼───────────────────────────────────────┐
-│                  AgentSupervisor                            │
-│              (DynamicSupervisor)                            │
-└───┬─────────┬─────────┬─────────┬─────────┬────────────────┘
-    │         │         │         │         │
-┌───▼───┐ ┌───▼───┐ ┌───▼───┐ ┌───▼───┐ ┌───▼───┐
-│Agent 1│◄──────►│Agent 2│◄──────►│Agent 3│ │Agent 4│ │Agent N│
-│(GenSrv)│ PubSub │(GenSrv)│ PubSub │(GenSrv)│ │(GenSrv)│ │(GenSrv)│
-└───┬───┘        └───┬───┘        └───┬───┘ └───┬───┘ └───┬───┘
-    └─────────┴─────────┴────┬────┴─────────┘
-                             │
-┌────────────────────────────▼────────────────────────────────┐
-│                    TaskSupervisor                           │
-│           (Supervised async LLM calls)                      │
-└────────────────────────────┬────────────────────────────────┘
-                             │
-                    ┌────────▼────────┐
-                    │    LLM Module   │
-                    │  (Groq/OpenRouter)│
-                    └─────────────────┘
-```
-
-## Core Modules
-
-| Module | Purpose |
-|--------|---------|
-| `Lilbots.Agent` | GenServer managing individual agent state, chat, and connections |
-| `Lilbots.AgentSupervisor` | DynamicSupervisor for agent lifecycle |
-| `Lilbots.Orchestrator` | Coordinates parallel/sequential agent interactions |
-| `Lilbots.Fleet` | Group management, shared prompts, agent configuration |
-| `Lilbots.Presets` | 28 agent personality definitions |
-| `Lilbots.MetaPresets.Engine` | State machine for structured multi-agent sessions |
-| `Lilbots.LLM` | Groq/OpenRouter API integration |
-| `LilbotsWeb.DashboardLive` | Real-time dashboard UI with wire visualization |
-| `LilbotsWeb.MetaPresetLive` | Meta preset session management UI |
-| `LilbotsWeb.Components.Wire` | SVG wire component for connection visualization |
-
-## Meta Presets (Interaction Patterns)
-
-Structured patterns for multi-agent interactions:
-
-| Pattern | Topology | Description |
-|---------|----------|-------------|
-| **Debate** | Broadcast | Pro vs Con with moderator and adjudicator (4 agents) |
-| **Trivia** | Broadcast | Quiz show with host and contestants using buzzer/scoring tools |
-| **Telephone** | Chain | Message transforms through 3-10 sequential agents |
-| **Telephone (Lossy)** | Chain | Each agent summarizes, causing information loss |
-| **Telephone (Creative)** | Chain | Each agent embellishes and adds details |
-
-See [docs/meta-presets.md](docs/meta-presets.md) for detailed pattern documentation.
+| Pattern | Agents | Description |
+|---------|--------|-------------|
+| **Debate** | 4 | Pro vs Con with moderator and adjudicator |
+| **Panel Discussion** | 4-6 | Moderated multi-perspective discussion |
+| **Brainstorm** | 3-5 | Structured ideation with critic and synthesizer |
+| **Writers Room** | 3-5 | Collaborative creative writing |
+| **Trivia** | 3-6 | Quiz show with buzzer and scoring tools |
+| **Rhyme Battle** | 3-5 | Poetry competition with rhyme-checking judge |
+| **Word Chain** | 3-8 | Sequential word association game |
+| **Telephone** | 3-10 | Message transformation chain (standard, lossy, creative) |
+| **Tic-Tac-Toe** | 2 | Classic game with visual SVG board |
+| **Taboo** | 3-4 | Word guessing with forbidden word enforcement |
+| **Codenames** | 4 | Team-based word association with visual board |
 
 ## Agent Tools
 
-19 tools implemented for agent capabilities:
-
 | Tool | Description |
 |------|-------------|
-| `web_search` | Search the web for information |
-| `memory_save` / `memory_recall` | Persistent memory across conversations |
-| `calculator` | Evaluate mathematical expressions safely |
-| `dice` | Roll dice with standard notation (d20, 2d6+3) |
-| `coin_flip` | Flip a coin |
-| `pick_random` | Pick random item from a list |
+| `web_search` | Search the web via Groq compound models |
+| `memory_save` / `memory_recall` | Persistent key-value memory per agent |
+| `calculator` | Safe mathematical expression evaluation |
+| `dice` / `coin_flip` / `pick_random` | Randomness tools (d20, 2d6+3, etc.) |
 | `timer_start` / `timer_check` | Countdown timers for timed challenges |
 | `buzzer` | Buzz in for trivia/quiz games |
-| `add_score` / `get_score` / `leaderboard` | Scoring system for games |
-| `whisper` | Send private messages to specific roles (for hidden information games) |
-| `create_poll` / `cast_vote` / `poll_results` | Voting and polling for multi-agent decisions |
+| `add_score` / `get_score` / `leaderboard` | Scoring and rankings |
+| `rhyme_check` | Verify rhyming word pairs |
+| `track_word` / `list_used_words` | Word usage tracking for word games |
+| `whisper` | Private messages between specific roles |
+| `create_poll` / `cast_vote` / `poll_results` | Multi-agent voting |
 
-See [docs/agent-tools.md](docs/agent-tools.md) for the full catalog and planned tools.
+## Architecture
 
-## Configuration
-
-### Environment Variables
-
-Create a `.env` file in the project root (auto-loaded via dotenvy in dev/test):
-
-```bash
-GROQ_API_KEY=your_groq_api_key  # Required
+```
+Browser ──WebSocket──▶ Phoenix LiveView
+                           │
+                     PubSub Topics
+                     ├─ "agents"     (lifecycle, status, responses)
+                     ├─ "agent:<id>" (streaming tokens)
+                     └─ "costs"      (cost tracking updates)
+                           │
+              ┌────────────┼────────────┐
+              ▼            ▼            ▼
+        AgentSupervisor  CostTracker  MetaPreset
+        (DynamicSupervisor) (ETS)     Engine
+              │                        │
+        ┌─────┼─────┐            Topology Router
+        ▼     ▼     ▼            (broadcast/chain/
+     Agent  Agent  Agent          ring/star/tree)
+     (GenServer, each)
+              │
+        TaskSupervisor
+        (async LLM calls)
+              │
+         LLM Module
+         (Groq/OpenRouter SSE)
 ```
 
-Production variables (set via deployment system):
-```bash
-PHX_HOST=localhost
-SECRET_KEY_BASE=...
-```
-
-### Agent Configuration
-
-```elixir
-%{
-  name: "Agent Name",
-  model: "llama-3.3-70b-versatile",  # or other Groq models
-  system_prompt: "You are a helpful assistant.",
-  temperature: 0.7
-}
-```
+See [docs/architecture.md](docs/architecture.md) and [docs/dashboard-architecture.md](docs/dashboard-architecture.md) for detailed diagrams.
 
 ## Development
 
 ```bash
-# Run tests
-mix test
-
-# Format code
-mix format
-
-# Start interactive console
-iex -S mix phx.server
+make help          # Show all commands
+make server        # Start server (background, logs to /tmp/lilbots.log)
+make server-fg     # Start server (foreground)
+make restart       # Stop and start server
+make logs          # Tail server logs
+make test          # Run all tests
+make test-engine   # Run meta preset engine tests
+make test-e2e      # Run Playwright e2e tests
+make debate        # Run CLI debate
+make telephone     # Run CLI telephone game
+make trivia        # Run CLI trivia game
 ```
 
 ## Project Structure
@@ -167,36 +120,47 @@ iex -S mix phx.server
 lilbots/
 ├── lib/
 │   ├── lilbots/
-│   │   ├── agent.ex              # Agent GenServer with connections
-│   │   ├── agent_supervisor.ex   # DynamicSupervisor
-│   │   ├── application.ex        # OTP application + TaskSupervisor
-│   │   ├── fleet.ex              # Fleet/group configuration
-│   │   ├── llm.ex                # LLM API client
-│   │   ├── names.ex              # Random name generator (samurai, birds, wines, colors, states, tribes)
-│   │   ├── orchestrator.ex       # Multi-agent coordination
-│   │   ├── presets.ex            # Agent personalities
-│   │   └── meta_presets/
-│   │       ├── engine.ex         # Session state machine
-│   │       ├── registry.ex       # Preset definitions
-│   │       └── topology.ex       # Message routing
+│   │   ├── agent.ex                  # Agent GenServer (chat, streaming, connections)
+│   │   ├── agent_supervisor.ex       # DynamicSupervisor for agent lifecycle
+│   │   ├── cost_tracker.ex           # Real-time LLM cost tracking (ETS)
+│   │   ├── fleet.ex                  # Fleet/group prompt management
+│   │   ├── llm.ex                    # Groq/OpenRouter API client (SSE streaming)
+│   │   ├── llm/sse_parser.ex         # Server-Sent Events parser
+│   │   ├── names.ex                  # Random name generator
+│   │   ├── orchestrator.ex           # Multi-agent coordination
+│   │   ├── presets.ex                # 31 agent personality presets
+│   │   ├── meta_presets/
+│   │   │   ├── engine.ex             # Session state machine
+│   │   │   ├── registry.ex           # Meta preset registration
+│   │   │   ├── topology.ex           # Message routing rules
+│   │   │   └── patterns/             # 11 interaction patterns
+│   │   ├── platforms/
+│   │   │   └── revolt/               # Revolt chat bridge
+│   │   └── tools/                    # 14 agent tools
 │   └── lilbots_web/
 │       ├── components/
-│       │   └── wire.ex           # SVG wire visualization
-│       ├── live/
-│       │   ├── dashboard_live.ex # Main dashboard
-│       │   └── meta_preset_live.ex
-│       └── router.ex
-├── assets/
-│   ├── css/app.css               # Neubrutalist styling
-│   └── js/app.js                 # Hooks (WireTracker, etc.)
-└── docs/
-    ├── architecture.md
-    ├── prompt-diagram.md         # Prompt flow documentation
-    ├── theater-design.md         # Theater mode design (planned)
-    ├── meta-presets.md
-    └── agent-tools.md
+│       │   ├── cost_display.ex        # SVG cost badges and sparklines
+│       │   ├── game_boards.ex         # SVG game board rendering
+│       │   └── wire.ex               # SVG wire visualization
+│       └── live/
+│           ├── dashboard_live.ex      # Main dashboard
+│           └── meta_preset_live.ex    # Meta preset session UI
+├── test/                              # 256 tests
+├── e2e/                               # Playwright e2e tests
+└── docs/                              # Architecture and design docs
 ```
+
+## Configuration
+
+Copy `env.example` to `.env` and set your API key:
+
+```bash
+cp env.example .env
+# Edit .env with your GROQ_API_KEY
+```
+
+See `env.example` for all available environment variables including Revolt bridge configuration.
 
 ## License
 
-MIT
+[MIT](LICENSE)
