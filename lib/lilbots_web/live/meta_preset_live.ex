@@ -6,17 +6,18 @@ defmodule LilbotsWeb.MetaPresetLive do
 
   use LilbotsWeb, :live_view
 
-  alias Lilbots.Agent
-  alias Lilbots.AgentSupervisor
+  alias Lilbots.{Agent, AgentSupervisor, CostTracker}
   alias Lilbots.MetaPresets.{Engine, MetaPreset, Registry}
   alias LilbotsWeb.Helpers.Markdown
   import LilbotsWeb.Components.Wire
   import LilbotsWeb.Components.GameBoards
+  import LilbotsWeb.Components.CostDisplay
 
   @impl true
   def mount(_params, _session, socket) do
     if connected?(socket) do
       Phoenix.PubSub.subscribe(Lilbots.PubSub, "agents")
+      Phoenix.PubSub.subscribe(Lilbots.PubSub, "costs")
     end
 
     agents = load_agents()
@@ -38,7 +39,8 @@ defmodule LilbotsWeb.MetaPresetLive do
      |> assign(:expanded_results, MapSet.new())
      |> assign(:run_timeout_ref, nil)
      |> assign(:board_state, nil)
-     |> assign(:board_game_type, nil)}
+     |> assign(:board_game_type, nil)
+     |> assign(:global_cost, CostTracker.get_global_cost())}
   end
 
   @impl true
@@ -256,6 +258,10 @@ defmodule LilbotsWeb.MetaPresetLive do
                   <span class="text-gray-300">
                     {@session_state.current_turn}
                   </span>
+                </div>
+                <div class="flex justify-between items-center text-xs font-mono mt-1">
+                  <span class="text-gray-500">COST</span>
+                  <.cost_badge cost={@global_cost.total_cost} tokens={@global_cost.total_tokens} />
                 </div>
               </div>
               
@@ -688,6 +694,10 @@ defmodule LilbotsWeb.MetaPresetLive do
 
   def handle_info({:agent_removed, _}, socket) do
     {:noreply, assign(socket, :agents, load_agents())}
+  end
+
+  def handle_info({:cost_updated, summary}, socket) do
+    {:noreply, assign(socket, :global_cost, summary)}
   end
 
   def handle_info(_, socket), do: {:noreply, socket}

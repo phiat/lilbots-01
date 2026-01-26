@@ -1309,20 +1309,21 @@ defmodule LilbotsWeb.DashboardLive do
                     <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
                       Apply Preset
                     </label>
-                    <select
-                      name="preset"
-                      phx-change="apply_preset"
-                      class="neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm cursor-pointer"
-                    >
-                      <option value="current">// Current Config</option>
-                      <%= for category <- Presets.categories() do %>
-                        <optgroup label={category |> Atom.to_string() |> String.upcase()}>
-                          <%= for preset <- Presets.by_category(category) do %>
-                            <option value={preset.id}>{preset.name}</option>
-                          <% end %>
-                        </optgroup>
-                      <% end %>
-                    </select>
+                    <form phx-change="apply_preset">
+                      <select
+                        name="preset"
+                        class="neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm cursor-pointer"
+                      >
+                        <option value="current">// Current Config</option>
+                        <%= for category <- Presets.categories() do %>
+                          <optgroup label={category |> Atom.to_string() |> String.upcase()}>
+                            <%= for preset <- Presets.by_category(category) do %>
+                              <option value={preset.id}>{preset.name}</option>
+                            <% end %>
+                          </optgroup>
+                        <% end %>
+                      </select>
+                    </form>
                   </div>
 
                   <form phx-change="update_agent">

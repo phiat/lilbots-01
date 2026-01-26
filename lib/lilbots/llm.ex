@@ -452,7 +452,9 @@ defmodule Lilbots.LLM do
       # Pattern 3: <function=name {"key": "value"}</function> or <function=name{}</function>
       ~r/<function=([a-z_]+)\s*(\{.*?\})\s*<\/function>/,
       # Pattern 4: <function=name [{"key": "value"}] </function> (array-wrapped)
-      ~r/<function=([a-z_]+)\s*\[(\{.*?\})\]\s*<\/function>/
+      ~r/<function=([a-z_]+)\s*\[(\{.*?\})\]\s*<\/function>/,
+      # Pattern 5: <function=name>{"key": "value"} without closing tag (Groq failed_generation)
+      ~r/<function=([a-z_]+)>\s*(\{[^}]*\})/
     ]
 
     calls =
@@ -471,6 +473,7 @@ defmodule Lilbots.LLM do
           }
         }
       end)
+      |> Enum.uniq_by(fn call -> {call["function"]["name"], call["function"]["arguments"]} end)
 
     {:ok, calls}
   rescue
