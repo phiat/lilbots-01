@@ -14,7 +14,7 @@ A multi-agent LLM orchestration platform built with Elixir and Phoenix LiveView.
 - **14 Agent Tools**: Web search, memory, calculator, dice, timers, buzzers, scoring, voting, whisper, word tracking, rhyme checking
 - **Cost Tracking**: Real-time LLM cost display with per-model pricing, sparkline graphs, and per-agent breakdowns
 - **Fleet Configuration**: Group agents, apply shared prompts, coordinate broadcast responses
-- **12 LLM Models**: Groq, OpenRouter, and Anthropic models including Claude Haiku/Sonnet/Opus, Llama 4, GPT-OSS, Qwen, and compound models
+- **18 LLM Models**: Groq, OpenRouter, and all 9 Anthropic Claude models (Opus 4.5, Sonnet 4.5, Haiku 4.5, and more)
 - **Platform Bridge**: Revolt chat integration for running agents in external chat channels
 - **CLI Games**: Run debates, telephone, and trivia directly from the terminal
 

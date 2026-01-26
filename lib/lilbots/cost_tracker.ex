@@ -34,9 +34,15 @@ defmodule Lilbots.CostTracker do
     "llama-4-scout" => %{input: 0.11, output: 0.34},
     "meta-llama/llama-4-scout-17b-16e-instruct" => %{input: 0.11, output: 0.34},
     # Anthropic models
-    "anthropic/claude-3-5-haiku-20241022" => %{input: 0.80, output: 4.00},
+    "anthropic/claude-opus-4-5-20251101" => %{input: 5.00, output: 25.00},
+    "anthropic/claude-sonnet-4-5-20250929" => %{input: 3.00, output: 15.00},
+    "anthropic/claude-haiku-4-5-20251001" => %{input: 1.00, output: 5.00},
+    "anthropic/claude-opus-4-1-20250805" => %{input: 15.00, output: 75.00},
+    "anthropic/claude-opus-4-20250514" => %{input: 15.00, output: 75.00},
     "anthropic/claude-sonnet-4-20250514" => %{input: 3.00, output: 15.00},
-    "anthropic/claude-opus-4-20250514" => %{input: 15.00, output: 75.00}
+    "anthropic/claude-3-7-sonnet-20250219" => %{input: 3.00, output: 15.00},
+    "anthropic/claude-3-5-haiku-20241022" => %{input: 0.80, output: 4.00},
+    "anthropic/claude-3-haiku-20240307" => %{input: 0.25, output: 1.25}
   }
 
   @default_pricing %{input: 0.10, output: 0.30}

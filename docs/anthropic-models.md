@@ -14,14 +14,22 @@ Fetched from Anthropic API on 2026-01-26.
 | `claude-3-5-haiku-20241022` | Claude Haiku 3.5 | 2024-10-22 |
 | `claude-3-haiku-20240307` | Claude Haiku 3 | 2024-03-07 |
 
-## Currently Configured in Lilbots
+## All Models Configured in Lilbots
 
-| Lilbots Model Key | API Model ID | Notes |
-|-------------------|-------------|-------|
-| `anthropic/claude-3-5-haiku-20241022` | `claude-3-5-haiku-20241022` | Fast, cheap |
-| `anthropic/claude-sonnet-4-20250514` | `claude-sonnet-4-20250514` | Balanced |
-| `anthropic/claude-opus-4-20250514` | `claude-opus-4-20250514` | Most capable |
-
-To add more models, add entries to `@model_info` and `@models` in `agent.ex`,
-and `@pricing` in `cost_tracker.ex`. The `anthropic/` prefix triggers automatic
+All 9 API models are supported. The `anthropic/` prefix triggers automatic
 routing to the Anthropic provider in `llm.ex`.
+
+| Lilbots Model Key | Display Name | Input $/1M | Output $/1M |
+|-------------------|-------------|-----------|------------|
+| `anthropic/claude-opus-4-5-20251101` | Opus 4.5 | $5.00 | $25.00 |
+| `anthropic/claude-sonnet-4-5-20250929` | Sonnet 4.5 | $3.00 | $15.00 |
+| `anthropic/claude-haiku-4-5-20251001` | Haiku 4.5 | $1.00 | $5.00 |
+| `anthropic/claude-opus-4-1-20250805` | Opus 4.1 | $15.00 | $75.00 |
+| `anthropic/claude-opus-4-20250514` | Opus 4 | $15.00 | $75.00 |
+| `anthropic/claude-sonnet-4-20250514` | Sonnet 4 | $3.00 | $15.00 |
+| `anthropic/claude-3-7-sonnet-20250219` | Sonnet 3.7 | $3.00 | $15.00 |
+| `anthropic/claude-3-5-haiku-20241022` | Haiku 3.5 | $0.80 | $4.00 |
+| `anthropic/claude-3-haiku-20240307` | Haiku 3 | $0.25 | $1.25 |
+
+To update models, edit `@model_info` and `@models` in `agent.ex`,
+and `@pricing` in `cost_tracker.ex`.
