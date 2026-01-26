@@ -107,24 +107,22 @@ defmodule Lilbots.MetaPresets.Patterns.PanelDiscussion do
           Discussion so far:
           {{transcript}}
 
-          <%= if role == :moderator do %>
-          As Moderator, move the discussion forward:
+          [If you are the moderator]
+          Move the discussion forward:
           1. Identify a point of disagreement or tension between panelists
           2. Ask a probing question that challenges assumptions
           3. Direct it to specific panelists or open it to all
           4. Keep it focused and productive
-
           Example: "I noticed [Panelist A] said X while [Panelist B] argued Y.
           Can you both address this tension?"
-          <% else %>
-          As a Panelist, respond to the moderator's question:
+
+          [If you are a panelist]
+          Respond to the moderator's question:
           1. Address the question directly
           2. Reference what other panelists have said (agree, disagree, build on)
           3. Provide evidence or examples
           4. Keep it concise - others need time too
-
           Be substantive but don't monopolize.
-          <% end %>
           """
         },
         %{
@@ -141,23 +139,21 @@ defmodule Lilbots.MetaPresets.Patterns.PanelDiscussion do
           Discussion so far:
           {{transcript}}
 
-          <%= if role == :moderator do %>
-          As Moderator, go deeper:
+          [If you are the moderator]
+          Go deeper:
           1. What hasn't been addressed yet?
           2. Push back on weak arguments or unsupported claims
           3. Ask about practical implications or real-world applications
           4. Invite a panelist who's spoken less to contribute
-
           Keep the energy up - we're heading toward conclusions.
-          <% else %>
-          As a Panelist, add depth:
+
+          [If you are a panelist]
+          Add depth:
           1. What nuance or complication deserves attention?
           2. Where do you see common ground emerging?
           3. What's the strongest counterargument to your position?
           4. What would change your mind?
-
           Show intellectual honesty and flexibility.
-          <% end %>
           """
         },
         %{
@@ -174,23 +170,21 @@ defmodule Lilbots.MetaPresets.Patterns.PanelDiscussion do
           Full discussion:
           {{transcript}}
 
-          <%= if role == :panelist do %>
-          As a Panelist, give your closing statement:
+          [If you are a panelist]
+          Give your closing statement:
           1. What's your key takeaway from this discussion?
           2. Did any other panelist change or sharpen your thinking?
           3. What's the most important thing the audience should remember?
           4. One actionable recommendation
-
           Be memorable and concise.
-          <% else %>
-          As Moderator, close the panel:
+
+          [If you are the moderator]
+          Close the panel:
           1. Thank the panelists for their contributions
           2. Synthesize 2-3 key themes that emerged
           3. Note areas of agreement and productive disagreement
           4. Suggest resources or next steps for the audience
-
           End on a high note.
-          <% end %>
           """
         }
       ]

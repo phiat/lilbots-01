@@ -21,6 +21,7 @@ defmodule Lilbots.MetaPresets.Patterns.WordChain do
 
   alias Lilbots.MetaPresets.MetaPreset
 
+  @max_players 8
   @rounds 10
   @points_per_word 10
 
@@ -36,7 +37,7 @@ defmodule Lilbots.MetaPresets.Patterns.WordChain do
       topology: :ring,
       turn_order: :round_robin,
       min_agents: 4,
-      max_agents: 9,
+      max_agents: @max_players + 1,
       roles: build_roles(),
       phases: build_phases()
     })
@@ -44,7 +45,7 @@ defmodule Lilbots.MetaPresets.Patterns.WordChain do
 
   defp build_roles do
     players =
-      for i <- 1..8 do
+      for i <- 1..@max_players do
         %{
           id: :"player_#{i}",
           name: "Player #{i}",
@@ -104,9 +105,9 @@ defmodule Lilbots.MetaPresets.Patterns.WordChain do
   end
 
   defp round_phases(round_num) do
-    # Players go in round-robin order
-    player_count = 8
-    player_index = rem(round_num - 1, player_count) + 1
+    # Players go in round-robin order through all player slots.
+    # Unassigned players are skipped at runtime by the engine.
+    player_index = rem(round_num - 1, @max_players) + 1
     player_id = :"player_#{player_index}"
 
     [

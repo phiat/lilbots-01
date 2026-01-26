@@ -526,7 +526,11 @@ defmodule Lilbots.MetaPresets.Engine do
       :chain -> [order: roles]
       :ring -> [order: roles]
       :star -> [hub: List.first(roles)]
-      :tree -> [root: List.first(roles), children: %{}]
+      :tree ->
+        root = List.first(roles)
+        children = %{root => Enum.drop(roles, 1)}
+        parent = for {p, kids} <- children, kid <- kids, into: %{}, do: {kid, p}
+        [root: root, children: children, parent: parent]
       _ -> []
     end
   end

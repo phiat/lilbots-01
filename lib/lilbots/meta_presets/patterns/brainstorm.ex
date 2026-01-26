@@ -144,23 +144,21 @@ defmodule Lilbots.MetaPresets.Patterns.Brainstorm do
           Ideas to evaluate:
           {{last_response}}
 
-          <%= if role == :critic do %>
-          As the Critic, evaluate each idea cluster:
+          [If you are the critic]
+          Evaluate each idea cluster:
           1. What blockers would prevent implementation?
           2. What resources (time/money/expertise) are needed?
           3. Rate feasibility: HIGH / MEDIUM / LOW
           4. Which ideas have hidden potential despite challenges?
-
           Be constructive - identify paths forward, not just problems.
-          <% else %>
-          As the Synthesizer, find connections:
+
+          [If you are the synthesizer]
+          Find connections:
           1. What themes connect multiple ideas?
           2. Which ideas could be combined for greater impact?
           3. What's the "Minimum Viable Version" of the best ideas?
           4. What patterns do you see across the suggestions?
-
           Look for unexpected combinations and synergies.
-          <% end %>
           """
         },
         %{
@@ -177,23 +175,21 @@ defmodule Lilbots.MetaPresets.Patterns.Brainstorm do
           Full session context:
           {{transcript}}
 
-          <%= if role == :synthesizer do %>
-          As the Synthesizer, create the final ranking:
+          [If you are the synthesizer]
+          Create the final ranking:
           1. TOP 3 IDEAS - Most promising, with brief rationale
           2. HONORABLE MENTIONS - Good ideas needing more development
           3. WILD CARD - One unconventional idea worth exploring
           4. RECOMMENDED COMBINATIONS - Ideas that work better together
-
           Format as a clear, actionable list.
-          <% else %>
-          As the Facilitator, close the session:
+
+          [If you are the facilitator]
+          Close the session:
           1. Acknowledge all contributions
           2. Summarize the TOP 3 ideas and why they stand out
           3. Suggest 2-3 concrete next steps to move forward
           4. End with an energizing call to action
-
           Make participants feel their time was well spent.
-          <% end %>
           """
         }
       ]

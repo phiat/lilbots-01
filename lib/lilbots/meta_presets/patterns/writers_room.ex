@@ -70,16 +70,16 @@ defmodule Lilbots.MetaPresets.Patterns.WritersRoom do
           Participants:
           {{participants}}
 
-          <%= if role == :lead_writer do %>
-          As Lead Writer, pitch the initial concept:
+          [If you are the lead_writer]
+          Pitch the initial concept:
           1. Genre and tone (e.g., noir thriller, heartfelt comedy)
           2. Setting and time period
           3. Central conflict or question
           4. 2-3 main characters with brief descriptions
           5. Opening hook or first scene idea
-
           Set the creative direction for the team.
-          <% else %>
+
+          [If you are NOT the lead_writer]
           The Lead Writer will pitch a concept. When you respond:
           - Build on their ideas with your expertise
           - Suggest one enhancement from your specialty area
@@ -87,7 +87,6 @@ defmodule Lilbots.MetaPresets.Patterns.WritersRoom do
 
           Previous contributions:
           {{last_response}}
-          <% end %>
           """
         },
         %{
@@ -128,33 +127,29 @@ defmodule Lilbots.MetaPresets.Patterns.WritersRoom do
           Draft to review:
           {{last_response}}
 
-          <%= if role == :editor do %>
-          As Editor, focus on craft and clarity:
+          [If you are the editor]
+          Focus on craft and clarity:
           1. STRENGTHS: What's working well?
           2. GRAMMAR/STYLE: Specific line edits (quote the text)
           3. FLOW: Pacing issues, awkward transitions
           4. CLARITY: Confusing passages that need rewriting
-
           Be specific - cite line numbers or quote directly.
-          <% end %>
-          <%= if role == :character_expert do %>
-          As Character Expert, focus on authenticity:
+
+          [If you are the character_expert]
+          Focus on authenticity:
           1. VOICE: Does each character sound distinct?
           2. CONSISTENCY: Any out-of-character moments?
           3. DIALOGUE: Which lines ring true? Which feel off?
           4. MOTIVATION: Are character actions believable?
-
           Suggest specific dialogue rewrites if needed.
-          <% end %>
-          <%= if role == :plot_consultant do %>
-          As Plot Consultant, focus on story structure:
+
+          [If you are the plot_consultant]
+          Focus on story structure:
           1. HOOK: Does it grab attention immediately?
           2. TENSION: Where does momentum lag?
           3. STAKES: Are consequences clear and compelling?
           4. PAYOFF: Does it deliver on its promises?
-
           Suggest structural changes if the story needs reshaping.
-          <% end %>
           """
         },
         %{

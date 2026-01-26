@@ -40,9 +40,28 @@ defmodule Lilbots.MetaPresets.Patterns.Telephone do
       roles: build_roles(),
       phases: [
         %{
+          id: :start,
+          name: "Start",
+          speakers: [:node_1],
+          turns: 1,
+          turn_order: :sequential,
+          prompt_template: """
+          You are playing a game of Telephone. You are the FIRST player.
+
+          The starting message/topic is:
+          "{{topic}}"
+
+          Your task: Rephrase or retell this in your own words and style.
+          You are setting the chain in motion - the next player will only
+          see YOUR version.
+
+          Respond with ONLY the message to pass on (no meta-commentary).
+          """
+        },
+        %{
           id: :transmission,
           name: "Transmission",
-          speakers: @node_roles,
+          speakers: Enum.drop(@node_roles, 1),
           turns: 1,
           turn_order: :sequential,
           prompt_template: """
