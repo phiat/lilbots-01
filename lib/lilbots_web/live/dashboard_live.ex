@@ -260,6 +260,35 @@ defmodule LilbotsWeb.DashboardLive do
     {:noreply, socket}
   end
 
+  def handle_event("apply_preset", %{"preset" => "current"}, socket) do
+    {:noreply, socket}
+  end
+
+  def handle_event("apply_preset", %{"preset" => preset_id}, socket) do
+    id = socket.assigns.selected_agent
+
+    preset_atom =
+      try do
+        String.to_existing_atom(preset_id)
+      rescue
+        ArgumentError -> nil
+      end
+
+    case {id, preset_atom && Presets.get(preset_atom)} do
+      {id, {:ok, preset}} when id != nil ->
+        Agent.update_config(id, %{
+          name: preset.name,
+          system_prompt: String.trim(preset.system_prompt),
+          temperature: preset.temperature
+        })
+
+      _ ->
+        :ok
+    end
+
+    {:noreply, socket}
+  end
+
   def handle_event("update_step_message", %{"message" => message}, socket) do
     {:noreply, assign(socket, :step_message, message)}
   end
@@ -1273,6 +1302,27 @@ defmodule LilbotsWeb.DashboardLive do
                   <div class="mb-4 p-2 bg-[#0a0a0f] border border-[#2a2a35]">
                     <div class="text-xs font-mono text-gray-400 mb-1">UNIT ID</div>
                     <div class="text-xs font-mono text-[#00ffff] break-all">{agent.id}</div>
+                  </div>
+
+                  <!-- Preset Selector -->
+                  <div class="mb-4">
+                    <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
+                      Apply Preset
+                    </label>
+                    <select
+                      name="preset"
+                      phx-change="apply_preset"
+                      class="neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm cursor-pointer"
+                    >
+                      <option value="current">// Current Config</option>
+                      <%= for category <- Presets.categories() do %>
+                        <optgroup label={category |> Atom.to_string() |> String.upcase()}>
+                          <%= for preset <- Presets.by_category(category) do %>
+                            <option value={preset.id}>{preset.name}</option>
+                          <% end %>
+                        </optgroup>
+                      <% end %>
+                    </select>
                   </div>
 
                   <form phx-change="update_agent">
