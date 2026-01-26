@@ -8,6 +8,7 @@ defmodule Lilbots.Application do
   @impl true
   def start(_type, _args) do
     validate_groq_api_key()
+    validate_anthropic_api_key()
 
     children =
       [
@@ -71,6 +72,21 @@ defmodule Lilbots.Application do
       "" ->
         require Logger
         Logger.warning("GROQ_API_KEY environment variable is empty")
+
+      _key ->
+        :ok
+    end
+  end
+
+  defp validate_anthropic_api_key do
+    case System.get_env("ANTHROPIC_API_KEY") do
+      nil ->
+        require Logger
+        Logger.info("ANTHROPIC_API_KEY not set — Anthropic models will be unavailable")
+
+      "" ->
+        require Logger
+        Logger.warning("ANTHROPIC_API_KEY environment variable is empty")
 
       _key ->
         :ok

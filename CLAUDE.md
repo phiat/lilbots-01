@@ -30,6 +30,8 @@ make trivia        # Run CLI trivia game
 
 - `lib/lilbots/agent.ex` - Agent GenServer
 - `lib/lilbots/agent_supervisor.ex` - DynamicSupervisor for agents
+- `lib/lilbots/llm.ex` - LLM client with provider routing (Groq/Anthropic)
+- `lib/lilbots/llm/anthropic.ex` - Anthropic Messages API provider
 - `lib/lilbots_web/live/dashboard_live.ex` - Main LiveView UI
 - `lib/lilbots/meta_presets/engine.ex` - Meta preset state machine
 - `e2e/golden-path.spec.ts` - Playwright e2e tests
@@ -42,4 +44,5 @@ make trivia        # Run CLI trivia game
 - 4 agents spawn on startup with `groq/compound-mini` as default model
 - Dynamic date context injected into all system prompts at chat time
 - `.env` file auto-loaded via dotenvy (no need to source manually)
+- `ANTHROPIC_API_KEY` enables Claude models (optional, warning-only if missing)
 - Chat logs stored in `priv/logs/chats/`

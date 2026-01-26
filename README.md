@@ -14,7 +14,7 @@ A multi-agent LLM orchestration platform built with Elixir and Phoenix LiveView.
 - **14 Agent Tools**: Web search, memory, calculator, dice, timers, buzzers, scoring, voting, whisper, word tracking, rhyme checking
 - **Cost Tracking**: Real-time LLM cost display with per-model pricing, sparkline graphs, and per-agent breakdowns
 - **Fleet Configuration**: Group agents, apply shared prompts, coordinate broadcast responses
-- **9 LLM Models**: Groq and OpenRouter models including Llama 4, GPT-OSS, Qwen, and compound models
+- **12 LLM Models**: Groq, OpenRouter, and Anthropic models including Claude Haiku/Sonnet/Opus, Llama 4, GPT-OSS, Qwen, and compound models
 - **Platform Bridge**: Revolt chat integration for running agents in external chat channels
 - **CLI Games**: Run debates, telephone, and trivia directly from the terminal
 
@@ -93,7 +93,7 @@ Browser ──WebSocket──▶ Phoenix LiveView
         (async LLM calls)
               │
          LLM Module
-         (Groq/OpenRouter SSE)
+         (Groq/OpenRouter/Anthropic SSE)
 ```
 
 See [docs/architecture.md](docs/architecture.md) and [docs/dashboard-architecture.md](docs/dashboard-architecture.md) for detailed diagrams.
@@ -124,8 +124,10 @@ lilbots/
 │   │   ├── agent_supervisor.ex       # DynamicSupervisor for agent lifecycle
 │   │   ├── cost_tracker.ex           # Real-time LLM cost tracking (ETS)
 │   │   ├── fleet.ex                  # Fleet/group prompt management
-│   │   ├── llm.ex                    # Groq/OpenRouter API client (SSE streaming)
-│   │   ├── llm/sse_parser.ex         # Server-Sent Events parser
+│   │   ├── llm.ex                    # LLM client with provider routing
+│   │   ├── llm/anthropic.ex          # Anthropic Messages API provider
+│   │   ├── llm/sse_parser.ex         # SSE parser (OpenAI-compatible)
+│   │   ├── llm/sse_parser_anthropic.ex # SSE parser (Anthropic format)
 │   │   ├── names.ex                  # Random name generator
 │   │   ├── orchestrator.ex           # Multi-agent coordination
 │   │   ├── presets.ex                # 31 agent personality presets
@@ -145,21 +147,22 @@ lilbots/
 │       └── live/
 │           ├── dashboard_live.ex      # Main dashboard
 │           └── meta_preset_live.ex    # Meta preset session UI
-├── test/                              # 256 tests
+├── test/                              # 284 tests
 ├── e2e/                               # Playwright e2e tests
 └── docs/                              # Architecture and design docs
 ```
 
 ## Configuration
 
-Copy `env.example` to `.env` and set your API key:
+Copy `env.example` to `.env` and set your API keys:
 
 ```bash
 cp env.example .env
-# Edit .env with your GROQ_API_KEY
+# Edit .env with your GROQ_API_KEY (required)
+# Optionally add ANTHROPIC_API_KEY for Claude models
 ```
 
-See `env.example` for all available environment variables including Revolt bridge configuration.
+See `env.example` for all available environment variables including Anthropic and Revolt bridge configuration.
 
 ## License
 

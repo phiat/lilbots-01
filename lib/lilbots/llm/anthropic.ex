@@ -1,0 +1,505 @@
+defmodule Lilbots.LLM.Anthropic do
+  @moduledoc """
+  Anthropic Messages API provider.
+
+  Self-contained module for chat completions via the Anthropic API.
+  Handles system message extraction, tool format translation, alternating
+  message enforcement, and streaming via Anthropic SSE.
+
+  Used by `Lilbots.LLM` when the model starts with `"anthropic/"`.
+  """
+
+  require Logger
+
+  alias Lilbots.LLM.SSEParserAnthropic
+  alias Lilbots.Tools.{Executor, Registry}
+
+  @api_url "https://api.anthropic.com/v1/messages"
+  @api_version "2023-06-01"
+  @provider "anthropic"
+  @max_tool_rounds 10
+
+  # ── Public API ──────────────────────────────────────────────────────────
+
+  @doc """
+  Synchronous chat completion with optional tool calling loop.
+
+  Accepts the same opts as `Lilbots.LLM.chat/3`. Returns
+  `{:ok, text, metrics}` or `{:error, reason}`.
+  """
+  def chat(model, messages, opts \\ []) do
+    temperature = Keyword.get(opts, :temperature, 0.7)
+    max_tokens = Keyword.get(opts, :max_tokens, 8192)
+    tool_ids = Keyword.get(opts, :tools, [])
+    agent_id = Keyword.get(opts, :agent_id)
+    session_id = Keyword.get(opts, :session_id)
+    role_id = Keyword.get(opts, :role_id)
+
+    tool_context = [agent_id: agent_id, session_id: session_id, role_id: role_id]
+
+    # Extract system message and prepare Anthropic-format messages
+    {system, api_messages} = prepare_messages(messages)
+
+    # Strip provider prefix for API call
+    api_model = strip_prefix(model)
+
+    body = %{
+      model: api_model,
+      max_tokens: max_tokens,
+      temperature: temperature,
+      messages: api_messages
+    }
+
+    body = if system, do: Map.put(body, :system, system), else: body
+
+    # Add tools if specified
+    body =
+      if tool_ids != [] do
+        tools = Registry.get_many(tool_ids)
+        tool_defs = to_anthropic_tools(tools)
+        Logger.debug("Sending #{length(tool_defs)} tools to Anthropic API")
+        Map.put(body, :tools, tool_defs)
+      else
+        body
+      end
+
+    if tool_ids != [] do
+      chat_with_tools(body, model, 0, tool_context)
+    else
+      execute_chat(body, model)
+    end
+  end
+
+  @doc """
+  Stream a chat completion, sending tokens to `receiver_pid` as messages.
+
+  If tools are configured, falls back to synchronous `chat/3` and sends the
+  result as a single `:llm_done` message.
+  """
+  def chat_stream(model, messages, opts, receiver_pid) do
+    ref = make_ref()
+    tool_ids = Keyword.get(opts, :tools, [])
+
+    if tool_ids != [] do
+      send(receiver_pid, {:llm_stream_start, ref})
+
+      case chat(model, messages, opts) do
+        {:ok, response, metrics} ->
+          send(receiver_pid, {:llm_token, ref, response})
+          send(receiver_pid, {:llm_done, ref, response, metrics})
+
+        {:error, reason} ->
+          send(receiver_pid, {:llm_error, ref, reason})
+      end
+
+      :ok
+    else
+      stream_without_tools(model, messages, opts, receiver_pid, ref)
+    end
+  end
+
+  # ── Streaming ───────────────────────────────────────────────────────────
+
+  defp stream_without_tools(model, messages, opts, receiver_pid, ref) do
+    temperature = Keyword.get(opts, :temperature, 0.7)
+    max_tokens = Keyword.get(opts, :max_tokens, 8192)
+
+    {system, api_messages} = prepare_messages(messages)
+    api_model = strip_prefix(model)
+
+    body = %{
+      model: api_model,
+      max_tokens: max_tokens,
+      temperature: temperature,
+      messages: api_messages,
+      stream: true
+    }
+
+    body = if system, do: Map.put(body, :system, system), else: body
+
+    send(receiver_pid, {:llm_stream_start, ref})
+    start_time = System.monotonic_time(:millisecond)
+
+    # Process dictionary for SSE state (same pattern as Groq streaming)
+    Process.put(:sse_buffer, "")
+    Process.put(:sse_text, "")
+    Process.put(:sse_count, 0)
+    Process.put(:sse_done, false)
+    Process.put(:sse_input_tokens, 0)
+    Process.put(:sse_output_tokens, 0)
+
+    callback = fn {:data, chunk}, {req, resp} ->
+      sse_buffer = Process.get(:sse_buffer, "")
+      {events, new_buffer} = SSEParserAnthropic.parse(chunk, sse_buffer)
+      Process.put(:sse_buffer, new_buffer)
+
+      for event <- events do
+        case event do
+          {:text, text} ->
+            send(receiver_pid, {:llm_token, ref, text})
+            Process.put(:sse_text, Process.get(:sse_text, "") <> text)
+            Process.put(:sse_count, Process.get(:sse_count, 0) + 1)
+
+          {:input_tokens, n} ->
+            Process.put(:sse_input_tokens, n)
+
+          {:output_tokens, n} ->
+            Process.put(:sse_output_tokens, n)
+
+          :done ->
+            Process.put(:sse_done, true)
+            end_time = System.monotonic_time(:millisecond)
+            dur = end_time - start_time
+            input_t = Process.get(:sse_input_tokens, 0)
+            output_t = Process.get(:sse_output_tokens, 0)
+
+            metrics = %{
+              provider: @provider,
+              model: model,
+              duration_ms: dur,
+              prompt_tokens: input_t,
+              completion_tokens: output_t,
+              total_tokens: input_t + output_t,
+              tokens_per_second: tps(output_t, dur)
+            }
+
+            send(receiver_pid, {:llm_done, ref, Process.get(:sse_text, ""), metrics})
+
+          _ ->
+            :ok
+        end
+      end
+
+      {:cont, {req, resp}}
+    end
+
+    result =
+      Req.post(@api_url,
+        json: body,
+        headers: headers(),
+        receive_timeout: 120_000,
+        into: callback
+      )
+
+    # Collect final state and clean up process dictionary
+    full_text = Process.delete(:sse_text) || ""
+    _token_count = Process.delete(:sse_count) || 0
+    done? = Process.delete(:sse_done) || false
+    input_tokens = Process.delete(:sse_input_tokens) || 0
+    output_tokens = Process.delete(:sse_output_tokens) || 0
+    Process.delete(:sse_buffer)
+
+    end_time = System.monotonic_time(:millisecond)
+    duration_ms = end_time - start_time
+
+    case result do
+      {:ok, %{status: 200}} ->
+        unless done? do
+          if full_text != "" do
+            metrics = %{
+              provider: @provider,
+              model: model,
+              duration_ms: duration_ms,
+              prompt_tokens: input_tokens,
+              completion_tokens: output_tokens,
+              total_tokens: input_tokens + output_tokens,
+              tokens_per_second: tps(output_tokens, duration_ms)
+            }
+
+            send(receiver_pid, {:llm_done, ref, full_text, metrics})
+          end
+        end
+
+        :ok
+
+      {:ok, %{status: status, body: resp_body}} ->
+        error_msg = extract_error(resp_body, status)
+        send(receiver_pid, {:llm_error, ref, "API error: #{error_msg}"})
+        :ok
+
+      {:error, %{reason: reason}} ->
+        send(receiver_pid, {:llm_error, ref, "Request failed: #{inspect(reason)}"})
+        :ok
+    end
+  end
+
+  # ── Tool calling loop ──────────────────────────────────────────────────
+
+  defp chat_with_tools(body, model, round, tool_context) when round < @max_tool_rounds do
+    start_time = System.monotonic_time(:millisecond)
+
+    Logger.info("=== Anthropic tool call request ===")
+    Logger.info("Model: #{model}, Round: #{round}")
+
+    case Req.post(@api_url, json: body, headers: headers(), receive_timeout: 120_000) do
+      {:ok, %{status: 200, body: response_body}} ->
+        content = Map.get(response_body, "content", [])
+        tool_use_blocks = Enum.filter(content, &(&1["type"] == "tool_use"))
+
+        if tool_use_blocks != [] do
+          Logger.info("Anthropic tool calls requested: #{length(tool_use_blocks)}")
+
+          # Convert Anthropic tool_use to executor format and execute
+          openai_calls = Enum.map(tool_use_blocks, &tool_use_to_openai_call/1)
+          tool_results = Executor.execute_tool_calls(openai_calls, tool_context)
+
+          # Build tool_result content blocks for Anthropic
+          tool_result_blocks =
+            Enum.zip(tool_use_blocks, tool_results)
+            |> Enum.map(fn {tool_use, result} ->
+              %{
+                "type" => "tool_result",
+                "tool_use_id" => tool_use["id"],
+                "content" => result[:content] || result["content"] || ""
+              }
+            end)
+
+          # Append assistant message (full content) + user message with tool results
+          new_messages =
+            body.messages ++
+              [%{"role" => "assistant", "content" => content}] ++
+              [%{"role" => "user", "content" => tool_result_blocks}]
+
+          new_body = Map.put(body, :messages, new_messages)
+          chat_with_tools(new_body, model, round + 1, tool_context)
+        else
+          # No tool calls — extract text response
+          end_time = System.monotonic_time(:millisecond)
+          duration_ms = end_time - start_time
+          response = extract_text(content)
+          usage = Map.get(response_body, "usage", %{})
+
+          metrics = %{
+            provider: @provider,
+            model: model,
+            duration_ms: duration_ms,
+            prompt_tokens: Map.get(usage, "input_tokens", 0),
+            completion_tokens: Map.get(usage, "output_tokens", 0),
+            total_tokens:
+              Map.get(usage, "input_tokens", 0) + Map.get(usage, "output_tokens", 0),
+            tokens_per_second: tps(Map.get(usage, "output_tokens", 0), duration_ms),
+            tool_rounds: round
+          }
+
+          {:ok, response, metrics}
+        end
+
+      {:ok, %{status: status, body: response_body}} ->
+        error_msg = extract_error(response_body, status)
+        Logger.error("Anthropic API error (#{status}): #{error_msg}")
+        {:error, "API error: #{error_msg}"}
+
+      {:error, %{reason: reason}} ->
+        Logger.error("Anthropic API request failed: #{inspect(reason)}")
+        {:error, "Request failed: #{inspect(reason)}"}
+    end
+  end
+
+  defp chat_with_tools(_body, _model, round, _tool_context) do
+    Logger.warning("Max tool rounds (#{round}) reached")
+    {:error, "Max tool calling rounds exceeded"}
+  end
+
+  # Simple chat without tools
+  defp execute_chat(body, model) do
+    start_time = System.monotonic_time(:millisecond)
+
+    case Req.post(@api_url, json: body, headers: headers(), receive_timeout: 120_000) do
+      {:ok, %{status: 200, body: response_body}} ->
+        end_time = System.monotonic_time(:millisecond)
+        duration_ms = end_time - start_time
+
+        content = Map.get(response_body, "content", [])
+        response = extract_text(content)
+        usage = Map.get(response_body, "usage", %{})
+
+        metrics = %{
+          provider: @provider,
+          model: model,
+          duration_ms: duration_ms,
+          prompt_tokens: Map.get(usage, "input_tokens", 0),
+          completion_tokens: Map.get(usage, "output_tokens", 0),
+          total_tokens:
+            Map.get(usage, "input_tokens", 0) + Map.get(usage, "output_tokens", 0),
+          tokens_per_second: tps(Map.get(usage, "output_tokens", 0), duration_ms)
+        }
+
+        {:ok, response, metrics}
+
+      {:ok, %{status: status, body: response_body}} ->
+        error_msg = extract_error(response_body, status)
+        Logger.error("Anthropic API error (#{status}): #{error_msg}")
+        {:error, "API error: #{error_msg}"}
+
+      {:error, %{reason: reason}} ->
+        Logger.error("Anthropic API request failed: #{inspect(reason)}")
+        {:error, "Request failed: #{inspect(reason)}"}
+    end
+  end
+
+  # ── Message preparation ────────────────────────────────────────────────
+
+  @doc false
+  # Extract system message from messages list (Anthropic requires it as top-level field),
+  # convert to Anthropic message format, and enforce alternating user/assistant roles.
+  def prepare_messages(messages) do
+    {system_msgs, other_msgs} =
+      Enum.split_with(messages, fn msg ->
+        role(msg) == "system"
+      end)
+
+    system =
+      case system_msgs do
+        [] -> nil
+        msgs -> Enum.map_join(msgs, "\n\n", &content/1)
+      end
+
+    api_messages =
+      other_msgs
+      |> Enum.map(fn msg ->
+        r = role(msg)
+
+        # Map "tool" role to "user" with tool_result content (for Groq-format tool messages)
+        if r == "tool" do
+          %{
+            "role" => "user",
+            "content" => [
+              %{
+                "type" => "tool_result",
+                "tool_use_id" => msg[:tool_call_id] || msg["tool_call_id"] || "unknown",
+                "content" => content(msg)
+              }
+            ]
+          }
+        else
+          %{"role" => r, "content" => content(msg)}
+        end
+      end)
+      |> enforce_alternating()
+
+    {system, api_messages}
+  end
+
+  # Merge consecutive messages with the same role to satisfy Anthropic's
+  # alternating user/assistant requirement.
+  defp enforce_alternating(messages) do
+    messages
+    |> Enum.chunk_while(
+      nil,
+      fn msg, acc ->
+        cond do
+          acc == nil ->
+            {:cont, msg}
+
+          acc["role"] == msg["role"] ->
+            {:cont, merge_messages(acc, msg)}
+
+          true ->
+            {:cont, acc, msg}
+        end
+      end,
+      fn
+        nil -> {:cont, []}
+        acc -> {:cont, acc, nil}
+      end
+    )
+  end
+
+  defp merge_messages(a, b) do
+    merged_content =
+      case {a["content"], b["content"]} do
+        {c1, c2} when is_binary(c1) and is_binary(c2) ->
+          c1 <> "\n\n" <> c2
+
+        {c1, c2} when is_list(c1) and is_list(c2) ->
+          c1 ++ c2
+
+        {c1, c2} when is_binary(c1) and is_list(c2) ->
+          [%{"type" => "text", "text" => c1} | c2]
+
+        {c1, c2} when is_list(c1) and is_binary(c2) ->
+          c1 ++ [%{"type" => "text", "text" => c2}]
+
+        {c1, _c2} ->
+          c1
+      end
+
+    %{"role" => a["role"], "content" => merged_content}
+  end
+
+  # ── Tool format translation ────────────────────────────────────────────
+
+  @doc false
+  # Convert internal Tool structs to Anthropic tool definitions.
+  # Anthropic uses `input_schema` instead of `parameters`.
+  def to_anthropic_tools(tools) do
+    Enum.map(tools, fn tool ->
+      %{
+        "name" => to_string(tool.id),
+        "description" => tool.description,
+        "input_schema" => tool.parameters
+      }
+    end)
+  end
+
+  @doc false
+  # Convert an Anthropic tool_use block to OpenAI-format call for the executor.
+  def tool_use_to_openai_call(block) do
+    %{
+      "id" => block["id"],
+      "function" => %{
+        "name" => block["name"],
+        "arguments" => Jason.encode!(block["input"] || %{})
+      }
+    }
+  end
+
+  # ── Helpers ─────────────────────────────────────────────────────────────
+
+  defp strip_prefix("anthropic/" <> model), do: model
+  defp strip_prefix(model), do: model
+
+  # Extract text from Anthropic content blocks
+  defp extract_text(content) when is_list(content) do
+    content
+    |> Enum.filter(&(&1["type"] == "text"))
+    |> Enum.map_join("", & &1["text"])
+  end
+
+  defp extract_text(_), do: ""
+
+  defp extract_error(resp_body, status) when is_map(resp_body) do
+    get_in(resp_body, ["error", "message"]) || "HTTP #{status}"
+  end
+
+  defp extract_error(_, status), do: "HTTP #{status}"
+
+  # Access role from either atom-keyed or string-keyed maps
+  defp role(%{role: r}), do: to_string(r)
+  defp role(%{"role" => r}), do: to_string(r)
+  defp role(_), do: "user"
+
+  # Access content from either atom-keyed or string-keyed maps
+  defp content(%{content: c}), do: c
+  defp content(%{"content" => c}), do: c
+  defp content(_), do: ""
+
+  defp headers do
+    [
+      {"x-api-key", api_key()},
+      {"anthropic-version", @api_version},
+      {"content-type", "application/json"}
+    ]
+  end
+
+  defp api_key do
+    System.get_env("ANTHROPIC_API_KEY") ||
+      raise "ANTHROPIC_API_KEY environment variable not set"
+  end
+
+  defp tps(tokens, duration_ms) when duration_ms > 0 do
+    Float.round(tokens / (duration_ms / 1000), 1)
+  end
+
+  defp tps(_, _), do: 0.0
+end

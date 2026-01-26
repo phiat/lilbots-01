@@ -57,7 +57,11 @@ defmodule Lilbots.Agent do
     "openai/gpt-oss-120b" => %{tools: true, desc: "GPT-OSS 120B"},
     "qwen/qwen3-32b" => %{tools: true, desc: "Qwen 32B"},
     "meta-llama/llama-4-maverick-17b-128e-instruct" => %{tools: true, desc: "Llama 4 Maverick"},
-    "meta-llama/llama-4-scout-17b-16e-instruct" => %{tools: true, desc: "Llama 4 Scout"}
+    "meta-llama/llama-4-scout-17b-16e-instruct" => %{tools: true, desc: "Llama 4 Scout"},
+    # Anthropic models
+    "anthropic/claude-3-5-haiku-20241022" => %{tools: true, desc: "Haiku 3.5 (fast)"},
+    "anthropic/claude-sonnet-4-20250514" => %{tools: true, desc: "Sonnet 4"},
+    "anthropic/claude-opus-4-20250514" => %{tools: true, desc: "Opus 4"}
   }
 
   # Model list for UI (order matters - default first)
@@ -68,7 +72,11 @@ defmodule Lilbots.Agent do
     "openai/gpt-oss-120b",
     "groq/compound-mini",
     "groq/compound",
-    "qwen/qwen3-32b"
+    "qwen/qwen3-32b",
+    # Anthropic
+    "anthropic/claude-3-5-haiku-20241022",
+    "anthropic/claude-sonnet-4-20250514",
+    "anthropic/claude-opus-4-20250514"
   ]
 
   def models, do: @models

@@ -43,6 +43,14 @@ defmodule Lilbots.LLM do
   """
   @impl true
   def chat(model, messages, opts \\ []) do
+    if String.starts_with?(model, "anthropic/") do
+      Lilbots.LLM.Anthropic.chat(model, messages, opts)
+    else
+      chat_groq(model, messages, opts)
+    end
+  end
+
+  defp chat_groq(model, messages, opts) do
     temperature = Keyword.get(opts, :temperature, 0.7)
     max_tokens = Keyword.get(opts, :max_tokens, 8192)
     tool_ids = Keyword.get(opts, :tools, [])
@@ -100,6 +108,14 @@ defmodule Lilbots.LLM do
   """
   @impl true
   def chat_stream(model, messages, opts, receiver_pid) do
+    if String.starts_with?(model, "anthropic/") do
+      Lilbots.LLM.Anthropic.chat_stream(model, messages, opts, receiver_pid)
+    else
+      chat_stream_groq(model, messages, opts, receiver_pid)
+    end
+  end
+
+  defp chat_stream_groq(model, messages, opts, receiver_pid) do
     ref = make_ref()
     tool_ids = Keyword.get(opts, :tools, [])
 
