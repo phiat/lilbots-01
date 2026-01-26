@@ -22,6 +22,8 @@ defmodule Lilbots.Application do
         {Task.Supervisor, name: Lilbots.TaskSupervisor},
         # Dynamic supervisor for agents
         Lilbots.AgentSupervisor,
+        # Cost tracking GenServer (subscribes to "agents" PubSub)
+        Lilbots.CostTracker,
         # Start to serve requests, typically the last entry
         LilbotsWeb.Endpoint
       ] ++ revolt_children()

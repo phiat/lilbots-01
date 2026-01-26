@@ -1,8 +1,9 @@
 defmodule LilbotsWeb.DashboardLive do
   use LilbotsWeb, :live_view
 
-  alias Lilbots.{Agent, AgentSupervisor, Fleet, Presets}
+  alias Lilbots.{Agent, AgentSupervisor, CostTracker, Fleet, Presets}
   alias LilbotsWeb.Helpers.Markdown
+  import LilbotsWeb.Components.CostDisplay
   import LilbotsWeb.Components.Wire
 
   @max_agents 10
@@ -97,6 +98,7 @@ defmodule LilbotsWeb.DashboardLive do
   def mount(_params, _session, socket) do
     if connected?(socket) do
       Phoenix.PubSub.subscribe(Lilbots.PubSub, "agents")
+      Phoenix.PubSub.subscribe(Lilbots.PubSub, "costs")
     end
 
     agents = load_agents()
@@ -104,6 +106,7 @@ defmodule LilbotsWeb.DashboardLive do
     {:ok,
      socket
      |> assign(:agents, agents)
+     |> assign(:global_cost, CostTracker.get_global_cost())
      |> assign(:max_agents, @max_agents)
      |> assign(:step_message, "")
      |> assign(:step_results, %{})
@@ -542,6 +545,11 @@ defmodule LilbotsWeb.DashboardLive do
     {:noreply, assign(socket, :agents, agents)}
   end
 
+  # Cost tracking updates
+  def handle_info({:cost_updated, summary}, socket) do
+    {:noreply, assign(socket, :global_cost, summary)}
+  end
+
   # ===========================================================================
   # Streaming event handlers
   # ===========================================================================
@@ -839,6 +847,12 @@ defmodule LilbotsWeb.DashboardLive do
                 <div class="w-2 h-2 bg-[#ff4444]"></div>
                 <span class="text-gray-400">ERR:</span>
                 <span class="text-[#ff4444]">{Enum.count(@agents, &(&1.status == :error))}</span>
+              </div>
+              <%!-- Session cost badge --%>
+              <div class="flex items-center gap-2">
+                <div class="w-2 h-2 bg-[#00ff88]"></div>
+                <span class="text-gray-400">COST:</span>
+                <.cost_badge cost={@global_cost.total_cost} tokens={@global_cost.total_tokens} />
               </div>
             </div>
           </div>
@@ -1606,6 +1620,9 @@ defmodule LilbotsWeb.DashboardLive do
               </form>
             </div>
             
+    <!-- Cost Tracking Panel -->
+            <.cost_summary_panel global_cost={@global_cost} />
+
     <!-- System Diagnostics -->
             <div class="neo-panel p-4">
               <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider flex items-center gap-2 mb-4">

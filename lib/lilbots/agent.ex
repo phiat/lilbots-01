@@ -374,6 +374,7 @@ defmodule Lilbots.Agent do
         )
 
         Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_responded, new_state})
+        Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:cost_event, state.id, metrics})
         {:reply, {:ok, response, metrics}, new_state}
 
       {:error, reason} ->

@@ -1,0 +1,198 @@
+defmodule Lilbots.CostTracker do
+  @moduledoc """
+  GenServer that tracks LLM API cost per-agent and globally.
+
+  Subscribes to the `"agents"` PubSub topic to capture metrics from both
+  streaming (`:agent_stream_done`) and synchronous (`:cost_event`) chat paths.
+  Computes dollar cost from token counts using per-model pricing, maintains
+  running totals in an ETS table, and broadcasts summaries on the `"costs"` topic.
+
+  ## Public API
+
+      CostTracker.get_agent_cost(agent_id)
+      CostTracker.get_global_cost()
+      CostTracker.reset()
+  """
+
+  use GenServer
+  require Logger
+
+  @table :lilbots_costs
+  @max_data_points 30
+
+  # Pricing per 1M tokens (input / output)
+  @pricing %{
+    "groq/compound-mini" => %{input: 0.04, output: 0.04},
+    "groq/compound" => %{input: 0.04, output: 0.04},
+    "llama-3.3-70b-versatile" => %{input: 0.59, output: 0.79},
+    "llama-3.1-8b-instant" => %{input: 0.05, output: 0.08},
+    "openai/gpt-oss-20b" => %{input: 0.10, output: 0.30},
+    "openai/gpt-oss-120b" => %{input: 0.30, output: 1.20},
+    "qwen/qwen3-32b" => %{input: 0.20, output: 0.50},
+    "llama-4-maverick" => %{input: 0.50, output: 0.77},
+    "meta-llama/llama-4-maverick-17b-128e-instruct" => %{input: 0.50, output: 0.77},
+    "llama-4-scout" => %{input: 0.11, output: 0.34},
+    "meta-llama/llama-4-scout-17b-16e-instruct" => %{input: 0.11, output: 0.34}
+  }
+
+  @default_pricing %{input: 0.10, output: 0.30}
+
+  # -------------------------------------------------------------------
+  # Client API
+  # -------------------------------------------------------------------
+
+  def start_link(_opts \\ []) do
+    GenServer.start_link(__MODULE__, :ok, name: __MODULE__)
+  end
+
+  @doc """
+  Returns cost data for a single agent.
+
+      %{total_cost: float, total_tokens: integer, data_points: [float]}
+  """
+  def get_agent_cost(agent_id) do
+    case :ets.lookup(@table, {:agent, agent_id}) do
+      [{_, data}] -> data
+      [] -> %{total_cost: 0.0, total_tokens: 0, data_points: []}
+    end
+  end
+
+  @doc """
+  Returns global cost summary across all agents.
+
+      %{total_cost: float, total_tokens: integer, per_agent: %{agent_id => %{...}}, data_points: [float]}
+  """
+  def get_global_cost do
+    case :ets.lookup(@table, :global) do
+      [{_, data}] -> data
+      [] -> %{total_cost: 0.0, total_tokens: 0, per_agent: %{}, data_points: []}
+    end
+  end
+
+  @doc "Clears all cost data."
+  def reset do
+    GenServer.call(__MODULE__, :reset)
+  end
+
+  # -------------------------------------------------------------------
+  # GenServer callbacks
+  # -------------------------------------------------------------------
+
+  @impl true
+  def init(:ok) do
+    :ets.new(@table, [:set, :public, :named_table, read_concurrency: true])
+
+    :ets.insert(@table, {:global, %{total_cost: 0.0, total_tokens: 0, per_agent: %{}, data_points: []}})
+
+    Phoenix.PubSub.subscribe(Lilbots.PubSub, "agents")
+
+    Logger.info("CostTracker started")
+    {:ok, %{}}
+  end
+
+  @impl true
+  def handle_call(:reset, _from, state) do
+    :ets.delete_all_objects(@table)
+
+    :ets.insert(@table, {:global, %{total_cost: 0.0, total_tokens: 0, per_agent: %{}, data_points: []}})
+
+    broadcast_update()
+    {:reply, :ok, state}
+  end
+
+  # Streaming path -- metrics arrive with full token counts
+  @impl true
+  def handle_info({:agent_stream_done, agent_id, _full_text, metrics}, state) do
+    record_cost(agent_id, metrics)
+    {:noreply, state}
+  end
+
+  # Sync path -- explicit cost event broadcast from Agent
+  def handle_info({:cost_event, agent_id, metrics}, state) do
+    record_cost(agent_id, metrics)
+    {:noreply, state}
+  end
+
+  # Ignore all other PubSub messages from the "agents" topic
+  def handle_info(_msg, state) do
+    {:noreply, state}
+  end
+
+  # -------------------------------------------------------------------
+  # Internal helpers
+  # -------------------------------------------------------------------
+
+  defp record_cost(agent_id, metrics) do
+    cost = compute_cost(metrics)
+    tokens = Map.get(metrics, :total_tokens, 0)
+
+    update_agent(agent_id, cost, tokens)
+    update_global(agent_id, cost, tokens)
+    broadcast_update()
+  end
+
+  defp compute_cost(metrics) do
+    model = Map.get(metrics, :model, "unknown")
+    pricing = Map.get(@pricing, model, @default_pricing)
+
+    prompt_tokens = Map.get(metrics, :prompt_tokens, 0)
+    completion_tokens = Map.get(metrics, :completion_tokens, 0)
+
+    input_cost = prompt_tokens / 1_000_000 * pricing.input
+    output_cost = completion_tokens / 1_000_000 * pricing.output
+
+    Float.round(input_cost + output_cost, 8)
+  end
+
+  defp update_agent(agent_id, cost, tokens) do
+    key = {:agent, agent_id}
+
+    current =
+      case :ets.lookup(@table, key) do
+        [{_, data}] -> data
+        [] -> %{total_cost: 0.0, total_tokens: 0, data_points: []}
+      end
+
+    updated = %{
+      total_cost: Float.round(current.total_cost + cost, 8),
+      total_tokens: current.total_tokens + tokens,
+      data_points: append_data_point(current.data_points, cost)
+    }
+
+    :ets.insert(@table, {key, updated})
+  end
+
+  defp update_global(agent_id, cost, tokens) do
+    current =
+      case :ets.lookup(@table, :global) do
+        [{_, data}] -> data
+        [] -> %{total_cost: 0.0, total_tokens: 0, per_agent: %{}, data_points: []}
+      end
+
+    agent_summary = get_agent_cost(agent_id)
+
+    updated = %{
+      total_cost: Float.round(current.total_cost + cost, 8),
+      total_tokens: current.total_tokens + tokens,
+      per_agent: Map.put(current.per_agent, agent_id, agent_summary),
+      data_points: append_data_point(current.data_points, cost)
+    }
+
+    :ets.insert(@table, {:global, updated})
+  end
+
+  defp append_data_point(points, value) do
+    (points ++ [value])
+    |> Enum.take(-@max_data_points)
+  end
+
+  defp broadcast_update do
+    summary = get_global_cost()
+
+    Phoenix.PubSub.broadcast(
+      Lilbots.PubSub,
+      "costs",
+      {:cost_updated, summary}
+    )
+  end
+end
