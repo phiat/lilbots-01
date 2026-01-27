@@ -24,6 +24,7 @@ erl_crash.dump
 *.ez
 /tmp/
 lilbots-*.tar
+/priv/plts/
 
 # Phoenix assets
 /priv/static/assets/
