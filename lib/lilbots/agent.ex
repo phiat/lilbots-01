@@ -27,7 +27,7 @@ defmodule Lilbots.Agent do
     created_at: nil,
     # Tool configuration
     tools_enabled: true,
-    tools: [:web_search, :memory_save, :memory_recall, :dice],
+    tools: [:web_search],
     web_search_enabled: true,
     web_search_max_uses: 5,
     # Streaming state
@@ -271,7 +271,7 @@ defmodule Lilbots.Agent do
       conversation_depth: 0,
       created_at: DateTime.utc_now(),
       tools_enabled: Map.get(args, :tools_enabled, true),
-      tools: Map.get(args, :tools, [:web_search, :memory_save, :memory_recall, :dice]),
+      tools: Map.get(args, :tools, [:web_search]),
       web_search_enabled: Map.get(args, :web_search_enabled, true),
       web_search_max_uses: Map.get(args, :web_search_max_uses, 5)
     }

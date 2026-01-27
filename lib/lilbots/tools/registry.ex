@@ -136,6 +136,6 @@ defmodule Lilbots.Tools.Registry do
   Default tools for new agents.
   """
   def default_tools do
-    [:web_search, :memory_save, :memory_recall]
+    [:web_search]
   end
 end

@@ -434,19 +434,20 @@ defmodule Lilbots.LLM do
                   )
 
                 _ ->
-                  Logger.warning(
-                    "Could not parse failed generation, retrying without tools: #{String.slice(failed_gen, 0, 200)}"
-                  )
+                  # Option B: try to extract usable text from failed generation
+                  case extract_text_from_failed_gen(failed_gen) do
+                    {:ok, text} ->
+                      Logger.info("Extracted text from failed generation (#{byte_size(text)} bytes)")
+                      {:ok, text, %{provider: @provider, model: body.model, duration_ms: 0,
+                        prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, tokens_per_second: 0.0}}
 
-                  no_tools_body = Map.drop(body, [:tools, :tool_choice])
-
-                  chat_with_tools(
-                    no_tools_body,
-                    messages,
-                    @max_tool_rounds - 1,
-                    tool_context,
-                    tools_used
-                  )
+                    :no_content ->
+                      # Option A: fall back to execute_chat (bypasses tool-call parser entirely)
+                      Logger.warning(
+                        "No usable text in failed generation, falling back to plain chat: #{String.slice(failed_gen, 0, 200)}"
+                      )
+                      execute_chat(Map.drop(body, [:tools, :tool_choice]))
+                  end
               end
             end
 
@@ -456,16 +457,8 @@ defmodule Lilbots.LLM do
               Logger.error("Validation error persists after removing tools")
               {:error, "API error: #{error_msg}"}
             else
-              Logger.warning("Tool call validation failed, retrying without tools")
-              no_tools_body = Map.drop(body, [:tools, :tool_choice])
-
-              chat_with_tools(
-                no_tools_body,
-                messages,
-                @max_tool_rounds - 1,
-                tool_context,
-                tools_used
-              )
+              Logger.warning("Tool call validation failed, falling back to plain chat")
+              execute_chat(Map.drop(body, [:tools, :tool_choice]))
             end
 
           true ->
@@ -599,6 +592,27 @@ defmodule Lilbots.LLM do
     messages = [%{role: "user", content: "Say 'Hello' in one word."}]
     chat("groq/compound-mini", messages, max_tokens: 10)
   end
+
+  # Extract usable text from a failed_generation, stripping tool-call artifacts.
+  # Returns {:ok, text} if meaningful content remains, or :no_content.
+  defp extract_text_from_failed_gen(text) when is_binary(text) do
+    cleaned =
+      text
+      # Strip JSON tool call objects: {"name": "...", "arguments": {...}}
+      |> String.replace(~r/\{"name"\s*:\s*"[^"]*"\s*,\s*"arguments"\s*:\s*\{[^}]*\}\s*\}/, "")
+      # Strip XML-style function tags and their contents
+      |> String.replace(~r/<function[^>]*>.*?<\/function>/s, "")
+      |> String.replace(~r/<function[^>]*>\{[^}]*\}/, "")
+      |> String.trim()
+
+    if byte_size(cleaned) > 10 do
+      {:ok, cleaned}
+    else
+      :no_content
+    end
+  end
+
+  defp extract_text_from_failed_gen(_), do: :no_content
 
   # Remove web_search from Groq tool declarations
   defp filter_web_search_groq(body) do
