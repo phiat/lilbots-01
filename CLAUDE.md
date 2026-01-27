@@ -29,16 +29,51 @@ make trivia        # Run CLI trivia game
 
 ## Key Files
 
-- `lib/lilbots/agent.ex` - Agent GenServer
-- `lib/lilbots/agent_supervisor.ex` - DynamicSupervisor for agents
+### Core
+- `lib/lilbots/agent.ex` - Agent GenServer (chat, streaming, connections)
+- `lib/lilbots/agent_supervisor.ex` - DynamicSupervisor for agent lifecycle
+- `lib/lilbots/cost_tracker.ex` - Real-time LLM cost tracking (ETS)
+- `lib/lilbots/orchestrator.ex` - Multi-agent coordination
+- `lib/lilbots/presets.ex` - 31 agent personality presets
+
+### LLM Providers
 - `lib/lilbots/llm.ex` - LLM client with provider routing (Groq/Anthropic/Gemini)
 - `lib/lilbots/llm/anthropic.ex` - Anthropic Messages API provider
 - `lib/lilbots/llm/gemini.ex` - Google Gemini API provider
-- `lib/lilbots/tools/web_search.ex` - Brave Search API integration
+- `lib/lilbots/llm/behaviour.ex` - Provider behaviour contract
+- `lib/lilbots/llm/sse_parser.ex` - SSE parser (OpenAI-compatible / Groq)
+- `lib/lilbots/llm/sse_parser_anthropic.ex` - SSE parser (Anthropic format)
+- `lib/lilbots/llm/sse_parser_gemini.ex` - SSE parser (Gemini format)
+
+### Tools
 - `lib/lilbots/tools/executor.ex` - Tool execution with result logging
-- `lib/lilbots_web/live/dashboard_live.ex` - Main LiveView UI
-- `lib/lilbots/meta_presets/engine.ex` - Meta preset state machine
+- `lib/lilbots/tools/registry.ex` - Tool registration and lookup
+- `lib/lilbots/tools/web_search.ex` - Brave Search API integration
+- `lib/lilbots/tools/` - 17 tool modules (calculator, dice, memory, score, vote, etc.)
+
+### Meta Presets
+- `lib/lilbots/meta_presets/engine.ex` - Session state machine
+- `lib/lilbots/meta_presets/topology.ex` - Agent topology and message routing
+- `lib/lilbots/meta_presets/registry.ex` - Preset registration
+- `lib/lilbots/meta_presets/patterns/` - 11 interaction patterns (debate, trivia, etc.)
+
+### Web / LiveView
+- `lib/lilbots_web/live/dashboard_live.ex` - Main dashboard LiveView
+- `lib/lilbots_web/live/dashboard_live.html.heex` - Dashboard template
+- `lib/lilbots_web/live/meta_preset_live.ex` - Meta preset session UI
+
+### Dashboard Components (extracted from monolithic template)
+- `lib/lilbots_web/components/agent_card.ex` - Agent grid cards
+- `lib/lilbots_web/components/agent_config_panel.ex` - Sidebar config panel
+- `lib/lilbots_web/components/new_agent_modal.ex` - Agent creation modal
+- `lib/lilbots_web/components/tutorial_modal.ex` - Tutorial/mission briefing modal
+- `lib/lilbots_web/components/cost_display.ex` - SVG cost badges and sparklines
+- `lib/lilbots_web/components/game_boards.ex` - SVG game board rendering
+- `lib/lilbots_web/components/wire.ex` - SVG wire visualization
+
+### Tests
 - `e2e/golden-path.spec.ts` - Playwright e2e tests
+- `test/` - 323 unit/integration tests
 
 ## Notes
 
@@ -52,3 +87,6 @@ make trivia        # Run CLI trivia game
 - `GEMINI_API_KEY` enables Gemini models (optional, warning-only if missing)
 - `BRAVE_SEARCH_API_KEY` enables web_search tool (optional, 1 req/sec rate limit)
 - Chat logs stored in `priv/logs/chats/`
+- Full `mix credo --strict` compliance (0 issues) -- maintain this standard
+- Dashboard UI uses extracted function components (agent_card, agent_config_panel, new_agent_modal, tutorial_modal) rather than inline template blocks
+- LLM providers implement `Lilbots.LLM.Behaviour` -- add new providers under `lib/lilbots/llm/`

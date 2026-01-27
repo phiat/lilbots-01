@@ -126,31 +126,41 @@ lilbots/
 │   │   ├── cost_tracker.ex           # Real-time LLM cost tracking (ETS)
 │   │   ├── fleet.ex                  # Fleet/group prompt management
 │   │   ├── llm.ex                    # LLM client with provider routing
-│   │   ├── llm/anthropic.ex          # Anthropic Messages API provider
-│   │   ├── llm/gemini.ex             # Google Gemini API provider
-│   │   ├── llm/sse_parser.ex         # SSE parser (OpenAI-compatible)
-│   │   ├── llm/sse_parser_anthropic.ex # SSE parser (Anthropic format)
-│   │   ├── llm/sse_parser_gemini.ex  # SSE parser (Gemini format)
+│   │   ├── llm/
+│   │   │   ├── anthropic.ex          # Anthropic Messages API provider
+│   │   │   ├── behaviour.ex          # Provider behaviour contract
+│   │   │   ├── gemini.ex             # Google Gemini API provider
+│   │   │   ├── sse_parser.ex         # SSE parser (OpenAI-compatible / Groq)
+│   │   │   ├── sse_parser_anthropic.ex # SSE parser (Anthropic format)
+│   │   │   └── sse_parser_gemini.ex  # SSE parser (Gemini format)
 │   │   ├── names.ex                  # Random name generator
 │   │   ├── orchestrator.ex           # Multi-agent coordination
 │   │   ├── presets.ex                # 31 agent personality presets
 │   │   ├── meta_presets/
 │   │   │   ├── engine.ex             # Session state machine
+│   │   │   ├── meta_preset.ex        # Preset struct
 │   │   │   ├── registry.ex           # Meta preset registration
 │   │   │   ├── topology.ex           # Message routing rules
 │   │   │   └── patterns/             # 11 interaction patterns
 │   │   ├── platforms/
 │   │   │   └── revolt/               # Revolt chat bridge
-│   │   └── tools/                    # 30 agent tools
+│   │   └── tools/                    # 17 tool modules
 │   └── lilbots_web/
 │       ├── components/
+│       │   ├── agent_card.ex          # Agent grid cards
+│       │   ├── agent_config_panel.ex  # Sidebar config panel
 │       │   ├── cost_display.ex        # SVG cost badges and sparklines
 │       │   ├── game_boards.ex         # SVG game board rendering
+│       │   ├── new_agent_modal.ex     # Agent creation modal
+│       │   ├── tutorial_modal.ex      # Tutorial/mission briefing modal
 │       │   └── wire.ex               # SVG wire visualization
+│       ├── helpers/
+│       │   └── markdown.ex           # Markdown rendering helper
 │       └── live/
-│           ├── dashboard_live.ex      # Main dashboard
+│           ├── dashboard_live.ex      # Main dashboard LiveView
+│           ├── dashboard_live.html.heex # Dashboard template
 │           └── meta_preset_live.ex    # Meta preset session UI
-├── test/                              # 300 tests
+├── test/                              # 323 tests
 ├── e2e/                               # Playwright e2e tests
 └── docs/                              # Architecture and design docs
 ```
