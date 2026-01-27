@@ -53,8 +53,8 @@ defmodule Lilbots.Agent do
     # Standard models - full custom function calling support
     "llama-3.3-70b-versatile" => %{tools: true, desc: "70B versatile"},
     "llama-3.1-8b-instant" => %{tools: true, desc: "Fast 8B"},
-    "openai/gpt-oss-20b" => %{tools: true, desc: "GPT-OSS 20B"},
-    "openai/gpt-oss-120b" => %{tools: true, desc: "GPT-OSS 120B"},
+    "openai/gpt-oss-20b" => %{tools: false, desc: "GPT-OSS 20B"},
+    "openai/gpt-oss-120b" => %{tools: false, desc: "GPT-OSS 120B"},
     "qwen/qwen3-32b" => %{tools: true, desc: "Qwen 32B"},
     "meta-llama/llama-4-maverick-17b-128e-instruct" => %{tools: true, desc: "Llama 4 Maverick"},
     "meta-llama/llama-4-scout-17b-16e-instruct" => %{tools: true, desc: "Llama 4 Scout"},

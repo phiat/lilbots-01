@@ -1184,14 +1184,7 @@ defmodule LilbotsWeb.DashboardLive do
                           <span class="inline-block w-2 h-4 bg-[#00ffff] ml-0.5 animate-pulse"></span>
                         </div>
                       <% else %>
-                        <%= if agent.last_response do %>
-                          <div class="text-sm text-gray-300 line-clamp-2 cascade-reveal">
-                            <span class="text-[#00ffff] font-mono text-xs">&gt;</span>
-                            {String.slice(agent.last_response, 0..300)}{if String.length(
-                                                                             agent.last_response
-                                                                           ) > 300, do: "..."}
-                          </div>
-                        <% else %>
+                        <%= unless agent.last_response || @step_results[agent.id] do %>
                           <div class="text-sm text-gray-400 italic font-mono">
                             // Awaiting input...
                           </div>
