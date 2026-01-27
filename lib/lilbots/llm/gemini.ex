@@ -16,7 +16,7 @@ defmodule Lilbots.LLM.Gemini do
 
   @api_base "https://generativelanguage.googleapis.com/v1beta/models"
   @provider "gemini"
-  @max_tool_rounds 10
+  @max_tool_rounds Application.compile_env(:lilbots, :max_tool_rounds, 10)
 
   # ── Public API ──────────────────────────────────────────────────────────
 
@@ -34,7 +34,14 @@ defmodule Lilbots.LLM.Gemini do
     session_id = Keyword.get(opts, :session_id)
     role_id = Keyword.get(opts, :role_id)
 
-    tool_context = [agent_id: agent_id, session_id: session_id, role_id: role_id]
+    web_search_max_uses = Keyword.get(opts, :web_search_max_uses, 0)
+
+    tool_context = [
+      agent_id: agent_id,
+      session_id: session_id,
+      role_id: role_id,
+      web_search_max_uses: web_search_max_uses
+    ]
 
     {system, api_contents} = prepare_messages(messages)
     api_model = strip_prefix(model)
@@ -223,6 +230,17 @@ defmodule Lilbots.LLM.Gemini do
 
   defp chat_with_tools(body, model, api_model, round, tool_context, tools_used)
        when round < @max_tool_rounds do
+    # Filter web_search from tools if usage limit reached
+    ws_max = Keyword.get(tool_context, :web_search_max_uses, 0)
+    ws_used = Enum.count(tools_used, &(&1 == "web_search"))
+
+    body =
+      if ws_max > 0 and ws_used >= ws_max do
+        filter_web_search_gemini(body)
+      else
+        body
+      end
+
     start_time = System.monotonic_time(:millisecond)
 
     Logger.info("=== Gemini tool call request ===")
@@ -487,6 +505,23 @@ defmodule Lilbots.LLM.Gemini do
   defp content(%{content: c}), do: c
   defp content(%{"content" => c}), do: c
   defp content(_), do: ""
+
+  # Remove web_search from Gemini function declarations
+  defp filter_web_search_gemini(body) do
+    case body[:tools] do
+      [%{functionDeclarations: decls} = tool_group | rest] when is_list(decls) ->
+        filtered = Enum.reject(decls, fn d -> d[:name] == "web_search" or d["name"] == "web_search" end)
+
+        if filtered == [] and rest == [] do
+          Map.delete(body, :tools)
+        else
+          Map.put(body, :tools, [%{tool_group | functionDeclarations: filtered} | rest])
+        end
+
+      _ ->
+        body
+    end
+  end
 
   defp headers do
     [

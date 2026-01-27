@@ -19,7 +19,7 @@ defmodule Lilbots.LLM do
 
   @groq_api_url "https://api.groq.com/openai/v1/chat/completions"
   @provider "groq"
-  @max_tool_rounds 10
+  @max_tool_rounds Application.compile_env(:lilbots, :max_tool_rounds, 10)
 
   @doc """
   Returns the configured LLM module (allows mocking in tests).
@@ -63,8 +63,15 @@ defmodule Lilbots.LLM do
     session_id = Keyword.get(opts, :session_id)
     role_id = Keyword.get(opts, :role_id)
 
+    web_search_max_uses = Keyword.get(opts, :web_search_max_uses, 0)
+
     # Build tool execution context
-    tool_context = [agent_id: agent_id, session_id: session_id, role_id: role_id]
+    tool_context = [
+      agent_id: agent_id,
+      session_id: session_id,
+      role_id: role_id,
+      web_search_max_uses: web_search_max_uses
+    ]
 
     # Build base request body
     body = %{
@@ -279,6 +286,17 @@ defmodule Lilbots.LLM do
   # Execute chat with tool calling loop
   defp chat_with_tools(body, messages, round, tool_context, tools_used)
        when round < @max_tool_rounds do
+    # Filter web_search from tools if usage limit reached
+    ws_max = Keyword.get(tool_context, :web_search_max_uses, 0)
+    ws_used = Enum.count(tools_used, &(&1 == "web_search"))
+
+    body =
+      if ws_max > 0 and ws_used >= ws_max do
+        filter_web_search_groq(body)
+      else
+        body
+      end
+
     headers = [
       {"authorization", "Bearer #{api_key()}"},
       {"content-type", "application/json"}
@@ -580,6 +598,18 @@ defmodule Lilbots.LLM do
   def test_connection do
     messages = [%{role: "user", content: "Say 'Hello' in one word."}]
     chat("groq/compound-mini", messages, max_tokens: 10)
+  end
+
+  # Remove web_search from Groq tool declarations
+  defp filter_web_search_groq(body) do
+    case body[:tools] do
+      tools when is_list(tools) ->
+        filtered = Enum.reject(tools, fn t -> get_in(t, ["function", "name"]) == "web_search" end)
+        if filtered == [], do: Map.drop(body, [:tools, :tool_choice]), else: Map.put(body, :tools, filtered)
+
+      _ ->
+        body
+    end
   end
 
   defp api_key do

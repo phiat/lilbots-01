@@ -28,6 +28,8 @@ defmodule Lilbots.Agent do
     # Tool configuration
     tools_enabled: true,
     tools: [:web_search, :memory_save, :memory_recall, :dice],
+    web_search_enabled: true,
+    web_search_max_uses: 5,
     # Streaming state
     stream_ref: nil
   ]
@@ -269,7 +271,9 @@ defmodule Lilbots.Agent do
       conversation_depth: 0,
       created_at: DateTime.utc_now(),
       tools_enabled: Map.get(args, :tools_enabled, true),
-      tools: Map.get(args, :tools, [:web_search, :memory_save, :memory_recall, :dice])
+      tools: Map.get(args, :tools, [:web_search, :memory_save, :memory_recall, :dice]),
+      web_search_enabled: Map.get(args, :web_search_enabled, true),
+      web_search_max_uses: Map.get(args, :web_search_max_uses, 5)
     }
 
     # Validate tool IDs at spawn time
@@ -305,7 +309,9 @@ defmodule Lilbots.Agent do
         traits: config[:traits] || state.traits,
         connections: config[:connections] || state.connections,
         tools_enabled: Map.get(config, :tools_enabled, state.tools_enabled),
-        tools: Map.get(config, :tools, state.tools)
+        tools: Map.get(config, :tools, state.tools),
+        web_search_enabled: Map.get(config, :web_search_enabled, state.web_search_enabled),
+        web_search_max_uses: Map.get(config, :web_search_max_uses, state.web_search_max_uses)
     }
 
     Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
@@ -374,12 +380,27 @@ defmodule Lilbots.Agent do
 
     # Determine which tools to use (override or agent's default)
     tools_to_use = tools_override || state.tools
+
+    # Filter out :web_search if web_search is disabled
+    tools_to_use =
+      if not state.web_search_enabled do
+        Enum.reject(tools_to_use, &(&1 == :web_search))
+      else
+        tools_to_use
+      end
+
     use_tools = state.tools_enabled and tools_to_use != [] and supports_tools?(state.model)
 
     llm_opts =
       if use_tools do
         llm_opts ++
-          [tools: tools_to_use, agent_id: state.id, session_id: session_id, role_id: role_id]
+          [
+            tools: tools_to_use,
+            agent_id: state.id,
+            session_id: session_id,
+            role_id: role_id,
+            web_search_max_uses: state.web_search_max_uses
+          ]
       else
         llm_opts
       end
@@ -467,11 +488,21 @@ defmodule Lilbots.Agent do
     llm_opts = [temperature: state.temperature]
 
     tools_to_use = state.tools
+
+    # Filter out :web_search if web_search is disabled
+    tools_to_use =
+      if not state.web_search_enabled do
+        Enum.reject(tools_to_use, &(&1 == :web_search))
+      else
+        tools_to_use
+      end
+
     use_tools = state.tools_enabled and tools_to_use != [] and supports_tools?(state.model)
 
     llm_opts =
       if use_tools do
-        llm_opts ++ [tools: tools_to_use, agent_id: state.id]
+        llm_opts ++
+          [tools: tools_to_use, agent_id: state.id, web_search_max_uses: state.web_search_max_uses]
       else
         llm_opts
       end

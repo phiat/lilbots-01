@@ -254,7 +254,10 @@ defmodule LilbotsWeb.DashboardLive do
         name: params["name"],
         model: params["model"],
         system_prompt: params["system_prompt"],
-        temperature: parse_float(params["temperature"], 0.7)
+        temperature: parse_float(params["temperature"], 0.7),
+        tools_enabled: params["tools_enabled"] == "true",
+        web_search_enabled: params["web_search_enabled"] == "true",
+        web_search_max_uses: parse_int(params["web_search_max_uses"], 5)
       })
     end
 
@@ -523,13 +526,11 @@ defmodule LilbotsWeb.DashboardLive do
   end
 
   def handle_info({:agent_created, _agent}, socket) do
-    agents = load_agents()
-    {:noreply, assign(socket, :agents, agents)}
+    {:noreply, reload_agents(socket)}
   end
 
   def handle_info({:agent_updated, _agent}, socket) do
-    agents = load_agents()
-    {:noreply, assign(socket, :agents, agents)}
+    {:noreply, reload_agents(socket)}
   end
 
   def handle_info({:agent_removed, id}, socket) do
@@ -555,31 +556,23 @@ defmodule LilbotsWeb.DashboardLive do
   end
 
   def handle_info({:agent_responded, _agent}, socket) do
-    agents = load_agents()
-    {:noreply, assign(socket, :agents, agents)}
+    {:noreply, reload_agents(socket)}
   end
 
   def handle_info({:agent_status, _id, _status}, socket) do
-    agents = load_agents()
-    {:noreply, assign(socket, :agents, agents)}
+    {:noreply, reload_agents(socket)}
   end
 
   def handle_info({:agent_error, _id, _reason}, socket) do
-    agents = load_agents()
-    {:noreply, assign(socket, :agents, agents)}
+    {:noreply, reload_agents(socket)}
   end
 
-  # Handle agent-to-agent message events
   def handle_info({:message_sent, _from_id, _to_id, _message}, socket) do
-    # Refresh agents to get updated state
-    agents = load_agents()
-    {:noreply, assign(socket, :agents, agents)}
+    {:noreply, reload_agents(socket)}
   end
 
   def handle_info({:message_received, _to_id, _from_id, _message}, socket) do
-    # Refresh agents to get updated state
-    agents = load_agents()
-    {:noreply, assign(socket, :agents, agents)}
+    {:noreply, reload_agents(socket)}
   end
 
   # Cost tracking updates
@@ -644,11 +637,6 @@ defmodule LilbotsWeb.DashboardLive do
     # Clear any buffered tokens for this agent
     buffer = Map.delete(socket.assigns.token_buffer, agent_id)
 
-    # Check if all agents are done
-    all_done =
-      socket.assigns.agents != [] and
-        MapSet.size(stream_complete) >= length(socket.assigns.agents)
-
     socket =
       assign(socket,
         step_results: step_results,
@@ -659,25 +647,7 @@ defmodule LilbotsWeb.DashboardLive do
         tools_used: tools_used
       )
 
-    socket =
-      if all_done do
-        # Unsubscribe from agent topics
-        Enum.each(socket.assigns.stream_subscriptions, fn topic ->
-          Phoenix.PubSub.unsubscribe(Lilbots.PubSub, topic)
-        end)
-
-        assign(socket,
-          stepping: false,
-          stream_subscriptions: [],
-          streaming_responses: %{},
-          token_buffer: %{},
-          flush_pending: false
-        )
-      else
-        socket
-      end
-
-    {:noreply, socket}
+    {:noreply, maybe_finalize_streaming(socket)}
   end
 
   def handle_info({:agent_stream_error, agent_id, reason}, socket) do
@@ -685,10 +655,6 @@ defmodule LilbotsWeb.DashboardLive do
     stream_complete = MapSet.put(socket.assigns.stream_complete, agent_id)
     streaming = Map.delete(socket.assigns.streaming_responses, agent_id)
     buffer = Map.delete(socket.assigns.token_buffer, agent_id)
-
-    all_done =
-      socket.assigns.agents != [] and
-        MapSet.size(stream_complete) >= length(socket.assigns.agents)
 
     socket =
       assign(socket,
@@ -698,25 +664,33 @@ defmodule LilbotsWeb.DashboardLive do
         token_buffer: buffer
       )
 
-    socket =
-      if all_done do
-        Enum.each(socket.assigns.stream_subscriptions, fn topic ->
-          Phoenix.PubSub.unsubscribe(Lilbots.PubSub, topic)
-        end)
-
-        assign(socket,
-          stepping: false,
-          stream_subscriptions: [],
-          streaming_responses: %{},
-          token_buffer: %{},
-          flush_pending: false
-        )
-      else
-        socket
-      end
-
-    {:noreply, socket}
+    {:noreply, maybe_finalize_streaming(socket)}
   end
+
+  # Check if all agents finished streaming; if so, unsubscribe and reset state.
+  defp maybe_finalize_streaming(socket) do
+    all_done =
+      socket.assigns.agents != [] and
+        MapSet.size(socket.assigns.stream_complete) >= length(socket.assigns.agents)
+
+    if all_done do
+      Enum.each(socket.assigns.stream_subscriptions, fn topic ->
+        Phoenix.PubSub.unsubscribe(Lilbots.PubSub, topic)
+      end)
+
+      assign(socket,
+        stepping: false,
+        stream_subscriptions: [],
+        streaming_responses: %{},
+        token_buffer: %{},
+        flush_pending: false
+      )
+    else
+      socket
+    end
+  end
+
+  defp reload_agents(socket), do: assign(socket, :agents, load_agents())
 
   defp load_agents do
     AgentSupervisor.list_agents()
@@ -732,6 +706,13 @@ defmodule LilbotsWeb.DashboardLive do
   defp parse_float(str, default) do
     case Float.parse(str || "") do
       {f, _} -> f
+      :error -> default
+    end
+  end
+
+  defp parse_int(str, default) do
+    case Integer.parse(str || "") do
+      {i, _} -> i
       :error -> default
     end
   end
@@ -1458,6 +1439,61 @@ defmodule LilbotsWeb.DashboardLive do
                           value={agent.temperature}
                           class="w-full h-2 bg-[#2a2a35] rounded-none appearance-none cursor-pointer accent-[#00ffff]"
                         />
+                      </div>
+                      <!-- Tool Toggles -->
+                      <div class="border-t border-[#2a2a35] pt-4 space-y-3">
+                        <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider">
+                          Tool Config
+                        </label>
+                        <label class="flex items-center gap-3 cursor-pointer group">
+                          <input
+                            type="hidden"
+                            name="agent[tools_enabled]"
+                            value="false"
+                          />
+                          <input
+                            type="checkbox"
+                            name="agent[tools_enabled]"
+                            value="true"
+                            checked={agent.tools_enabled}
+                            class="w-4 h-4 bg-[#0a0a0f] border border-[#2a2a35] accent-[#00ffff] cursor-pointer"
+                          />
+                          <span class="text-sm font-mono text-gray-300 group-hover:text-white transition-colors">
+                            Tools Enabled
+                          </span>
+                        </label>
+                        <label class="flex items-center gap-3 cursor-pointer group">
+                          <input
+                            type="hidden"
+                            name="agent[web_search_enabled]"
+                            value="false"
+                          />
+                          <input
+                            type="checkbox"
+                            name="agent[web_search_enabled]"
+                            value="true"
+                            checked={agent.web_search_enabled}
+                            class="w-4 h-4 bg-[#0a0a0f] border border-[#2a2a35] accent-[#00ffff] cursor-pointer"
+                          />
+                          <span class="text-sm font-mono text-gray-300 group-hover:text-white transition-colors">
+                            Web Search
+                          </span>
+                        </label>
+                        <%= if agent.web_search_enabled do %>
+                          <div class="ml-7">
+                            <label class="block text-xs font-mono text-gray-400 mb-1">
+                              Max searches per message
+                            </label>
+                            <input
+                              type="number"
+                              name="agent[web_search_max_uses]"
+                              value={agent.web_search_max_uses}
+                              min="1"
+                              max="20"
+                              class="neo-input w-20 bg-[#0a0a0f] rounded-none px-2 py-1 text-gray-100 font-mono text-sm"
+                            />
+                          </div>
+                        <% end %>
                       </div>
                       <button
                         type="button"

@@ -17,7 +17,7 @@ defmodule Lilbots.LLM.Anthropic do
   @api_url "https://api.anthropic.com/v1/messages"
   @api_version "2023-06-01"
   @provider "anthropic"
-  @max_tool_rounds 10
+  @max_tool_rounds Application.compile_env(:lilbots, :max_tool_rounds, 10)
 
   # Per-model max output token limits (API-enforced)
   @max_output_tokens %{
@@ -42,7 +42,14 @@ defmodule Lilbots.LLM.Anthropic do
     session_id = Keyword.get(opts, :session_id)
     role_id = Keyword.get(opts, :role_id)
 
-    tool_context = [agent_id: agent_id, session_id: session_id, role_id: role_id]
+    web_search_max_uses = Keyword.get(opts, :web_search_max_uses, 0)
+
+    tool_context = [
+      agent_id: agent_id,
+      session_id: session_id,
+      role_id: role_id,
+      web_search_max_uses: web_search_max_uses
+    ]
 
     # Extract system message and prepare Anthropic-format messages
     {system, api_messages} = prepare_messages(messages)
@@ -236,6 +243,17 @@ defmodule Lilbots.LLM.Anthropic do
 
   defp chat_with_tools(body, model, round, tool_context, tools_used)
        when round < @max_tool_rounds do
+    # Filter web_search from tools if usage limit reached
+    ws_max = Keyword.get(tool_context, :web_search_max_uses, 0)
+    ws_used = Enum.count(tools_used, &(&1 == "web_search"))
+
+    body =
+      if ws_max > 0 and ws_used >= ws_max do
+        filter_web_search_anthropic(body)
+      else
+        body
+      end
+
     start_time = System.monotonic_time(:millisecond)
 
     Logger.info("=== Anthropic tool call request ===")
@@ -501,6 +519,18 @@ defmodule Lilbots.LLM.Anthropic do
   defp content(%{content: c}), do: c
   defp content(%{"content" => c}), do: c
   defp content(_), do: ""
+
+  # Remove web_search from Anthropic tool declarations
+  defp filter_web_search_anthropic(body) do
+    case body[:tools] do
+      tools when is_list(tools) ->
+        filtered = Enum.reject(tools, fn t -> t["name"] == "web_search" end)
+        if filtered == [], do: Map.delete(body, :tools), else: Map.put(body, :tools, filtered)
+
+      _ ->
+        body
+    end
+  end
 
   defp headers do
     [

@@ -8,7 +8,8 @@
 import Config
 
 config :lilbots,
-  generators: [timestamp_type: :utc_datetime]
+  generators: [timestamp_type: :utc_datetime],
+  max_tool_rounds: 10
 
 # Configure the endpoint
 config :lilbots, LilbotsWeb.Endpoint,
