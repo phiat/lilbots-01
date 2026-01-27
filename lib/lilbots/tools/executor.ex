@@ -100,21 +100,26 @@ defmodule Lilbots.Tools.Executor do
     end
   end
 
-  @tool_timeout_ms 15_000
+  @default_tool_timeout_ms 15_000
+
+  defp tool_timeout_ms,
+    do: Application.get_env(:lilbots, :tool_timeout_ms, @default_tool_timeout_ms)
 
   defp safe_execute(tool, tool_id, arguments) do
+    timeout = tool_timeout_ms()
+
     task =
       Task.Supervisor.async_nolink(Lilbots.TaskSupervisor, fn ->
         tool.execute.(arguments)
       end)
 
-    case Task.yield(task, @tool_timeout_ms) || Task.shutdown(task, :brutal_kill) do
+    case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
       {:ok, result} ->
         result
 
       nil ->
-        Logger.error("Tool #{tool_id} timed out after #{@tool_timeout_ms}ms")
-        {:error, "Tool execution timed out after 15 seconds"}
+        Logger.error("Tool #{tool_id} timed out after #{timeout}ms")
+        {:error, "Tool execution timed out"}
 
       {:exit, reason} ->
         Logger.error("Tool #{tool_id} crashed: #{inspect(reason)}")

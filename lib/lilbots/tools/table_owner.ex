@@ -1,11 +1,12 @@
 defmodule Lilbots.Tools.TableOwner do
   @moduledoc """
-  Owns ETS tables for tool modules.
+  Owns all application ETS tables.
 
-  By creating all tool ETS tables under a single supervised GenServer during
-  application startup, we eliminate the race condition where concurrent calls
-  to a tool's `init/0` could both see the table as missing and both attempt
-  `:ets.new/2`, causing a `:badarg` crash.
+  By creating all ETS tables under a single supervised GenServer during
+  application startup, we eliminate race conditions where concurrent calls
+  could both see a table as missing and both attempt `:ets.new/2`, causing
+  a `:badarg` crash. This also ensures tables survive GenServer restarts
+  (e.g., CostTracker crashing no longer destroys cost data).
   """
 
   use GenServer
@@ -15,17 +16,22 @@ defmodule Lilbots.Tools.TableOwner do
 
   @impl true
   def init(_) do
-    tables = [
-      :lilbots_scores,
-      :lilbots_votes,
-      :lilbots_codenames,
-      :lilbots_ttt,
-      :lilbots_word_tracker
-    ]
-
-    for table <- tables do
+    # Tool tables
+    for table <- [
+          :lilbots_scores,
+          :lilbots_votes,
+          :lilbots_codenames,
+          :lilbots_ttt,
+          :lilbots_word_tracker,
+          :agent_memories,
+          :lilbots_timers,
+          :lilbots_forbidden_words
+        ] do
       :ets.new(table, [:named_table, :public, :set])
     end
+
+    # CostTracker table (read_concurrency for frequent UI reads)
+    :ets.new(:lilbots_costs, [:set, :public, :named_table, read_concurrency: true])
 
     {:ok, %{}}
   end

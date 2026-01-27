@@ -165,7 +165,7 @@ defmodule LilbotsWeb.DashboardLive do
   def handle_event("update_new_agent", %{"agent" => params}, socket) do
     new_agent = %{
       name: params["name"] || "",
-      model: params["model"] || "openai/gpt-oss-20b",
+      model: params["model"] || Lilbots.Agent.default_model(),
       system_prompt: params["system_prompt"] || "",
       temperature: parse_float(params["temperature"], 0.7)
     }
@@ -724,7 +724,7 @@ defmodule LilbotsWeb.DashboardLive do
   end
 
   defp default_agent_config do
-    %{name: "", model: "openai/gpt-oss-20b", system_prompt: "", temperature: 0.7}
+    %{name: "", model: Lilbots.Agent.default_model(), system_prompt: "", temperature: 0.7}
   end
 
   defp parse_float(str, default) do

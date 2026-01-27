@@ -73,12 +73,18 @@ defmodule Lilbots.Tools.Registry do
   end
 
   @doc """
-  Get a tool by ID.
+  Get a tool by ID. Checks dynamically registered tools first, then built-in tools.
   """
   def get(tool_id) when is_atom(tool_id) do
-    case Enum.find(all(), &(&1.id == tool_id)) do
-      nil -> {:error, :not_found}
-      tool -> {:ok, tool}
+    case get_dynamic(tool_id) do
+      {:ok, _} = found ->
+        found
+
+      :miss ->
+        case Enum.find(all(), &(&1.id == tool_id)) do
+          nil -> {:error, :not_found}
+          tool -> {:ok, tool}
+        end
     end
   end
 
@@ -86,6 +92,45 @@ defmodule Lilbots.Tools.Registry do
     get(String.to_existing_atom(tool_id))
   rescue
     ArgumentError -> {:error, :not_found}
+  end
+
+  @dynamic_table :lilbots_dynamic_tools
+
+  @doc """
+  Register a tool dynamically (useful for testing and plugins).
+  """
+  def register(%Tool{} = tool) do
+    ensure_dynamic_table()
+    :ets.insert(@dynamic_table, {tool.id, tool})
+    :ok
+  end
+
+  @doc """
+  Unregister a dynamically registered tool.
+  """
+  def unregister(tool_id) when is_atom(tool_id) do
+    if :ets.whereis(@dynamic_table) != :undefined do
+      :ets.delete(@dynamic_table, tool_id)
+    end
+
+    :ok
+  end
+
+  defp get_dynamic(tool_id) do
+    if :ets.whereis(@dynamic_table) != :undefined do
+      case :ets.lookup(@dynamic_table, tool_id) do
+        [{_, tool}] -> {:ok, tool}
+        [] -> :miss
+      end
+    else
+      :miss
+    end
+  end
+
+  defp ensure_dynamic_table do
+    if :ets.whereis(@dynamic_table) == :undefined do
+      :ets.new(@dynamic_table, [:named_table, :public, :set])
+    end
   end
 
   @doc """

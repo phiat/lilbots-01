@@ -77,33 +77,34 @@ defmodule Lilbots.Agent do
     "gemini/gemini-2.0-flash-lite" => %{tools: true, desc: "Gemini 2.0 Flash Lite"}
   }
 
-  # Model list for UI (order matters - default first)
-  @models [
-    "openai/gpt-oss-20b",
-    "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant",
-    "openai/gpt-oss-120b",
-    "groq/compound-mini",
-    "groq/compound",
-    "qwen/qwen3-32b",
-    # Anthropic (newest first)
-    "anthropic/claude-opus-4-5-20251101",
-    "anthropic/claude-sonnet-4-5-20250929",
-    "anthropic/claude-haiku-4-5-20251001",
-    "anthropic/claude-opus-4-1-20250805",
-    "anthropic/claude-opus-4-20250514",
-    "anthropic/claude-sonnet-4-20250514",
-    "anthropic/claude-3-7-sonnet-20250219",
-    "anthropic/claude-3-5-haiku-20241022",
-    "anthropic/claude-3-haiku-20240307",
-    # Google Gemini (newest first)
-    "gemini/gemini-2.5-pro",
-    "gemini/gemini-2.5-flash",
-    "gemini/gemini-2.0-flash",
-    "gemini/gemini-2.0-flash-lite"
-  ]
+  @default_model "openai/gpt-oss-20b"
+
+  # Model list for UI (sorted alphabetically by provider/model)
+  @models Enum.sort([
+            "openai/gpt-oss-20b",
+            "openai/gpt-oss-120b",
+            "llama-3.3-70b-versatile",
+            "llama-3.1-8b-instant",
+            "groq/compound-mini",
+            "groq/compound",
+            "qwen/qwen3-32b",
+            "anthropic/claude-opus-4-5-20251101",
+            "anthropic/claude-sonnet-4-5-20250929",
+            "anthropic/claude-haiku-4-5-20251001",
+            "anthropic/claude-opus-4-1-20250805",
+            "anthropic/claude-opus-4-20250514",
+            "anthropic/claude-sonnet-4-20250514",
+            "anthropic/claude-3-7-sonnet-20250219",
+            "anthropic/claude-3-5-haiku-20241022",
+            "anthropic/claude-3-haiku-20240307",
+            "gemini/gemini-2.5-pro",
+            "gemini/gemini-2.5-flash",
+            "gemini/gemini-2.0-flash",
+            "gemini/gemini-2.0-flash-lite"
+          ])
 
   def models, do: @models
+  def default_model, do: @default_model
   def model_info, do: @model_info
 
   @doc "Check if a model supports tool calling"
@@ -263,7 +264,7 @@ defmodule Lilbots.Agent do
     state = %__MODULE__{
       id: args.id,
       name: args[:name] || Lilbots.Names.generate(),
-      model: args[:model] || hd(@models),
+      model: args[:model] || @default_model,
       system_prompt: args[:system_prompt] || "You are a helpful assistant.",
       temperature: args[:temperature] || 0.7,
       traits: args[:traits] || %{},

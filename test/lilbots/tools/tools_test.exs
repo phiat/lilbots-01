@@ -211,6 +211,69 @@ defmodule Lilbots.Tools.ToolsTest do
 
       assert String.contains?(result.content, "Error")
     end
+
+    test "returns timeout error for slow tools" do
+      # Register a slow tool
+      slow_tool =
+        Tool.new(%{
+          id: :slow_test_tool,
+          name: "Slow Tool",
+          description: "Sleeps forever",
+          parameters: %{"type" => "object", "properties" => %{}},
+          execute: fn _args -> Process.sleep(:infinity) end
+        })
+
+      Registry.register(slow_tool)
+
+      # Set short timeout for test
+      Application.put_env(:lilbots, :tool_timeout_ms, 100)
+
+      call = %{
+        "id" => "call_timeout",
+        "function" => %{
+          "name" => "slow_test_tool",
+          "arguments" => "{}"
+        }
+      }
+
+      [result] = Executor.execute_tool_calls([call])
+
+      assert result.content =~ "Error"
+      assert result.content =~ "timed out"
+      assert result.name == "slow_test_tool"
+    after
+      Application.delete_env(:lilbots, :tool_timeout_ms)
+      Registry.unregister(:slow_test_tool)
+    end
+
+    test "returns crash error for tools that raise" do
+      crashing_tool =
+        Tool.new(%{
+          id: :crashing_test_tool,
+          name: "Crashing Tool",
+          description: "Always crashes",
+          parameters: %{"type" => "object", "properties" => %{}},
+          execute: fn _args -> raise "boom" end
+        })
+
+      Registry.register(crashing_tool)
+
+      call = %{
+        "id" => "call_crash",
+        "function" => %{
+          "name" => "crashing_test_tool",
+          "arguments" => "{}"
+        }
+      }
+
+      [result] = Executor.execute_tool_calls([call])
+
+      assert result.content =~ "Error"
+      assert result.content =~ "crashed"
+      assert result.name == "crashing_test_tool"
+    after
+      Registry.unregister(:crashing_test_tool)
+    end
   end
 
   describe "Random tools" do

@@ -95,8 +95,7 @@ defmodule Lilbots.CostTracker do
 
   @impl true
   def init(:ok) do
-    :ets.new(@table, [:set, :public, :named_table, read_concurrency: true])
-
+    # Table created by TableOwner — survives CostTracker restarts
     :ets.insert(
       @table,
       {:global, %{total_cost: 0.0, total_tokens: 0, per_agent: %{}, data_points: []}}
