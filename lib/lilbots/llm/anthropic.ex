@@ -11,7 +11,7 @@ defmodule Lilbots.LLM.Anthropic do
 
   require Logger
 
-  alias Lilbots.LLM.SSEParserAnthropic
+  alias Lilbots.LLM.{MessagePreparation, SSEParserAnthropic}
   alias Lilbots.Tools.{Executor, Registry}
 
   @api_url "https://api.anthropic.com/v1/messages"
@@ -136,8 +136,6 @@ defmodule Lilbots.LLM.Anthropic do
     send(receiver_pid, {:llm_stream_start, ref})
     start_time = System.monotonic_time(:millisecond)
 
-    init_sse_state()
-
     callback = build_stream_callback(receiver_pid, ref, model, start_time)
 
     result =
@@ -148,78 +146,70 @@ defmodule Lilbots.LLM.Anthropic do
         into: callback
       )
 
-    sse_state = collect_sse_state()
+    sse_state = extract_sse_state(result)
     duration_ms = System.monotonic_time(:millisecond) - start_time
 
     handle_stream_result(result, sse_state, model, duration_ms, receiver_pid, ref)
   end
 
-  defp init_sse_state do
-    Process.put(:sse_buffer, "")
-    Process.put(:sse_text, "")
-    Process.put(:sse_count, 0)
-    Process.put(:sse_done, false)
-    Process.put(:sse_input_tokens, 0)
-    Process.put(:sse_output_tokens, 0)
-  end
+  @initial_sse_state %{
+    buffer: "",
+    text: "",
+    count: 0,
+    done: false,
+    input_tokens: 0,
+    output_tokens: 0
+  }
 
-  defp collect_sse_state do
-    %{
-      full_text: Process.delete(:sse_text) || "",
-      token_count: Process.delete(:sse_count) || 0,
-      done?: Process.delete(:sse_done) || false,
-      input_tokens: Process.delete(:sse_input_tokens) || 0,
-      output_tokens: Process.delete(:sse_output_tokens) || 0,
-      buffer: Process.delete(:sse_buffer)
-    }
-  end
+  defp extract_sse_state({:ok, %{private: %{sse_state: state}}}), do: state
+  defp extract_sse_state(_), do: @initial_sse_state
 
   defp build_stream_callback(receiver_pid, ref, model, start_time) do
     fn {:data, chunk}, {req, resp} ->
-      sse_buffer = Process.get(:sse_buffer, "")
-      {events, new_buffer} = SSEParserAnthropic.parse(chunk, sse_buffer)
-      Process.put(:sse_buffer, new_buffer)
+      state = Req.Response.get_private(resp, :sse_state, @initial_sse_state)
+      {events, new_buffer} = SSEParserAnthropic.parse(chunk, state.buffer)
 
-      Enum.each(events, &handle_sse_event(&1, receiver_pid, ref, model, start_time))
+      new_state =
+        Enum.reduce(events, %{state | buffer: new_buffer}, fn event, acc ->
+          handle_sse_event(event, acc, receiver_pid, ref, model, start_time)
+        end)
 
-      {:cont, {req, resp}}
+      {:cont, {req, Req.Response.put_private(resp, :sse_state, new_state)}}
     end
   end
 
-  defp handle_sse_event({:text, text}, receiver_pid, ref, _model, _start_time) do
+  defp handle_sse_event({:text, text}, state, receiver_pid, ref, _model, _start_time) do
     send(receiver_pid, {:llm_token, ref, text})
-    Process.put(:sse_text, Process.get(:sse_text, "") <> text)
-    Process.put(:sse_count, Process.get(:sse_count, 0) + 1)
+    %{state | text: state.text <> text, count: state.count + 1}
   end
 
-  defp handle_sse_event({:input_tokens, n}, _receiver_pid, _ref, _model, _start_time) do
-    Process.put(:sse_input_tokens, n)
+  defp handle_sse_event({:input_tokens, n}, state, _receiver_pid, _ref, _model, _start_time) do
+    %{state | input_tokens: n}
   end
 
-  defp handle_sse_event({:output_tokens, n}, _receiver_pid, _ref, _model, _start_time) do
-    Process.put(:sse_output_tokens, n)
+  defp handle_sse_event({:output_tokens, n}, state, _receiver_pid, _ref, _model, _start_time) do
+    %{state | output_tokens: n}
   end
 
-  defp handle_sse_event(:done, receiver_pid, ref, model, start_time) do
-    Process.put(:sse_done, true)
+  defp handle_sse_event(:done, state, receiver_pid, ref, model, start_time) do
+    new_state = %{state | done: true}
     dur = System.monotonic_time(:millisecond) - start_time
-    input_t = Process.get(:sse_input_tokens, 0)
-    output_t = Process.get(:sse_output_tokens, 0)
 
     metrics = %{
       provider: @provider,
       model: model,
       duration_ms: dur,
-      prompt_tokens: input_t,
-      completion_tokens: output_t,
-      total_tokens: input_t + output_t,
-      tokens_per_second: tps(output_t, dur)
+      prompt_tokens: new_state.input_tokens,
+      completion_tokens: new_state.output_tokens,
+      total_tokens: new_state.input_tokens + new_state.output_tokens,
+      tokens_per_second: tps(new_state.output_tokens, dur)
     }
 
-    send(receiver_pid, {:llm_done, ref, Process.get(:sse_text, ""), metrics})
+    send(receiver_pid, {:llm_done, ref, new_state.text, metrics})
+    new_state
   end
 
-  defp handle_sse_event(_other, _receiver_pid, _ref, _model, _start_time), do: :ok
+  defp handle_sse_event(_other, state, _receiver_pid, _ref, _model, _start_time), do: state
 
   defp handle_stream_result({:ok, %{status: 200}}, sse_state, model, duration_ms, receiver_pid, ref) do
     maybe_send_final_done(sse_state, model, duration_ms, receiver_pid, ref)
@@ -237,8 +227,8 @@ defmodule Lilbots.LLM.Anthropic do
     :ok
   end
 
-  defp maybe_send_final_done(%{done?: true}, _model, _duration_ms, _receiver_pid, _ref), do: :ok
-  defp maybe_send_final_done(%{full_text: ""}, _model, _duration_ms, _receiver_pid, _ref), do: :ok
+  defp maybe_send_final_done(%{done: true}, _model, _duration_ms, _receiver_pid, _ref), do: :ok
+  defp maybe_send_final_done(%{text: ""}, _model, _duration_ms, _receiver_pid, _ref), do: :ok
 
   defp maybe_send_final_done(sse_state, model, duration_ms, receiver_pid, ref) do
     metrics = %{
@@ -251,7 +241,7 @@ defmodule Lilbots.LLM.Anthropic do
       tokens_per_second: tps(sse_state.output_tokens, duration_ms)
     }
 
-    send(receiver_pid, {:llm_done, ref, sse_state.full_text, metrics})
+    send(receiver_pid, {:llm_done, ref, sse_state.text, metrics})
   end
 
   # ── Tool calling loop ──────────────────────────────────────────────────
@@ -393,68 +383,39 @@ defmodule Lilbots.LLM.Anthropic do
   # Extract system message from messages list (Anthropic requires it as top-level field),
   # convert to Anthropic message format, and enforce alternating user/assistant roles.
   def prepare_messages(messages) do
-    {system_msgs, other_msgs} =
-      Enum.split_with(messages, fn msg ->
-        role(msg) == "system"
-      end)
-
-    system =
-      case system_msgs do
-        [] -> nil
-        msgs -> Enum.map_join(msgs, "\n\n", &content/1)
-      end
+    {system, other_msgs} = MessagePreparation.extract_system(messages)
 
     api_messages =
       other_msgs
-      |> Enum.map(fn msg ->
-        r = role(msg)
-
-        # Map "tool" role to "user" with tool_result content (for Groq-format tool messages)
-        if r == "tool" do
-          %{
-            "role" => "user",
-            "content" => [
-              %{
-                "type" => "tool_result",
-                "tool_use_id" => msg[:tool_call_id] || msg["tool_call_id"] || "unknown",
-                "content" => content(msg)
-              }
-            ]
-          }
-        else
-          %{"role" => r, "content" => content(msg)}
-        end
-      end)
-      |> enforce_alternating()
+      |> Enum.map(&to_anthropic_message/1)
+      |> MessagePreparation.enforce_alternating(&merge_messages/2)
 
     {system, api_messages}
   end
 
-  # Merge consecutive messages with the same role to satisfy Anthropic's
-  # alternating user/assistant requirement.
-  defp enforce_alternating(messages) do
-    messages
-    |> Enum.chunk_while(
-      nil,
-      fn msg, acc ->
-        cond do
-          acc == nil ->
-            {:cont, msg}
+  # Map a generic message to Anthropic API format.
+  # "tool" role becomes "user" with a tool_result content block.
+  defp to_anthropic_message(msg) do
+    r = MessagePreparation.role(msg)
 
-          acc["role"] == msg["role"] ->
-            {:cont, merge_messages(acc, msg)}
-
-          true ->
-            {:cont, acc, msg}
-        end
-      end,
-      fn
-        nil -> {:cont, []}
-        acc -> {:cont, acc, nil}
-      end
-    )
+    if r == "tool" do
+      %{
+        "role" => "user",
+        "content" => [
+          %{
+            "type" => "tool_result",
+            "tool_use_id" => msg[:tool_call_id] || msg["tool_call_id"] || "unknown",
+            "content" => MessagePreparation.content(msg)
+          }
+        ]
+      }
+    else
+      %{"role" => r, "content" => MessagePreparation.content(msg)}
+    end
   end
 
+  # Merge two consecutive same-role messages into one.
+  # Handles Anthropic's mixed content types (binary strings and content block lists).
   defp merge_messages(a, b) do
     %{"role" => a["role"], "content" => merge_content(a["content"], b["content"])}
   end
@@ -517,16 +478,6 @@ defmodule Lilbots.LLM.Anthropic do
   end
 
   defp extract_error(_, status), do: "HTTP #{status}"
-
-  # Access role from either atom-keyed or string-keyed maps
-  defp role(%{role: r}), do: to_string(r)
-  defp role(%{"role" => r}), do: to_string(r)
-  defp role(_), do: "user"
-
-  # Access content from either atom-keyed or string-keyed maps
-  defp content(%{content: c}), do: c
-  defp content(%{"content" => c}), do: c
-  defp content(_), do: ""
 
   # Remove web_search from Anthropic tool declarations
   defp filter_web_search_anthropic(body) do

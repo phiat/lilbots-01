@@ -25,6 +25,8 @@ defmodule Lilbots.Application do
         {Registry, keys: :unique, name: Lilbots.MetaPresetRegistry},
         # ETS table owner for tool modules (must start before agents)
         {Lilbots.Tools.TableOwner, []},
+        # Rate limiter for Brave Search API (1 req/sec)
+        {Lilbots.Tools.WebSearchRateLimiter, []},
         # Task supervisor for agent async work (prevents orphaned tasks)
         {Task.Supervisor, name: Lilbots.TaskSupervisor},
         # Dynamic supervisor for agents

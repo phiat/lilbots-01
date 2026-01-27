@@ -175,8 +175,6 @@ defmodule Lilbots.LLM do
     send(receiver_pid, {:llm_stream_start, ref})
     start_time = System.monotonic_time(:millisecond)
 
-    init_sse_state()
-
     callback = build_sse_callback(model, receiver_pid, ref, start_time)
 
     result =
@@ -187,56 +185,46 @@ defmodule Lilbots.LLM do
         into: callback
       )
 
-    sse_state = collect_sse_state()
+    sse_state = extract_sse_state(result)
     duration_ms = System.monotonic_time(:millisecond) - start_time
 
     handle_stream_result(result, sse_state, model, duration_ms, receiver_pid, ref)
   end
 
-  defp init_sse_state do
-    Process.put(:sse_buffer, "")
-    Process.put(:sse_text, "")
-    Process.put(:sse_count, 0)
-    Process.put(:sse_done, false)
-  end
+  @initial_sse_state %{buffer: "", text: "", count: 0, done: false}
 
-  defp collect_sse_state do
-    %{
-      full_text: Process.delete(:sse_text) || "",
-      token_count: Process.delete(:sse_count) || 0,
-      done: Process.delete(:sse_done) || false,
-      _buffer: Process.delete(:sse_buffer)
-    }
-  end
+  defp extract_sse_state({:ok, %{private: %{sse_state: state}}}), do: state
+  defp extract_sse_state(_), do: @initial_sse_state
 
   defp build_sse_callback(model, receiver_pid, ref, start_time) do
     fn {:data, chunk}, {req, resp} ->
-      sse_buffer = Process.get(:sse_buffer, "")
-      {events, new_buffer} = SSEParser.parse(chunk, sse_buffer)
-      Process.put(:sse_buffer, new_buffer)
+      state = Req.Response.get_private(resp, :sse_state, @initial_sse_state)
+      {events, new_buffer} = SSEParser.parse(chunk, state.buffer)
 
-      Enum.each(events, &handle_sse_event(&1, model, receiver_pid, ref, start_time))
+      new_state =
+        Enum.reduce(events, %{state | buffer: new_buffer}, fn event, acc ->
+          handle_sse_event(event, acc, model, receiver_pid, ref, start_time)
+        end)
 
-      {:cont, {req, resp}}
+      {:cont, {req, Req.Response.put_private(resp, :sse_state, new_state)}}
     end
   end
 
-  defp handle_sse_event({:text, text}, _model, receiver_pid, ref, _start_time) do
+  defp handle_sse_event({:text, text}, state, _model, receiver_pid, ref, _start_time) do
     send(receiver_pid, {:llm_token, ref, text})
-    Process.put(:sse_text, Process.get(:sse_text, "") <> text)
-    Process.put(:sse_count, Process.get(:sse_count, 0) + 1)
+    %{state | text: state.text <> text, count: state.count + 1}
   end
 
-  defp handle_sse_event(:done, model, receiver_pid, ref, start_time) do
-    Process.put(:sse_done, true)
+  defp handle_sse_event(:done, state, model, receiver_pid, ref, start_time) do
+    new_state = %{state | done: true}
     dur = System.monotonic_time(:millisecond) - start_time
-    ct = Process.get(:sse_count, 0)
 
-    metrics = build_stream_metrics(model, dur, ct)
-    send(receiver_pid, {:llm_done, ref, Process.get(:sse_text, ""), metrics})
+    metrics = build_stream_metrics(model, dur, new_state.count)
+    send(receiver_pid, {:llm_done, ref, new_state.text, metrics})
+    new_state
   end
 
-  defp handle_sse_event(:skip, _model, _receiver_pid, _ref, _start_time), do: :ok
+  defp handle_sse_event(:skip, state, _model, _receiver_pid, _ref, _start_time), do: state
 
   defp handle_stream_result({:ok, %{status: 200}}, sse_state, model, duration_ms, receiver_pid, ref) do
     maybe_send_final_done(sse_state, model, duration_ms, receiver_pid, ref)
@@ -255,11 +243,11 @@ defmodule Lilbots.LLM do
   end
 
   defp maybe_send_final_done(%{done: true}, _model, _duration_ms, _receiver_pid, _ref), do: :ok
-  defp maybe_send_final_done(%{full_text: ""}, _model, _duration_ms, _receiver_pid, _ref), do: :ok
+  defp maybe_send_final_done(%{text: ""}, _model, _duration_ms, _receiver_pid, _ref), do: :ok
 
   defp maybe_send_final_done(sse_state, model, duration_ms, receiver_pid, ref) do
-    metrics = build_stream_metrics(model, duration_ms, sse_state.token_count)
-    send(receiver_pid, {:llm_done, ref, sse_state.full_text, metrics})
+    metrics = build_stream_metrics(model, duration_ms, sse_state.count)
+    send(receiver_pid, {:llm_done, ref, sse_state.text, metrics})
   end
 
   defp build_stream_metrics(model, duration_ms, token_count) do

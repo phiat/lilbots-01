@@ -700,11 +700,16 @@ defmodule Lilbots.Agent do
     Logger.info("Agent stopping: #{state.name} (#{inspect(reason)})")
 
     # Clean up: disconnect this agent from all others
+    # Check peer liveness before disconnect to avoid errors during shutdown
     for other_id <- state.connections do
       try do
-        disconnect(other_id, state.id)
+        pid = GenServer.whereis(via_tuple(other_id))
+
+        if pid && Process.alive?(pid) do
+          disconnect(other_id, state.id)
+        end
       catch
-        # Other agent may already be gone
+        # Race condition: peer may die between alive? check and disconnect call
         :exit, _ -> :ok
       end
     end
