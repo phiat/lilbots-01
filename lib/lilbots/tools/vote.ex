@@ -98,7 +98,6 @@ defmodule Lilbots.Tools.Vote do
   """
   def execute_create(%{"question" => question, "options" => options} = args)
       when is_list(options) and length(options) >= 2 do
-
     session_id = Map.get(args, "_session_id", "default")
     poll_id = generate_poll_id()
     full_id = {session_id, poll_id}
@@ -141,7 +140,6 @@ defmodule Lilbots.Tools.Vote do
   Execute cast vote - records a vote for a poll.
   """
   def execute_vote(%{"poll_id" => poll_id, "choice" => choice} = args) do
-
     session_id = Map.get(args, "_session_id", "default")
     voter_id = Map.get(args, "_agent_id") || Map.get(args, "_role_id", "anonymous")
     full_id = {session_id, poll_id}
@@ -180,7 +178,6 @@ defmodule Lilbots.Tools.Vote do
   Execute get results - returns current poll results.
   """
   def execute_results(%{"poll_id" => poll_id} = args) do
-
     session_id = Map.get(args, "_session_id", "default")
     full_id = {session_id, poll_id}
 
@@ -215,7 +212,6 @@ defmodule Lilbots.Tools.Vote do
   Clear all polls for a session.
   """
   def clear_session(session_id) do
-
     :ets.tab2list(@table)
     |> Enum.filter(fn {{sid, _}, _} -> sid == session_id end)
     |> Enum.each(fn {key, _} -> :ets.delete(@table, key) end)

@@ -54,7 +54,9 @@ defmodule Lilbots.Application do
   end
 
   defp spawn_default_agents do
-    for _ <- 1..4 do
+    count = Application.get_env(:lilbots, :default_agent_count, 4)
+
+    for _ <- 1..count do
       Lilbots.AgentSupervisor.spawn_agent()
     end
   end

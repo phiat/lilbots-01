@@ -33,7 +33,7 @@ make server
 
 Visit [`localhost:4000`](http://localhost:4000) for the dashboard, or [`localhost:4000/meta`](http://localhost:4000/meta) for meta preset sessions.
 
-4 agents spawn on startup using `openai/gpt-oss-20b`. All agents receive dynamic date context in system prompts.
+4 agents spawn on startup by default (configurable via `LILBOTS_AGENT_COUNT`) using `openai/gpt-oss-20b`. All agents receive dynamic date context in system prompts. A health check is available at [`/health`](http://localhost:4000/health).
 
 ## Meta Presets
 
@@ -110,6 +110,10 @@ make logs-clear    # Clear server logs
 make test          # Run all tests
 make test-engine   # Run meta preset engine tests
 make test-e2e      # Run Playwright e2e tests
+make check         # Run all checks (format + credo + compile warnings + test)
+make format        # Format Elixir code
+make credo         # Run credo strict
+make dialyzer      # Run Dialyzer static analysis
 make debate        # Run CLI debate
 make telephone     # Run CLI telephone game
 make trivia        # Run CLI trivia game
@@ -155,12 +159,13 @@ lilbots/
 │       │   ├── tutorial_modal.ex      # Tutorial/mission briefing modal
 │       │   └── wire.ex               # SVG wire visualization
 │       ├── helpers/
-│       │   └── markdown.ex           # Markdown rendering helper
+│       │   ├── markdown.ex           # Markdown rendering with XSS sanitization
+│       │   └── status_helpers.ex     # Shared agent status display helpers
 │       └── live/
 │           ├── dashboard_live.ex      # Main dashboard LiveView
 │           ├── dashboard_live.html.heex # Dashboard template
 │           └── meta_preset_live.ex    # Meta preset session UI
-├── test/                              # 323 tests
+├── test/                              # 344 tests
 ├── e2e/                               # Playwright e2e tests
 └── docs/                              # Architecture and design docs
 ```
@@ -175,6 +180,7 @@ cp env.example .env
 # Optionally add ANTHROPIC_API_KEY for Claude models
 # Optionally add GEMINI_API_KEY for Gemini models
 # Optionally add BRAVE_SEARCH_API_KEY for web search tool
+# Optionally set LILBOTS_AGENT_COUNT to change startup agent count (default: 4)
 ```
 
 See `env.example` for all available environment variables including Anthropic, Gemini, Brave Search, and Revolt bridge configuration.

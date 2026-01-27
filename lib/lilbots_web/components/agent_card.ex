@@ -39,8 +39,8 @@ defmodule LilbotsWeb.Components.AgentCard do
             do: "text-[#00ffff]",
             else: "text-[#ffaa00]")}>
             {if agent_streaming?,
-                do: "STREAMING",
-                else: "PROCESSING"}
+              do: "STREAMING",
+              else: "PROCESSING"}
           </span>
         </div>
       <% end %>
@@ -83,8 +83,8 @@ defmodule LilbotsWeb.Components.AgentCard do
           </svg>
         </button>
       </div>
-
-      <!-- Technical Details -->
+      
+    <!-- Technical Details -->
       <div class="mb-3 p-2 bg-[#0a0a0f] border border-[#2a2a35]">
         <div class="grid grid-cols-2 gap-2 text-xs font-mono">
           <div>
@@ -114,8 +114,8 @@ defmodule LilbotsWeb.Components.AgentCard do
           </div>
         </div>
       </div>
-
-      <!-- Last Response Preview / Streaming Output -->
+      
+    <!-- Last Response Preview / Streaming Output -->
       <div class="min-h-[60px]">
         <%= if is_binary(@stream_text) and @stream_text != "" and !@step_result do %>
           <!-- Streaming in progress -->
@@ -136,8 +136,8 @@ defmodule LilbotsWeb.Components.AgentCard do
           <% end %>
         <% end %>
       </div>
-
-      <!-- Tool Usage Badges -->
+      
+    <!-- Tool Usage Badges -->
       <%= if @agent_tools && map_size(@agent_tools) > 0 do %>
         <div class="flex flex-wrap gap-1.5 mt-2">
           <span
@@ -145,16 +145,16 @@ defmodule LilbotsWeb.Components.AgentCard do
             :key={tool_name}
             class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#1a1a2e] border border-[#ff88ff]/30 text-[#ff88ff]"
           >
-              <span class="opacity-60">fn</span>
-              {tool_name}
-              <%= if count > 1 do %>
-                <span class="text-[#ff88ff]/60">&times;{count}</span>
-              <% end %>
+            <span class="opacity-60">fn</span>
+            {tool_name}
+            <%= if count > 1 do %>
+              <span class="text-[#ff88ff]/60">&times;{count}</span>
+            <% end %>
           </span>
         </div>
       <% end %>
-
-      <!-- Step Result -->
+      
+    <!-- Step Result -->
       <%= if @step_result do %>
         <div class="mt-3 bg-[#0a0a0f] border-l-2 cascade-reveal">
           <%= case @step_result do %>

@@ -27,7 +27,17 @@ defmodule Lilbots.MetaPresets.Engine do
 
   alias Lilbots.{Agent, ChatLogger}
   alias Lilbots.MetaPresets.{Registry, Topology}
-  alias Lilbots.Tools.{CodenamesBoard, ForbiddenWords, Score, TicTacToeBoard, Timer, Vote, Whisper, WordTracker}
+
+  alias Lilbots.Tools.{
+    CodenamesBoard,
+    ForbiddenWords,
+    Score,
+    TicTacToeBoard,
+    Timer,
+    Vote,
+    Whisper,
+    WordTracker
+  }
 
   @type session_id :: String.t()
   @type status :: :initializing | :ready | :running | :paused | :completed | :error

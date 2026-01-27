@@ -73,7 +73,6 @@ defmodule Lilbots.Tools.TicTacToeBoard do
   end
 
   def execute_generate(args) do
-
     session_id = Map.get(args, "_session_id", "default")
     key = {session_id, :ttt}
 
@@ -92,7 +91,6 @@ defmodule Lilbots.Tools.TicTacToeBoard do
   end
 
   def execute_move(%{"position" => pos} = args) when is_integer(pos) do
-
     session_id = Map.get(args, "_session_id", "default")
     key = {session_id, :ttt}
 
@@ -115,7 +113,6 @@ defmodule Lilbots.Tools.TicTacToeBoard do
   def execute_move(_), do: {:error, "Missing required parameter: position (1-9)"}
 
   def execute_view(args) do
-
     session_id = Map.get(args, "_session_id", "default")
     key = {session_id, :ttt}
 
@@ -229,7 +226,6 @@ defmodule Lilbots.Tools.TicTacToeBoard do
   defp status_message(_), do: ""
 
   def get_board(session_id) do
-
     key = {session_id, :ttt}
 
     case :ets.lookup(@table, key) do
@@ -239,7 +235,6 @@ defmodule Lilbots.Tools.TicTacToeBoard do
   end
 
   def clear_session(session_id) do
-
     key = {session_id, :ttt}
     :ets.delete(@table, key)
     :ok

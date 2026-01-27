@@ -211,18 +211,39 @@ defmodule Lilbots.LLM.Anthropic do
 
   defp handle_sse_event(_other, state, _receiver_pid, _ref, _model, _start_time), do: state
 
-  defp handle_stream_result({:ok, %{status: 200}}, sse_state, model, duration_ms, receiver_pid, ref) do
+  defp handle_stream_result(
+         {:ok, %{status: 200}},
+         sse_state,
+         model,
+         duration_ms,
+         receiver_pid,
+         ref
+       ) do
     maybe_send_final_done(sse_state, model, duration_ms, receiver_pid, ref)
     :ok
   end
 
-  defp handle_stream_result({:ok, %{status: status, body: resp_body}}, _sse_state, _model, _dur, receiver_pid, ref) do
+  defp handle_stream_result(
+         {:ok, %{status: status, body: resp_body}},
+         _sse_state,
+         _model,
+         _dur,
+         receiver_pid,
+         ref
+       ) do
     error_msg = extract_error(resp_body, status)
     send(receiver_pid, {:llm_error, ref, "API error: #{error_msg}"})
     :ok
   end
 
-  defp handle_stream_result({:error, %{reason: reason}}, _sse_state, _model, _dur, receiver_pid, ref) do
+  defp handle_stream_result(
+         {:error, %{reason: reason}},
+         _sse_state,
+         _model,
+         _dur,
+         receiver_pid,
+         ref
+       ) do
     send(receiver_pid, {:llm_error, ref, "Request failed: #{inspect(reason)}"})
     :ok
   end
@@ -249,15 +270,10 @@ defmodule Lilbots.LLM.Anthropic do
   defp chat_with_tools(body, model, round, tool_context, tools_used)
        when round < @max_tool_rounds do
     # Filter web_search from tools if usage limit reached
-    ws_max = Keyword.get(tool_context, :web_search_max_uses, 0)
-    ws_used = Enum.count(tools_used, &(&1 == "web_search"))
-
     body =
-      if ws_max > 0 and ws_used >= ws_max do
-        filter_web_search_anthropic(body)
-      else
-        body
-      end
+      if Lilbots.LLM.Behaviour.web_search_limit_reached?(tool_context, tools_used),
+        do: filter_web_search_anthropic(body),
+        else: body
 
     start_time = System.monotonic_time(:millisecond)
 
@@ -266,7 +282,15 @@ defmodule Lilbots.LLM.Anthropic do
 
     case Req.post(@api_url, json: body, headers: headers(), receive_timeout: 120_000) do
       {:ok, %{status: 200, body: response_body}} ->
-        handle_tool_response(response_body, body, model, start_time, round, tool_context, tools_used)
+        handle_tool_response(
+          response_body,
+          body,
+          model,
+          start_time,
+          round,
+          tool_context,
+          tools_used
+        )
 
       {:ok, %{status: status, body: response_body}} ->
         error_msg = extract_error(response_body, status)
@@ -284,18 +308,42 @@ defmodule Lilbots.LLM.Anthropic do
     {:error, "Max tool calling rounds exceeded"}
   end
 
-  defp handle_tool_response(response_body, body, model, start_time, round, tool_context, tools_used) do
+  defp handle_tool_response(
+         response_body,
+         body,
+         model,
+         start_time,
+         round,
+         tool_context,
+         tools_used
+       ) do
     content = Map.get(response_body, "content", [])
     tool_use_blocks = Enum.filter(content, &(&1["type"] == "tool_use"))
 
     if tool_use_blocks != [] do
-      execute_anthropic_tools(tool_use_blocks, content, body, model, round, tool_context, tools_used)
+      execute_anthropic_tools(
+        tool_use_blocks,
+        content,
+        body,
+        model,
+        round,
+        tool_context,
+        tools_used
+      )
     else
       build_final_response(response_body, content, model, start_time, round, tools_used)
     end
   end
 
-  defp execute_anthropic_tools(tool_use_blocks, content, body, model, round, tool_context, tools_used) do
+  defp execute_anthropic_tools(
+         tool_use_blocks,
+         content,
+         body,
+         model,
+         round,
+         tool_context,
+         tools_used
+       ) do
     Logger.info("Anthropic tool calls requested: #{length(tool_use_blocks)}")
 
     called = Enum.map(tool_use_blocks, & &1["name"])
@@ -422,8 +470,13 @@ defmodule Lilbots.LLM.Anthropic do
 
   defp merge_content(c1, c2) when is_binary(c1) and is_binary(c2), do: c1 <> "\n\n" <> c2
   defp merge_content(c1, c2) when is_list(c1) and is_list(c2), do: c1 ++ c2
-  defp merge_content(c1, c2) when is_binary(c1) and is_list(c2), do: [%{"type" => "text", "text" => c1} | c2]
-  defp merge_content(c1, c2) when is_list(c1) and is_binary(c2), do: c1 ++ [%{"type" => "text", "text" => c2}]
+
+  defp merge_content(c1, c2) when is_binary(c1) and is_list(c2),
+    do: [%{"type" => "text", "text" => c1} | c2]
+
+  defp merge_content(c1, c2) when is_list(c1) and is_binary(c2),
+    do: c1 ++ [%{"type" => "text", "text" => c2}]
+
   defp merge_content(c1, _c2), do: c1
 
   # ── Tool format translation ────────────────────────────────────────────

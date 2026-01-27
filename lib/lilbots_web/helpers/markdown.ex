@@ -19,6 +19,7 @@ defmodule LilbotsWeb.Helpers.Markdown do
       smartypants: false,
       escape: true
     )
+    |> HtmlSanitizeEx.basic_html()
     |> raw()
   end
 

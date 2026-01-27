@@ -54,7 +54,8 @@ defmodule Lilbots.LLM.Gemini do
       }
     }
 
-    body = if system, do: Map.put(body, :systemInstruction, %{parts: [%{text: system}]}), else: body
+    body =
+      if system, do: Map.put(body, :systemInstruction, %{parts: [%{text: system}]}), else: body
 
     body =
       if tool_ids != [] do
@@ -118,7 +119,8 @@ defmodule Lilbots.LLM.Gemini do
       }
     }
 
-    body = if system, do: Map.put(body, :systemInstruction, %{parts: [%{text: system}]}), else: body
+    body =
+      if system, do: Map.put(body, :systemInstruction, %{parts: [%{text: system}]}), else: body
 
     send(receiver_pid, {:llm_stream_start, ref})
     start_time = System.monotonic_time(:millisecond)
@@ -172,7 +174,14 @@ defmodule Lilbots.LLM.Gemini do
     %{state | text: state.text <> text, count: state.count + 1}
   end
 
-  defp handle_sse_event({:usage, prompt_t, output_t}, state, _receiver_pid, _ref, _model, _start_time) do
+  defp handle_sse_event(
+         {:usage, prompt_t, output_t},
+         state,
+         _receiver_pid,
+         _ref,
+         _model,
+         _start_time
+       ) do
     %{state | prompt_tokens: prompt_t, output_tokens: output_t}
   end
 
@@ -196,12 +205,26 @@ defmodule Lilbots.LLM.Gemini do
 
   defp handle_sse_event(_other, state, _receiver_pid, _ref, _model, _start_time), do: state
 
-  defp handle_stream_result({:ok, %{status: 200}}, sse_state, model, duration_ms, receiver_pid, ref) do
+  defp handle_stream_result(
+         {:ok, %{status: 200}},
+         sse_state,
+         model,
+         duration_ms,
+         receiver_pid,
+         ref
+       ) do
     maybe_send_final_done(sse_state, model, duration_ms, receiver_pid, ref)
     :ok
   end
 
-  defp handle_stream_result({:ok, %{status: status, body: resp_body}}, _sse, _model, _dur, receiver_pid, ref) do
+  defp handle_stream_result(
+         {:ok, %{status: status, body: resp_body}},
+         _sse,
+         _model,
+         _dur,
+         receiver_pid,
+         ref
+       ) do
     error_msg = extract_error(resp_body, status)
     send(receiver_pid, {:llm_error, ref, "API error: #{error_msg}"})
     :ok
@@ -234,15 +257,10 @@ defmodule Lilbots.LLM.Gemini do
   defp chat_with_tools(body, model, api_model, round, tool_context, tools_used)
        when round < @max_tool_rounds do
     # Filter web_search from tools if usage limit reached
-    ws_max = Keyword.get(tool_context, :web_search_max_uses, 0)
-    ws_used = Enum.count(tools_used, &(&1 == "web_search"))
-
     body =
-      if ws_max > 0 and ws_used >= ws_max do
-        filter_web_search_gemini(body)
-      else
-        body
-      end
+      if Lilbots.LLM.Behaviour.web_search_limit_reached?(tool_context, tools_used),
+        do: filter_web_search_gemini(body),
+        else: body
 
     start_time = System.monotonic_time(:millisecond)
 
@@ -253,7 +271,16 @@ defmodule Lilbots.LLM.Gemini do
 
     case Req.post(url, json: body, headers: headers(), receive_timeout: 120_000) do
       {:ok, %{status: 200, body: response_body}} ->
-        handle_tool_response(response_body, body, model, api_model, start_time, round, tool_context, tools_used)
+        handle_tool_response(
+          response_body,
+          body,
+          model,
+          api_model,
+          start_time,
+          round,
+          tool_context,
+          tools_used
+        )
 
       {:ok, %{status: status, body: response_body}} ->
         error_msg = extract_error(response_body, status)
@@ -271,18 +298,45 @@ defmodule Lilbots.LLM.Gemini do
     {:error, "Max tool calling rounds exceeded"}
   end
 
-  defp handle_tool_response(response_body, body, model, api_model, start_time, round, tool_context, tools_used) do
+  defp handle_tool_response(
+         response_body,
+         body,
+         model,
+         api_model,
+         start_time,
+         round,
+         tool_context,
+         tools_used
+       ) do
     parts = get_in(response_body, ["candidates", Access.at(0), "content", "parts"]) || []
     fn_calls = Enum.filter(parts, &is_map(&1["functionCall"]))
 
     if fn_calls != [] do
-      execute_gemini_tools(fn_calls, parts, body, model, api_model, round, tool_context, tools_used)
+      execute_gemini_tools(
+        fn_calls,
+        parts,
+        body,
+        model,
+        api_model,
+        round,
+        tool_context,
+        tools_used
+      )
     else
       build_final_response(response_body, parts, model, start_time, round, tools_used)
     end
   end
 
-  defp execute_gemini_tools(fn_calls, parts, body, model, api_model, round, tool_context, tools_used) do
+  defp execute_gemini_tools(
+         fn_calls,
+         parts,
+         body,
+         model,
+         api_model,
+         round,
+         tool_context,
+         tools_used
+       ) do
     Logger.info("Gemini function calls requested: #{length(fn_calls)}")
 
     called = Enum.map(fn_calls, & &1["functionCall"]["name"])
@@ -479,7 +533,8 @@ defmodule Lilbots.LLM.Gemini do
   defp filter_web_search_gemini(body) do
     case body[:tools] do
       [%{functionDeclarations: decls} = tool_group | rest] when is_list(decls) ->
-        filtered = Enum.reject(decls, fn d -> d[:name] == "web_search" or d["name"] == "web_search" end)
+        filtered =
+          Enum.reject(decls, fn d -> d[:name] == "web_search" or d["name"] == "web_search" end)
 
         if filtered == [] and rest == [] do
           Map.delete(body, :tools)

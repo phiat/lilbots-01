@@ -36,6 +36,11 @@ end
 port = String.to_integer(System.get_env("PORT") || "4000")
 config :lilbots, LilbotsWeb.Endpoint, http: [port: port]
 
+# Number of agents to spawn on startup (default: 4)
+if agent_count = System.get_env("LILBOTS_AGENT_COUNT") do
+  config :lilbots, :default_agent_count, String.to_integer(agent_count)
+end
+
 # Revolt chat bridge configuration from environment variables
 revolt_enabled = System.get_env("REVOLT_ENABLED", "false") == "true"
 

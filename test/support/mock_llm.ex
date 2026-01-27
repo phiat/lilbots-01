@@ -262,7 +262,8 @@ defmodule Lilbots.MockLLM do
     normalize_response(result, state)
   end
 
-  defp build_response(model, messages, opts, %{response_fn: fn_ref} = _state) when fn_ref != nil do
+  defp build_response(model, messages, opts, %{response_fn: fn_ref} = _state)
+       when fn_ref != nil do
     fn_ref.(model, messages, opts)
   end
 
@@ -270,7 +271,8 @@ defmodule Lilbots.MockLLM do
     {{:ok, "Mock LLM response", default_metrics()}, state}
   end
 
-  defp build_response(_model, _messages, _opts, %{responses: responses} = state) when responses != [] do
+  defp build_response(_model, _messages, _opts, %{responses: responses} = state)
+       when responses != [] do
     {response, remaining} = pop_response(responses)
     {{:ok, response, default_metrics()}, %{state | responses: remaining}}
   end
@@ -282,7 +284,9 @@ defmodule Lilbots.MockLLM do
   defp pop_response([single]), do: {single, [single]}
   defp pop_response([first | rest]), do: {first, rest}
 
-  defp normalize_response({{:ok, _, _} = ok_result, new_state}, _state), do: {ok_result, new_state}
+  defp normalize_response({{:ok, _, _} = ok_result, new_state}, _state),
+    do: {ok_result, new_state}
+
   defp normalize_response({{:error, _} = error, new_state}, _state), do: {error, new_state}
   defp normalize_response({:ok, response, metrics}, state), do: {{:ok, response, metrics}, state}
   defp normalize_response({:error, reason}, state), do: {{:error, reason}, state}

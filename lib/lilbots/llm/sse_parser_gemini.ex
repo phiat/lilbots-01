@@ -98,7 +98,9 @@ defmodule Lilbots.LLM.SSEParserGemini do
 
   defp part_to_event(_), do: nil
 
-  defp prepend_usage(events, %{"usageMetadata" => %{"promptTokenCount" => p, "candidatesTokenCount" => c}}) do
+  defp prepend_usage(events, %{
+         "usageMetadata" => %{"promptTokenCount" => p, "candidatesTokenCount" => c}
+       }) do
     events ++ [{:usage, p, c}]
   end
 

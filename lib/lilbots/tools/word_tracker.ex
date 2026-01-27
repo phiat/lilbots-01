@@ -51,7 +51,6 @@ defmodule Lilbots.Tools.WordTracker do
   end
 
   def execute_add(%{"word" => word} = args) when is_binary(word) do
-
     session_id = Map.get(args, "_session_id", "default")
     player = Map.get(args, "_agent_id", "unknown")
     key = {session_id, :words}
@@ -90,7 +89,14 @@ defmodule Lilbots.Tools.WordTracker do
     end
   end
 
-  defp validate_chain_rule(key, [{last_word, _, _} | _] = words, used, original_word, word_lower, player) do
+  defp validate_chain_rule(
+         key,
+         [{last_word, _, _} | _] = words,
+         used,
+         original_word,
+         word_lower,
+         player
+       ) do
     last_letter = String.last(last_word)
     first_letter = String.first(word_lower)
 
@@ -114,7 +120,6 @@ defmodule Lilbots.Tools.WordTracker do
   end
 
   def execute_list(args) do
-
     session_id = Map.get(args, "_session_id", "default")
     key = {session_id, :words}
 
@@ -146,7 +151,6 @@ defmodule Lilbots.Tools.WordTracker do
   Get the last word in the chain for a session.
   """
   def get_last_word(session_id) do
-
     key = {session_id, :words}
 
     case :ets.lookup(@table, key) do
@@ -163,7 +167,6 @@ defmodule Lilbots.Tools.WordTracker do
   Get the chain length for a session.
   """
   def chain_length(session_id) do
-
     key = {session_id, :words}
 
     case :ets.lookup(@table, key) do
@@ -176,7 +179,6 @@ defmodule Lilbots.Tools.WordTracker do
   Clear words for a session.
   """
   def clear_session(session_id) do
-
     key = {session_id, :words}
     :ets.delete(@table, key)
     :ok

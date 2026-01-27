@@ -229,22 +229,6 @@
   animation: slideInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Agent Card Fade-out Animation */
-@keyframes fadeOutDown {
-  from {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(20px) scale(0.95);
-  }
-}
-
-.agent-card-exit {
-  animation: fadeOutDown 0.3s ease-out forwards;
-}
-
 /* Button Hover Effects */
 .neo-btn {
   position: relative;
@@ -297,23 +281,6 @@
   outline: none;
   border-color: var(--neo-cyan);
   box-shadow: 0 0 15px rgba(0, 255, 255, 0.3), inset 0 0 10px rgba(0, 255, 255, 0.05);
-}
-
-/* Typewriter Effect for Results */
-@keyframes typewriter {
-  from { width: 0; }
-  to { width: 100%; }
-}
-
-@keyframes blinkCursor {
-  0%, 100% { border-right-color: var(--neo-cyan); }
-  50% { border-right-color: transparent; }
-}
-
-.typewriter-text {
-  overflow: hidden;
-  white-space: nowrap;
-  animation: typewriter 1s steps(40) forwards;
 }
 
 /* Cascade Reveal Effect */
@@ -722,22 +689,6 @@
 
 .wire-port {
   filter: drop-shadow(0 0 4px currentColor);
-}
-
-/* Message traveling animation */
-@keyframes messageTravel {
-  0% {
-    offset-distance: 0%;
-    opacity: 1;
-  }
-  100% {
-    offset-distance: 100%;
-    opacity: 0;
-  }
-}
-
-.message-dot {
-  animation: messageTravel 0.5s ease-out forwards;
 }
 
 /* Wire overlay container */

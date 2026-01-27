@@ -226,12 +226,26 @@ defmodule Lilbots.LLM do
 
   defp handle_sse_event(:skip, state, _model, _receiver_pid, _ref, _start_time), do: state
 
-  defp handle_stream_result({:ok, %{status: 200}}, sse_state, model, duration_ms, receiver_pid, ref) do
+  defp handle_stream_result(
+         {:ok, %{status: 200}},
+         sse_state,
+         model,
+         duration_ms,
+         receiver_pid,
+         ref
+       ) do
     maybe_send_final_done(sse_state, model, duration_ms, receiver_pid, ref)
     :ok
   end
 
-  defp handle_stream_result({:ok, %{status: status, body: resp_body}}, _sse, _model, _dur, receiver_pid, ref) do
+  defp handle_stream_result(
+         {:ok, %{status: status, body: resp_body}},
+         _sse,
+         _model,
+         _dur,
+         receiver_pid,
+         ref
+       ) do
     error_msg = extract_stream_error(status, resp_body)
     send(receiver_pid, {:llm_error, ref, "API error: #{error_msg}"})
     :ok
@@ -291,7 +305,15 @@ defmodule Lilbots.LLM do
 
     case Req.post(@groq_api_url, json: body, headers: headers, receive_timeout: 60_000) do
       {:ok, %{status: 200, body: response_body}} ->
-        handle_tool_success(response_body, body, messages, round, start_time, tool_context, tools_used)
+        handle_tool_success(
+          response_body,
+          body,
+          messages,
+          round,
+          start_time,
+          tool_context,
+          tools_used
+        )
 
       {:ok, %{status: status, body: response_body}} ->
         handle_tool_error(status, response_body, body, messages, round, tool_context, tools_used)
@@ -308,10 +330,9 @@ defmodule Lilbots.LLM do
   end
 
   defp maybe_filter_web_search(body, tool_context, tools_used) do
-    ws_max = Keyword.get(tool_context, :web_search_max_uses, 0)
-    ws_used = Enum.count(tools_used, &(&1 == "web_search"))
-
-    if ws_max > 0 and ws_used >= ws_max, do: filter_web_search_groq(body), else: body
+    if Lilbots.LLM.Behaviour.web_search_limit_reached?(tool_context, tools_used),
+      do: filter_web_search_groq(body),
+      else: body
   end
 
   defp log_tool_request(body, round) do
@@ -327,11 +348,27 @@ defmodule Lilbots.LLM do
   end
 
   # Handle successful 200 response in tool loop
-  defp handle_tool_success(response_body, body, messages, round, start_time, tool_context, tools_used) do
+  defp handle_tool_success(
+         response_body,
+         body,
+         messages,
+         round,
+         start_time,
+         tool_context,
+         tools_used
+       ) do
     if Executor.has_tool_calls?(response_body) do
       process_api_tool_calls(response_body, body, messages, round, tool_context, tools_used)
     else
-      process_text_tool_calls(response_body, body, messages, round, start_time, tool_context, tools_used)
+      process_text_tool_calls(
+        response_body,
+        body,
+        messages,
+        round,
+        start_time,
+        tool_context,
+        tools_used
+      )
     end
   end
 
@@ -348,19 +385,43 @@ defmodule Lilbots.LLM do
     chat_with_tools(new_body, new_messages, round + 1, tool_context, tools_used ++ called)
   end
 
-  defp process_text_tool_calls(response_body, body, messages, round, start_time, tool_context, tools_used) do
+  defp process_text_tool_calls(
+         response_body,
+         body,
+         messages,
+         round,
+         start_time,
+         tool_context,
+         tools_used
+       ) do
     response = get_in(response_body, ["choices", Access.at(0), "message", "content"]) || ""
 
     case parse_text_function_calls(response) do
       {:ok, parsed_calls} when parsed_calls != [] ->
-        execute_parsed_text_calls(parsed_calls, response, body, messages, round, tool_context, tools_used)
+        execute_parsed_text_calls(
+          parsed_calls,
+          response,
+          body,
+          messages,
+          round,
+          tool_context,
+          tools_used
+        )
 
       _ ->
         build_final_response(response, response_body, body, start_time, round, tools_used)
     end
   end
 
-  defp execute_parsed_text_calls(parsed_calls, response, body, messages, round, tool_context, tools_used) do
+  defp execute_parsed_text_calls(
+         parsed_calls,
+         response,
+         body,
+         messages,
+         round,
+         tool_context,
+         tools_used
+       ) do
     Logger.info("Detected #{length(parsed_calls)} text-based function calls, executing...")
 
     called = Enum.map(parsed_calls, fn c -> get_in(c, ["function", "name"]) end)
@@ -402,7 +463,15 @@ defmodule Lilbots.LLM do
 
     cond do
       error_code == "tool_use_failed" and failed_gen != nil ->
-        recover_tool_use_failed(body, messages, round, tool_context, tools_used, error_msg, failed_gen)
+        recover_tool_use_failed(
+          body,
+          messages,
+          round,
+          tool_context,
+          tools_used,
+          error_msg,
+          failed_gen
+        )
 
       String.contains?(error_msg, "validation failed") ->
         recover_validation_failed(body, error_msg)
@@ -415,26 +484,59 @@ defmodule Lilbots.LLM do
     end
   end
 
-  defp recover_tool_use_failed(body, _messages, _round, _tool_context, _tools_used, error_msg, _failed_gen)
+  defp recover_tool_use_failed(
+         body,
+         _messages,
+         _round,
+         _tool_context,
+         _tools_used,
+         error_msg,
+         _failed_gen
+       )
        when not is_map_key(body, :tools) do
     Logger.error("tool_use_failed persists after removing tools")
     {:error, "API error: #{error_msg}"}
   end
 
-  defp recover_tool_use_failed(body, messages, round, tool_context, tools_used, _error_msg, failed_gen) do
+  defp recover_tool_use_failed(
+         body,
+         messages,
+         round,
+         tool_context,
+         tools_used,
+         _error_msg,
+         failed_gen
+       ) do
     Logger.info("Attempting recovery from failed generation...")
 
     case parse_text_function_calls(failed_gen) do
       {:ok, parsed_calls} when parsed_calls != [] ->
         Logger.info("Recovered #{length(parsed_calls)} tool calls from failed generation")
-        execute_recovered_calls(parsed_calls, failed_gen, body, messages, round, tool_context, tools_used)
+
+        execute_recovered_calls(
+          parsed_calls,
+          failed_gen,
+          body,
+          messages,
+          round,
+          tool_context,
+          tools_used
+        )
 
       _ ->
         fallback_from_failed_gen(failed_gen, body)
     end
   end
 
-  defp execute_recovered_calls(parsed_calls, failed_gen, body, messages, round, tool_context, tools_used) do
+  defp execute_recovered_calls(
+         parsed_calls,
+         failed_gen,
+         body,
+         messages,
+         round,
+         tool_context,
+         tools_used
+       ) do
     called = Enum.map(parsed_calls, fn c -> get_in(c, ["function", "name"]) end)
     tool_results = Executor.execute_tool_calls(parsed_calls, tool_context)
 
@@ -621,7 +723,10 @@ defmodule Lilbots.LLM do
     case body[:tools] do
       tools when is_list(tools) ->
         filtered = Enum.reject(tools, fn t -> get_in(t, ["function", "name"]) == "web_search" end)
-        if filtered == [], do: Map.drop(body, [:tools, :tool_choice]), else: Map.put(body, :tools, filtered)
+
+        if filtered == [],
+          do: Map.drop(body, [:tools, :tool_choice]),
+          else: Map.put(body, :tools, filtered)
 
       _ ->
         body

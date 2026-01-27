@@ -456,7 +456,15 @@ defmodule Lilbots.Agent do
     # Spawn supervised task to handle async chat (prevents orphaned processes)
     Task.Supervisor.start_child(Lilbots.TaskSupervisor, fn ->
       result = chat_sync(agent_id, message)
-      send(reply_to, {:agent_response, agent_id, result})
+
+      try do
+        send(reply_to, {:agent_response, agent_id, result})
+      catch
+        :error, :badarg ->
+          Logger.warning(
+            "Agent #{agent_id}: reply_to process #{inspect(reply_to)} is dead, dropping response"
+          )
+      end
     end)
 
     {:noreply, new_state}
@@ -496,7 +504,11 @@ defmodule Lilbots.Agent do
     llm_opts =
       if use_tools do
         llm_opts ++
-          [tools: tools_to_use, agent_id: state.id, web_search_max_uses: state.web_search_max_uses]
+          [
+            tools: tools_to_use,
+            agent_id: state.id,
+            web_search_max_uses: state.web_search_max_uses
+          ]
       else
         llm_opts
       end

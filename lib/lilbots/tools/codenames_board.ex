@@ -92,7 +92,6 @@ defmodule Lilbots.Tools.CodenamesBoard do
   end
 
   def execute_generate(args) do
-
     session_id = Map.get(args, "_session_id", "default")
     key = {session_id, :board}
 
@@ -153,7 +152,6 @@ defmodule Lilbots.Tools.CodenamesBoard do
   end
 
   def execute_reveal(%{"word" => word} = args) when is_binary(word) do
-
     session_id = Map.get(args, "_session_id", "default")
     key = {session_id, :board}
     word_lower = String.downcase(word)
@@ -224,7 +222,9 @@ defmodule Lilbots.Tools.CodenamesBoard do
 
     if new_red == 0,
       do: {new_red, board.blue_remaining, :game_over, "RED WINS! All red agents found!"},
-      else: {new_red, board.blue_remaining, :in_progress, "RED agent revealed! #{new_red} red remaining."}
+      else:
+        {new_red, board.blue_remaining, :in_progress,
+         "RED agent revealed! #{new_red} red remaining."}
   end
 
   defp reveal_outcome(:blue, board) do
@@ -232,7 +232,9 @@ defmodule Lilbots.Tools.CodenamesBoard do
 
     if new_blue == 0,
       do: {board.red_remaining, new_blue, :game_over, "BLUE WINS! All blue agents found!"},
-      else: {board.red_remaining, new_blue, :in_progress, "BLUE agent revealed! #{new_blue} blue remaining."}
+      else:
+        {board.red_remaining, new_blue, :in_progress,
+         "BLUE agent revealed! #{new_blue} blue remaining."}
   end
 
   defp reveal_outcome(:neutral, board) do
@@ -247,7 +249,6 @@ defmodule Lilbots.Tools.CodenamesBoard do
 
   def execute_view(%{"view_type" => view_type} = args)
       when view_type in ["spymaster", "guesser"] do
-
     session_id = Map.get(args, "_session_id", "default")
     key = {session_id, :board}
 
@@ -313,7 +314,6 @@ defmodule Lilbots.Tools.CodenamesBoard do
   Get the current board state for a session.
   """
   def get_board(session_id) do
-
     key = {session_id, :board}
 
     case :ets.lookup(@table, key) do
@@ -326,7 +326,6 @@ defmodule Lilbots.Tools.CodenamesBoard do
   Clear board for a session.
   """
   def clear_session(session_id) do
-
     key = {session_id, :board}
     :ets.delete(@table, key)
     :ok

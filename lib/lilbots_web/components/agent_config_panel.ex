@@ -45,14 +45,14 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
           </button>
         </div>
       </div>
-
-      <!-- Agent ID Display -->
+      
+    <!-- Agent ID Display -->
       <div class="mb-4 p-2 bg-[#0a0a0f] border border-[#2a2a35]">
         <div class="text-xs font-mono text-gray-400 mb-1">UNIT ID</div>
         <div class="text-xs font-mono text-[#00ffff] break-all">{@agent.id}</div>
       </div>
-
-      <!-- Preset Selector -->
+      
+    <!-- Preset Selector -->
       <div class="mb-4">
         <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
           Apply Preset
@@ -95,8 +95,7 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
           </div>
           <div>
             <label class="flex items-center text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
-              Model
-              <.apply_to_all_btn field="model" />
+              Model <.apply_to_all_btn field="model" />
             </label>
             <select
               name="agent[model]"
@@ -115,8 +114,7 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
           <!-- Group Selector -->
           <div>
             <label class="flex items-center text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
-              Group
-              <.apply_to_all_btn field="group" />
+              Group <.apply_to_all_btn field="group" />
             </label>
             <form phx-change="assign_agent_group">
               <input type="hidden" name="agent-id" value={@agent.id} />
@@ -146,8 +144,7 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
           </div>
           <div>
             <label class="flex items-center text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
-              System Directive
-              <.apply_to_all_btn field="system_prompt" />
+              System Directive <.apply_to_all_btn field="system_prompt" />
             </label>
             <textarea
               name="agent[system_prompt]"
@@ -173,8 +170,7 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
           <!-- Tool Toggles -->
           <div class="border-t border-[#2a2a35] pt-4 space-y-3">
             <label class="flex items-center text-xs font-mono text-gray-400 uppercase tracking-wider">
-              Tool Config
-              <.apply_to_all_btn field="tool_config" />
+              Tool Config <.apply_to_all_btn field="tool_config" />
             </label>
             <label class="flex items-center gap-3 cursor-pointer group">
               <input
@@ -236,8 +232,8 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
           </button>
         </div>
       </form>
-
-      <!-- Conversation History -->
+      
+    <!-- Conversation History -->
       <%= if length(@agent.messages || []) > 0 do %>
         <div class="mt-4 border-t border-[#2a2a35] pt-4">
           <h4 class="text-xs font-mono text-[#00ffff] uppercase tracking-wider mb-3 flex items-center gap-2">
@@ -251,30 +247,30 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
               class={"p-3 text-sm font-mono " <>
                 if msg["role"] == "user", do: "bg-[#1a1a25] border-l-2 border-[#00ffff]", else: "bg-[#0f0f18] border-l-2 border-[#00ff88]"}
             >
-                <div class="flex items-center justify-between mb-1">
-                  <span class={"text-xs uppercase tracking-wider " <>
+              <div class="flex items-center justify-between mb-1">
+                <span class={"text-xs uppercase tracking-wider " <>
                     if msg["role"] == "user", do: "text-[#00ffff]", else: "text-[#00ff88]"}>
-                    {if msg["role"] == "user", do: "> INPUT", else: "< OUTPUT"}
-                  </span>
-                  <button
-                    id={"copy-msg-#{@agent.id}-#{idx}"}
-                    phx-hook="CopyToClipboard"
-                    data-content={msg["content"]}
-                    class="text-xs text-gray-500 hover:text-[#aa66ff] transition-colors"
-                    aria-label="Copy message"
-                  >
-                    [COPY]
-                  </button>
-                </div>
-                <div class="text-gray-300 break-words prose prose-invert prose-sm max-w-none">
-                  {Markdown.render(msg["content"])}
-                </div>
+                  {if msg["role"] == "user", do: "> INPUT", else: "< OUTPUT"}
+                </span>
+                <button
+                  id={"copy-msg-#{@agent.id}-#{idx}"}
+                  phx-hook="CopyToClipboard"
+                  data-content={msg["content"]}
+                  class="text-xs text-gray-500 hover:text-[#aa66ff] transition-colors"
+                  aria-label="Copy message"
+                >
+                  [COPY]
+                </button>
+              </div>
+              <div class="text-gray-300 break-words prose prose-invert prose-sm max-w-none">
+                {Markdown.render(msg["content"])}
+              </div>
             </div>
           </div>
         </div>
       <% end %>
-
-      <!-- Agent Connections Panel -->
+      
+    <!-- Agent Connections Panel -->
       <div class="mt-4 border-t border-[#2a2a35] pt-4">
         <h4 class="text-xs font-mono text-[#ff66aa] uppercase tracking-wider mb-3 flex items-center gap-2">
           <span class="w-1.5 h-1.5 bg-[#ff66aa]"></span> CONNECTIONS
@@ -317,37 +313,36 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
             :key={other.id}
             class="flex items-center justify-between p-2 bg-[#0a0a0f] border border-[#2a2a35]"
           >
-              <div class="flex items-center gap-2">
-                <span class={"w-2 h-2 rounded-full " <> status_color(other.status)}>
-                </span>
-                <span class="text-sm font-mono text-gray-300 truncate max-w-[100px]">
-                  {other.name}
-                </span>
-              </div>
-              <%= if other.id in @agent.connections do %>
-                <button
-                  phx-click="disconnect_agents"
-                  phx-value-target={other.id}
-                  class="neo-btn px-2 py-1 text-xs font-mono bg-[#ff4444]/10 text-[#ff4444] border-[#ff4444] rounded-none"
-                >
-                  UNPLUG
-                </button>
-              <% else %>
-                <button
-                  phx-click="connect_agents"
-                  phx-value-target={other.id}
-                  class="neo-btn px-2 py-1 text-xs font-mono bg-[#ff66aa]/10 text-[#ff66aa] border-[#ff66aa] rounded-none"
-                >
-                  PLUG IN
-                </button>
-              <% end %>
+            <div class="flex items-center gap-2">
+              <span class={"w-2 h-2 rounded-full " <> status_color(other.status)}></span>
+              <span class="text-sm font-mono text-gray-300 truncate max-w-[100px]">
+                {other.name}
+              </span>
+            </div>
+            <%= if other.id in @agent.connections do %>
+              <button
+                phx-click="disconnect_agents"
+                phx-value-target={other.id}
+                class="neo-btn px-2 py-1 text-xs font-mono bg-[#ff4444]/10 text-[#ff4444] border-[#ff4444] rounded-none"
+              >
+                UNPLUG
+              </button>
+            <% else %>
+              <button
+                phx-click="connect_agents"
+                phx-value-target={other.id}
+                class="neo-btn px-2 py-1 text-xs font-mono bg-[#ff66aa]/10 text-[#ff66aa] border-[#ff66aa] rounded-none"
+              >
+                PLUG IN
+              </button>
+            <% end %>
           </div>
         </div>
         <%= if length(@agent.connections) > 0 do %>
           <div class="mt-3 text-xs font-mono text-gray-400">
             Connected to {length(@agent.connections)} agent{if length(@agent.connections) !=
-                                                                1,
-                                                              do: "s"}
+                                                                 1,
+                                                               do: "s"}
           </div>
         <% end %>
       </div>
@@ -378,5 +373,4 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
     </button>
     """
   end
-
 end

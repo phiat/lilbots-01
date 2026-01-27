@@ -34,4 +34,17 @@ defmodule Lilbots.LLM.Behaviour do
   """
   @callback chat_stream(model(), [message()], keyword(), pid()) ::
               :ok | {:error, term()}
+
+  @doc """
+  Checks whether the web_search tool usage limit has been reached.
+
+  Used by all LLM providers to decide whether to filter out the web_search
+  tool from the request body before making API calls.
+  """
+  @spec web_search_limit_reached?(keyword(), [String.t()]) :: boolean()
+  def web_search_limit_reached?(tool_context, tools_used) do
+    ws_max = Keyword.get(tool_context, :web_search_max_uses, 0)
+    ws_used = Enum.count(tools_used, &(&1 == "web_search"))
+    ws_max > 0 and ws_used >= ws_max
+  end
 end

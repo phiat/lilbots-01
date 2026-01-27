@@ -115,7 +115,10 @@ defmodule Lilbots.Tools.Random do
   defp ensure_integer(val), do: val
 
   defp validate_coin_count(count) when count < 1, do: {:error, "Must flip at least 1 coin"}
-  defp validate_coin_count(count) when count > 10, do: {:error, "Cannot flip more than 10 coins at once"}
+
+  defp validate_coin_count(count) when count > 10,
+    do: {:error, "Cannot flip more than 10 coins at once"}
+
   defp validate_coin_count(_count), do: :ok
 
   defp flip_coins(1) do
