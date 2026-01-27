@@ -11,7 +11,9 @@ defmodule Lilbots.Tools.ToolsTest do
     Score,
     Random,
     Calculator,
-    Vote
+    Vote,
+    WebSearch,
+    Whisper
   }
 
   describe "Tool struct" do
@@ -547,6 +549,203 @@ defmodule Lilbots.Tools.ToolsTest do
     test "total tool count is 30" do
       # 19 original + 8 word game tools + 3 tic-tac-toe tools
       assert length(Registry.all()) == 30
+    end
+  end
+
+  describe "WebSearch tool" do
+    test "definition returns valid tool struct" do
+      tool = WebSearch.definition()
+      assert tool.id == :web_search
+      assert tool.name == "Web Search"
+      assert tool.parameters["required"] == ["query"]
+    end
+
+    test "rejects missing query parameter" do
+      {:error, msg} = WebSearch.execute(%{})
+      assert msg =~ "Missing required parameter: query"
+    end
+
+    test "rejects empty args map" do
+      {:error, msg} = WebSearch.execute(%{"other" => "stuff"})
+      assert msg =~ "Missing required parameter: query"
+    end
+
+    test "returns error when API key not set" do
+      original = System.get_env("BRAVE_SEARCH_API_KEY")
+      System.delete_env("BRAVE_SEARCH_API_KEY")
+
+      try do
+        {:error, msg} = WebSearch.execute(%{"query" => "test"})
+        assert msg =~ "BRAVE_SEARCH_API_KEY not set"
+      after
+        if original, do: System.put_env("BRAVE_SEARCH_API_KEY", original)
+      end
+    end
+  end
+
+  describe "Whisper tool" do
+    setup do
+      Whisper.init()
+      session_id = "whisper_test_#{:rand.uniform(100_000)}"
+      {:ok, session_id: session_id}
+    end
+
+    test "definition returns valid tool struct" do
+      tool = Whisper.definition()
+      assert tool.id == :whisper
+      assert tool.parameters["required"] == ["to_role", "message"]
+    end
+
+    test "sends whisper and returns confirmation", %{session_id: session_id} do
+      {:ok, result} =
+        Whisper.execute(%{
+          "to_role" => "detective",
+          "message" => "The butler did it",
+          "_session_id" => session_id,
+          "_role_id" => "informant"
+        })
+
+      assert result =~ "Whisper sent to detective"
+    end
+
+    test "retrieves whispers for recipient role", %{session_id: session_id} do
+      Whisper.execute(%{
+        "to_role" => "moderator",
+        "message" => "Secret info",
+        "_session_id" => session_id,
+        "_role_id" => "player1"
+      })
+
+      whispers = Whisper.get_whispers(session_id, "moderator")
+      assert length(whispers) == 1
+      assert hd(whispers).message == "Secret info"
+      assert hd(whispers).from_role == "player1"
+    end
+
+    test "returns empty list for role with no whispers", %{session_id: session_id} do
+      assert Whisper.get_whispers(session_id, "nobody") == []
+    end
+
+    test "multiple whispers from different senders", %{session_id: session_id} do
+      Whisper.execute(%{
+        "to_role" => "judge",
+        "message" => "First secret",
+        "_session_id" => session_id,
+        "_role_id" => "player1"
+      })
+
+      Whisper.execute(%{
+        "to_role" => "judge",
+        "message" => "Second secret",
+        "_session_id" => session_id,
+        "_role_id" => "player2"
+      })
+
+      whispers = Whisper.get_whispers(session_id, "judge")
+      assert length(whispers) == 2
+      messages = Enum.map(whispers, & &1.message)
+      assert "First secret" in messages
+      assert "Second secret" in messages
+    end
+
+    test "whispers are isolated per role", %{session_id: session_id} do
+      Whisper.execute(%{
+        "to_role" => "alice",
+        "message" => "For Alice only",
+        "_session_id" => session_id,
+        "_role_id" => "sender"
+      })
+
+      Whisper.execute(%{
+        "to_role" => "bob",
+        "message" => "For Bob only",
+        "_session_id" => session_id,
+        "_role_id" => "sender"
+      })
+
+      alice_whispers = Whisper.get_whispers(session_id, "alice")
+      bob_whispers = Whisper.get_whispers(session_id, "bob")
+
+      assert length(alice_whispers) == 1
+      assert hd(alice_whispers).message == "For Alice only"
+      assert length(bob_whispers) == 1
+      assert hd(bob_whispers).message == "For Bob only"
+    end
+
+    test "formats whispers for context injection", %{session_id: session_id} do
+      Whisper.execute(%{
+        "to_role" => "detective",
+        "message" => "Check the garden",
+        "_session_id" => session_id,
+        "_role_id" => "witness"
+      })
+
+      context = Whisper.format_whispers_for_context(session_id, "detective")
+
+      assert context =~ "PRIVATE MESSAGES"
+      assert context =~ "[SECRET from WITNESS]"
+      assert context =~ "Check the garden"
+    end
+
+    test "returns nil context when no whispers", %{session_id: session_id} do
+      assert Whisper.format_whispers_for_context(session_id, "nobody") == nil
+    end
+
+    test "clears session whispers", %{session_id: session_id} do
+      Whisper.execute(%{
+        "to_role" => "target",
+        "message" => "Will be cleared",
+        "_session_id" => session_id,
+        "_role_id" => "sender"
+      })
+
+      assert length(Whisper.get_whispers(session_id, "target")) == 1
+
+      Whisper.clear_session(session_id)
+
+      assert Whisper.get_whispers(session_id, "target") == []
+    end
+
+    test "clear_all removes all whispers" do
+      # Use unique sessions to avoid test interference
+      s1 = "clear_all_test_1_#{:rand.uniform(100_000)}"
+      s2 = "clear_all_test_2_#{:rand.uniform(100_000)}"
+
+      Whisper.execute(%{
+        "to_role" => "a",
+        "message" => "msg1",
+        "_session_id" => s1,
+        "_role_id" => "x"
+      })
+
+      Whisper.execute(%{
+        "to_role" => "b",
+        "message" => "msg2",
+        "_session_id" => s2,
+        "_role_id" => "y"
+      })
+
+      Whisper.clear_all()
+
+      assert Whisper.get_whispers(s1, "a") == []
+      assert Whisper.get_whispers(s2, "b") == []
+    end
+
+    test "rejects missing parameters" do
+      {:error, msg} = Whisper.execute(%{"to_role" => "someone"})
+      assert msg =~ "Missing required parameters"
+    end
+
+    test "defaults to unknown role when _role_id missing", %{session_id: session_id} do
+      {:ok, _} =
+        Whisper.execute(%{
+          "to_role" => "target",
+          "message" => "Anonymous tip",
+          "_session_id" => session_id
+        })
+
+      whispers = Whisper.get_whispers(session_id, "target")
+      assert hd(whispers).from_role == "unknown"
     end
   end
 end
