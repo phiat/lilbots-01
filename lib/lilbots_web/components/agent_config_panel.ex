@@ -6,6 +6,7 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
 
   alias Lilbots.Presets
   alias LilbotsWeb.Helpers.Markdown
+  import LilbotsWeb.Helpers.StatusHelpers, only: [status_color: 1]
 
   # ── Attributes ────────────────────────────────────────────────────────
 
@@ -378,9 +379,4 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
     """
   end
 
-  defp status_color(:idle), do: "bg-[#00ff88]"
-  defp status_color(:thinking), do: "bg-[#ffaa00] led-blink"
-  defp status_color(:responding), do: "bg-[#00ffff]"
-  defp status_color(:error), do: "bg-[#ff4444]"
-  defp status_color(_), do: "bg-gray-500"
 end

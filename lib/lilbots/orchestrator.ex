@@ -17,17 +17,22 @@ defmodule Lilbots.Orchestrator do
 
     Logger.info("Orchestrator step: #{length(agent_ids)} agents")
 
-    # Send to all agents in parallel
-    tasks =
+    # Send to all agents in parallel using supervised, unlinked tasks
+    # so a crash won't take down the caller
+    tagged_tasks =
       Enum.map(agent_ids, fn agent_id ->
-        Task.async(fn ->
-          {agent_id, Agent.chat_sync(agent_id, message, timeout)}
-        end)
+        task =
+          Task.Supervisor.async_nolink(Lilbots.TaskSupervisor, fn ->
+            Agent.chat_sync(agent_id, message, timeout)
+          end)
+
+        {agent_id, task}
       end)
 
     # Wait for all responses with proper error handling
-    # Task.await_many can raise if tasks crash, so we use safe_await_many
-    results = safe_await_many(tasks, timeout + 5_000)
+    # safe_await_many takes {agent_id, task} pairs so it can return the
+    # correct agent_id even when a task crashes or times out
+    results = safe_await_many(tagged_tasks, timeout + 5_000)
 
     # Build result map, handling both success and error cases
     # Note: Agent.chat_sync now returns {:ok, response, metrics} on success
@@ -41,28 +46,28 @@ defmodule Lilbots.Orchestrator do
     end)
   end
 
-  # Safely await multiple tasks, catching crashes and timeouts
-  defp safe_await_many(tasks, timeout) do
-    Enum.map(tasks, fn task ->
+  # Safely await multiple tasks, catching crashes and timeouts.
+  # Accepts {agent_id, task} pairs so the agent_id is always available,
+  # even when a task crashes or times out.
+  defp safe_await_many(tagged_tasks, timeout) do
+    Enum.map(tagged_tasks, fn {agent_id, task} ->
       try do
         case Task.yield(task, timeout) || Task.shutdown(task) do
           {:ok, result} ->
-            result
+            {agent_id, result}
 
           {:exit, reason} ->
-            # Task crashed - extract agent_id from task info if possible
-            Logger.error("Task crashed: #{inspect(reason)}")
-            {:unknown, {:error, {:task_crashed, reason}}}
+            Logger.error("Task for agent #{agent_id} crashed: #{inspect(reason)}")
+            {agent_id, {:error, {:task_crashed, reason}}}
 
           nil ->
-            # Task timed out and was shut down
-            Logger.warning("Task timed out")
-            {:unknown, {:error, :timeout}}
+            Logger.warning("Task for agent #{agent_id} timed out")
+            {agent_id, {:error, :timeout}}
         end
       rescue
         e ->
-          Logger.error("Error awaiting task: #{inspect(e)}")
-          {:unknown, {:error, {:exception, e}}}
+          Logger.error("Error awaiting task for agent #{agent_id}: #{inspect(e)}")
+          {agent_id, {:error, {:exception, e}}}
       end
     end)
   end

@@ -443,12 +443,6 @@ defmodule Lilbots.Agent do
     end
   end
 
-  # Backwards compatibility for old 4-argument format
-  def handle_call({:chat_sync, message, prompt_prefix, tools_override}, from, state) do
-    opts = %{prompt_prefix: prompt_prefix, tools_override: tools_override}
-    handle_call({:chat_sync, message, opts}, from, state)
-  end
-
   @impl true
   def handle_cast({:chat, message, reply_to}, state) do
     # Capture agent_id before spawning to avoid race condition
@@ -688,11 +682,6 @@ defmodule Lilbots.Agent do
 
         {:noreply, new_state}
     end
-  end
-
-  # Backwards compatibility for old message format (without sender name)
-  def handle_info({:agent_message, from_id, message}, state) when is_binary(message) do
-    handle_info({:agent_message, from_id, "Unknown Agent", message}, state)
   end
 
   @impl true

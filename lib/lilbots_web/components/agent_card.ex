@@ -5,6 +5,7 @@ defmodule LilbotsWeb.Components.AgentCard do
   use Phoenix.Component
 
   alias LilbotsWeb.Helpers.Markdown
+  import LilbotsWeb.Helpers.StatusHelpers, only: [status_color: 1]
 
   # ── Attributes ────────────────────────────────────────────────────────
 
@@ -49,6 +50,8 @@ defmodule LilbotsWeb.Components.AgentCard do
           class="flex-1 min-w-0 cursor-pointer"
           phx-click="select_agent"
           phx-value-id={@agent.id}
+          role="button"
+          aria-label={"Configure agent #{@agent.name}"}
         >
           <div class="flex items-center gap-2 mb-1">
             <h3 class="font-bold text-lg text-gray-100 truncate">{@agent.name}</h3>
@@ -195,12 +198,6 @@ defmodule LilbotsWeb.Components.AgentCard do
   end
 
   # ── Helpers ───────────────────────────────────────────────────────────
-
-  defp status_color(:idle), do: "bg-[#00ff88]"
-  defp status_color(:thinking), do: "bg-[#ffaa00] led-blink"
-  defp status_color(:responding), do: "bg-[#00ffff]"
-  defp status_color(:error), do: "bg-[#ff4444]"
-  defp status_color(_), do: "bg-gray-500"
 
   defp status_glow(:idle), do: "glow-pulse-green"
   defp status_glow(:thinking), do: "glow-pulse-amber"

@@ -1,4 +1,4 @@
-.PHONY: help setup dev server server-fg test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug test-engine clean deps reset db-reset db-migrate console iex routes lint format check stop status restart logs logs-clear debate telephone trivia
+.PHONY: help setup dev server server-fg test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug test-engine clean deps reset console iex routes lint credo dialyzer format check stop status restart logs logs-clear debate telephone trivia deps-outdated
 
 # Default target
 help:
@@ -37,11 +37,10 @@ help:
 	@echo "Code Quality:"
 	@echo "  make format       - Format Elixir code"
 	@echo "  make lint         - Check formatting"
-	@echo "  make check        - Run all checks (format + compile warnings + test)"
-	@echo ""
-	@echo "Database:"
-	@echo "  make db-reset     - Drop, create, and migrate database"
-	@echo "  make db-migrate   - Run migrations"
+	@echo "  make credo        - Run credo strict"
+	@echo "  make dialyzer     - Run Dialyzer static analysis"
+	@echo "  make check        - Run all checks (format + credo + compile warnings + test)"
+	@echo "  make deps-outdated - Check for outdated dependencies"
 	@echo ""
 	@echo "Cleanup:"
 	@echo "  make clean        - Remove build artifacts"
@@ -51,7 +50,6 @@ help:
 setup: deps
 	npm install
 	npx playwright install chromium
-	mix ecto.setup 2>/dev/null || true
 
 deps:
 	mix deps.get
@@ -127,16 +125,18 @@ format:
 lint:
 	mix format --check-formatted
 
-check: lint
+credo:
+	mix credo --strict
+
+dialyzer:
+	mix dialyzer
+
+deps-outdated:
+	mix hex.outdated
+
+check: lint credo
 	mix compile --warnings-as-errors
 	mix test
-
-# Database
-db-reset:
-	mix ecto.reset
-
-db-migrate:
-	mix ecto.migrate
 
 # Cleanup
 clean:

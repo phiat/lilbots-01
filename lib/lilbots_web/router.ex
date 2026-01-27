@@ -14,6 +14,9 @@ defmodule LilbotsWeb.Router do
     plug :accepts, ["json"]
   end
 
+  # Health check (no pipeline needed)
+  get "/health", LilbotsWeb.HealthController, :check
+
   scope "/", LilbotsWeb do
     pipe_through :browser
 
