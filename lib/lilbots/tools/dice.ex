@@ -87,7 +87,6 @@ defmodule Lilbots.Tools.Dice do
 
   defp validate_dice(count, sides, modifier), do: {:ok, count, sides, modifier}
 
-  defp parse_modifier_str(nil), do: 0
   defp parse_modifier_str(""), do: 0
   defp parse_modifier_str(str), do: String.to_integer(str)
 end

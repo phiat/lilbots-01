@@ -4,6 +4,9 @@ defmodule Lilbots.Names do
   Examples: musashi-wren, magenta-pinot, crimson-falcon, texas-hawk, seminole-raven
   """
 
+  # MapSet opaqueness through recursive calls — known Dialyzer limitation
+  @dialyzer {:no_opaque, generate_unique: 2, generate_unique: 3}
+
   @samurai [
     "musashi",
     "miyamoto",

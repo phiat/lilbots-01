@@ -4,6 +4,9 @@ defmodule Lilbots.Tools.WordTracker do
   Supports checking if words follow chain rules (e.g., next word starts with last letter).
   """
 
+  # MapSet opaqueness through ETS storage — known Dialyzer limitation
+  @dialyzer {:no_opaque, add_word_to_chain: 5}
+
   alias Lilbots.Tools.Tool
 
   @table :lilbots_word_tracker

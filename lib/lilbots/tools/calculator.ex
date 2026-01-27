@@ -123,8 +123,4 @@ defmodule Lilbots.Tools.Calculator do
   defp format_result(result) when is_integer(result) do
     Integer.to_string(result)
   end
-
-  defp format_result(result) do
-    inspect(result)
-  end
 end
