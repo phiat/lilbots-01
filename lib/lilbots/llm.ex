@@ -384,60 +384,71 @@ defmodule Lilbots.LLM do
         cond do
           # Recovery from tool_use_failed by parsing text-based function calls
           error_code == "tool_use_failed" and failed_gen != nil ->
-            Logger.info("Attempting recovery from failed generation...")
+            # If tools already stripped and still failing, bail out (prevents infinite loop)
+            if not Map.has_key?(body, :tools) do
+              Logger.error("tool_use_failed persists after removing tools: #{String.slice(failed_gen, 0, 200)}")
+              {:error, "API error: #{error_msg}"}
+            else
+              Logger.info("Attempting recovery from failed generation...")
 
-            case parse_text_function_calls(failed_gen) do
-              {:ok, parsed_calls} when parsed_calls != [] ->
-                Logger.info("Recovered #{length(parsed_calls)} tool calls from failed generation")
+              case parse_text_function_calls(failed_gen) do
+                {:ok, parsed_calls} when parsed_calls != [] ->
+                  Logger.info("Recovered #{length(parsed_calls)} tool calls from failed generation")
 
-                called = Enum.map(parsed_calls, fn c -> get_in(c, ["function", "name"]) end)
+                  called = Enum.map(parsed_calls, fn c -> get_in(c, ["function", "name"]) end)
 
-                # Execute the recovered tools
-                tool_results = Executor.execute_tool_calls(parsed_calls, tool_context)
+                  # Execute the recovered tools
+                  tool_results = Executor.execute_tool_calls(parsed_calls, tool_context)
 
-                # Build assistant message with the failed generation as content
-                assistant_msg = %{"role" => "assistant", "content" => failed_gen}
-                new_messages = messages ++ [assistant_msg] ++ tool_results
+                  # Build assistant message with the failed generation as content
+                  assistant_msg = %{"role" => "assistant", "content" => failed_gen}
+                  new_messages = messages ++ [assistant_msg] ++ tool_results
 
-                # Continue loop with tool results
-                new_body = Map.put(body, :messages, new_messages)
+                  # Continue loop with tool results
+                  new_body = Map.put(body, :messages, new_messages)
 
-                chat_with_tools(
-                  new_body,
-                  new_messages,
-                  round + 1,
-                  tool_context,
-                  tools_used ++ called
-                )
+                  chat_with_tools(
+                    new_body,
+                    new_messages,
+                    round + 1,
+                    tool_context,
+                    tools_used ++ called
+                  )
 
-              _ ->
-                Logger.warning(
-                  "Could not parse failed generation, retrying without tools: #{String.slice(failed_gen, 0, 200)}"
-                )
+                _ ->
+                  Logger.warning(
+                    "Could not parse failed generation, retrying without tools: #{String.slice(failed_gen, 0, 200)}"
+                  )
 
-                no_tools_body = Map.drop(body, [:tools, :tool_choice])
+                  no_tools_body = Map.drop(body, [:tools, :tool_choice])
 
-                chat_with_tools(
-                  no_tools_body,
-                  messages,
-                  @max_tool_rounds - 1,
-                  tool_context,
-                  tools_used
-                )
+                  chat_with_tools(
+                    no_tools_body,
+                    messages,
+                    @max_tool_rounds - 1,
+                    tool_context,
+                    tools_used
+                  )
+              end
             end
 
           # Model generated malformed tool calls — retry without tools
           String.contains?(error_msg, "validation failed") ->
-            Logger.warning("Tool call validation failed, retrying without tools")
-            no_tools_body = Map.drop(body, [:tools, :tool_choice])
+            if not Map.has_key?(body, :tools) do
+              Logger.error("Validation error persists after removing tools")
+              {:error, "API error: #{error_msg}"}
+            else
+              Logger.warning("Tool call validation failed, retrying without tools")
+              no_tools_body = Map.drop(body, [:tools, :tool_choice])
 
-            chat_with_tools(
-              no_tools_body,
-              messages,
-              @max_tool_rounds - 1,
-              tool_context,
-              tools_used
-            )
+              chat_with_tools(
+                no_tools_body,
+                messages,
+                @max_tool_rounds - 1,
+                tool_context,
+                tools_used
+              )
+            end
 
           true ->
             Logger.error("Unrecoverable error - Type: #{error_type}, Message: #{error_msg}")
