@@ -92,7 +92,10 @@ defmodule Lilbots.CostTracker do
   def init(:ok) do
     :ets.new(@table, [:set, :public, :named_table, read_concurrency: true])
 
-    :ets.insert(@table, {:global, %{total_cost: 0.0, total_tokens: 0, per_agent: %{}, data_points: []}})
+    :ets.insert(
+      @table,
+      {:global, %{total_cost: 0.0, total_tokens: 0, per_agent: %{}, data_points: []}}
+    )
 
     Phoenix.PubSub.subscribe(Lilbots.PubSub, "agents")
 
@@ -104,7 +107,10 @@ defmodule Lilbots.CostTracker do
   def handle_call(:reset, _from, state) do
     :ets.delete_all_objects(@table)
 
-    :ets.insert(@table, {:global, %{total_cost: 0.0, total_tokens: 0, per_agent: %{}, data_points: []}})
+    :ets.insert(
+      @table,
+      {:global, %{total_cost: 0.0, total_tokens: 0, per_agent: %{}, data_points: []}}
+    )
 
     broadcast_update()
     {:reply, :ok, state}

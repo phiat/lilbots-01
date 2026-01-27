@@ -9,6 +9,7 @@ defmodule Lilbots.Application do
   def start(_type, _args) do
     validate_groq_api_key()
     validate_anthropic_api_key()
+    validate_brave_search_key()
 
     children =
       [
@@ -87,6 +88,21 @@ defmodule Lilbots.Application do
       "" ->
         require Logger
         Logger.warning("ANTHROPIC_API_KEY environment variable is empty")
+
+      _key ->
+        :ok
+    end
+  end
+
+  defp validate_brave_search_key do
+    case System.get_env("BRAVE_SEARCH_API_KEY") do
+      nil ->
+        require Logger
+        Logger.info("BRAVE_SEARCH_API_KEY not set — web_search tool will be unavailable")
+
+      "" ->
+        require Logger
+        Logger.warning("BRAVE_SEARCH_API_KEY environment variable is empty")
 
       _key ->
         :ok

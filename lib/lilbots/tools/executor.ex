@@ -74,6 +74,16 @@ defmodule Lilbots.Tools.Executor do
                   {:error, "Tool execution failed: #{Exception.message(e)}"}
               end
 
+            # Log tool result (truncate long results)
+            case result do
+              {:ok, content} ->
+                truncated = String.slice(to_string(content), 0, 200)
+                Logger.info("Tool result [#{tool_id}]: #{truncated}")
+
+              {:error, reason} ->
+                Logger.warning("Tool error [#{tool_id}]: #{reason}")
+            end
+
             format_result(call_id, tool_id, result)
 
           {:error, :not_found} ->

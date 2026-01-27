@@ -72,7 +72,7 @@ defmodule Lilbots.LLM.Anthropic do
       end
 
     if tool_ids != [] do
-      chat_with_tools(body, model, 0, tool_context)
+      chat_with_tools(body, model, 0, tool_context, [])
     else
       execute_chat(body, model)
     end
@@ -234,7 +234,8 @@ defmodule Lilbots.LLM.Anthropic do
 
   # ── Tool calling loop ──────────────────────────────────────────────────
 
-  defp chat_with_tools(body, model, round, tool_context) when round < @max_tool_rounds do
+  defp chat_with_tools(body, model, round, tool_context, tools_used)
+       when round < @max_tool_rounds do
     start_time = System.monotonic_time(:millisecond)
 
     Logger.info("=== Anthropic tool call request ===")
@@ -247,6 +248,9 @@ defmodule Lilbots.LLM.Anthropic do
 
         if tool_use_blocks != [] do
           Logger.info("Anthropic tool calls requested: #{length(tool_use_blocks)}")
+
+          # Track tool names
+          called = Enum.map(tool_use_blocks, & &1["name"])
 
           # Convert Anthropic tool_use to executor format and execute
           openai_calls = Enum.map(tool_use_blocks, &tool_use_to_openai_call/1)
@@ -270,7 +274,7 @@ defmodule Lilbots.LLM.Anthropic do
               [%{"role" => "user", "content" => tool_result_blocks}]
 
           new_body = Map.put(body, :messages, new_messages)
-          chat_with_tools(new_body, model, round + 1, tool_context)
+          chat_with_tools(new_body, model, round + 1, tool_context, tools_used ++ called)
         else
           # No tool calls — extract text response
           end_time = System.monotonic_time(:millisecond)
@@ -284,10 +288,10 @@ defmodule Lilbots.LLM.Anthropic do
             duration_ms: duration_ms,
             prompt_tokens: Map.get(usage, "input_tokens", 0),
             completion_tokens: Map.get(usage, "output_tokens", 0),
-            total_tokens:
-              Map.get(usage, "input_tokens", 0) + Map.get(usage, "output_tokens", 0),
+            total_tokens: Map.get(usage, "input_tokens", 0) + Map.get(usage, "output_tokens", 0),
             tokens_per_second: tps(Map.get(usage, "output_tokens", 0), duration_ms),
-            tool_rounds: round
+            tool_rounds: round,
+            tools_used: Enum.frequencies(tools_used)
           }
 
           {:ok, response, metrics}
@@ -304,7 +308,7 @@ defmodule Lilbots.LLM.Anthropic do
     end
   end
 
-  defp chat_with_tools(_body, _model, round, _tool_context) do
+  defp chat_with_tools(_body, _model, round, _tool_context, _tools_used) do
     Logger.warning("Max tool rounds (#{round}) reached")
     {:error, "Max tool calling rounds exceeded"}
   end
@@ -328,8 +332,7 @@ defmodule Lilbots.LLM.Anthropic do
           duration_ms: duration_ms,
           prompt_tokens: Map.get(usage, "input_tokens", 0),
           completion_tokens: Map.get(usage, "output_tokens", 0),
-          total_tokens:
-            Map.get(usage, "input_tokens", 0) + Map.get(usage, "output_tokens", 0),
+          total_tokens: Map.get(usage, "input_tokens", 0) + Map.get(usage, "output_tokens", 0),
           tokens_per_second: tps(Map.get(usage, "output_tokens", 0), duration_ms)
         }
 

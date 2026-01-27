@@ -131,7 +131,8 @@ defmodule LilbotsWeb.DashboardLive do
      |> assign(:stream_complete, MapSet.new())
      |> assign(:token_buffer, %{})
      |> assign(:flush_pending, false)
-     |> assign(:stream_subscriptions, [])}
+     |> assign(:stream_subscriptions, [])
+     |> assign(:tools_used, %{})}
   end
 
   @impl true
@@ -310,7 +311,8 @@ defmodule LilbotsWeb.DashboardLive do
   end
 
   def handle_event("clear_results", _params, socket) do
-    {:noreply, assign(socket, step_results: %{}, step_timings: %{}, last_step_message: nil)}
+    {:noreply,
+     assign(socket, step_results: %{}, step_timings: %{}, last_step_message: nil, tools_used: %{})}
   end
 
   def handle_event("toggle_output", %{"id" => agent_id}, socket) do
@@ -469,7 +471,12 @@ defmodule LilbotsWeb.DashboardLive do
       end)
       |> Map.new()
 
-    {:noreply, assign(socket, :wire_positions, wire_positions)}
+    # Only re-render if positions actually changed
+    if wire_positions == socket.assigns.wire_positions do
+      {:noreply, socket}
+    else
+      {:noreply, assign(socket, :wire_positions, wire_positions)}
+    end
   end
 
   # Handle malformed wire position events gracefully
@@ -505,6 +512,7 @@ defmodule LilbotsWeb.DashboardLive do
        stepping: true,
        step_results: %{},
        step_timings: %{},
+       tools_used: %{},
        last_step_message: message,
        streaming_responses: streaming_responses,
        stream_complete: MapSet.new(),
@@ -623,6 +631,14 @@ defmodule LilbotsWeb.DashboardLive do
     step_timings = Map.put(socket.assigns.step_timings, agent_id, metrics.duration_ms)
     stream_complete = MapSet.put(socket.assigns.stream_complete, agent_id)
 
+    # Track tool usage per agent
+    agent_tools = Map.get(metrics, :tools_used, %{})
+
+    tools_used =
+      if map_size(agent_tools) > 0,
+        do: Map.put(socket.assigns.tools_used, agent_id, agent_tools),
+        else: socket.assigns.tools_used
+
     # Remove from streaming_responses
     streaming = Map.delete(socket.assigns.streaming_responses, agent_id)
     # Clear any buffered tokens for this agent
@@ -639,7 +655,8 @@ defmodule LilbotsWeb.DashboardLive do
         step_timings: step_timings,
         stream_complete: stream_complete,
         streaming_responses: streaming,
-        token_buffer: buffer
+        token_buffer: buffer,
+        tools_used: tools_used
       )
 
     socket =
@@ -892,7 +909,7 @@ defmodule LilbotsWeb.DashboardLive do
               phx-click="spawn_agent"
               data-tutorial="quick-spawn"
               class="neo-btn px-4 py-2 bg-[#00ffff]/10 text-[#00ffff] border-[#00ffff] font-mono text-sm uppercase tracking-wider rounded-none touch-target disabled:opacity-50 disabled:cursor-not-allowed"
-              disabled={length(@agents) >= 10}
+              disabled={length(@agents) >= @max_agents}
             >
               [+] QUICK SPAWN
             </button>
@@ -900,7 +917,7 @@ defmodule LilbotsWeb.DashboardLive do
               phx-click="show_new_form"
               data-tutorial="config-new"
               class="neo-btn px-4 py-2 bg-[#aa66ff]/10 text-[#aa66ff] border-[#aa66ff] font-mono text-sm uppercase tracking-wider rounded-none touch-target disabled:opacity-50 disabled:cursor-not-allowed"
-              disabled={length(@agents) >= 10}
+              disabled={length(@agents) >= @max_agents}
             >
               [+] CONFIG NEW
             </button>
@@ -1192,6 +1209,21 @@ defmodule LilbotsWeb.DashboardLive do
                       <% end %>
                     </div>
                     
+    <!-- Tool Usage Badges -->
+                    <%= if (agent_tools = @tools_used[agent.id]) && map_size(agent_tools) > 0 do %>
+                      <div class="flex flex-wrap gap-1.5 mt-2">
+                        <%= for {tool_name, count} <- Enum.sort_by(agent_tools, fn {_, c} -> -c end) do %>
+                          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#1a1a2e] border border-[#ff88ff]/30 text-[#ff88ff]">
+                            <span class="opacity-60">fn</span>
+                            {tool_name}
+                            <%= if count > 1 do %>
+                              <span class="text-[#ff88ff]/60">&times;{count}</span>
+                            <% end %>
+                          </span>
+                        <% end %>
+                      </div>
+                    <% end %>
+                    
     <!-- Step Result -->
                     <%= if result = @step_results[agent.id] do %>
                       <% is_expanded = MapSet.member?(@expanded_outputs, agent.id) %>
@@ -1296,8 +1328,8 @@ defmodule LilbotsWeb.DashboardLive do
                     <div class="text-xs font-mono text-gray-400 mb-1">UNIT ID</div>
                     <div class="text-xs font-mono text-[#00ffff] break-all">{agent.id}</div>
                   </div>
-
-                  <!-- Preset Selector -->
+                  
+    <!-- Preset Selector -->
                   <div class="mb-4">
                     <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
                       Apply Preset
@@ -1514,7 +1546,8 @@ defmodule LilbotsWeb.DashboardLive do
                     <%= if length(agent.connections) > 0 do %>
                       <div class="mt-3 text-xs font-mono text-gray-400">
                         Connected to {length(agent.connections)} agent{if length(agent.connections) !=
-                                                                            1, do: "s"}
+                                                                            1,
+                                                                          do: "s"}
                       </div>
                     <% end %>
                   </div>
@@ -1666,7 +1699,7 @@ defmodule LilbotsWeb.DashboardLive do
             
     <!-- Cost Tracking Panel -->
             <.cost_summary_panel global_cost={@global_cost} />
-
+            
     <!-- System Diagnostics -->
             <div class="neo-panel p-4">
               <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider flex items-center gap-2 mb-4">

@@ -1,4 +1,4 @@
-.PHONY: help setup dev server server-fg test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug test-engine clean deps reset db-reset db-migrate console iex routes lint format check stop status restart logs debate telephone trivia
+.PHONY: help setup dev server server-fg test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug test-engine clean deps reset db-reset db-migrate console iex routes lint format check stop status restart logs logs-clear debate telephone trivia
 
 # Default target
 help:
@@ -16,6 +16,7 @@ help:
 	@echo "  make stop         - Stop running server"
 	@echo "  make restart      - Stop and start server fresh"
 	@echo "  make logs         - Tail server logs"
+	@echo "  make logs-clear   - Clear server logs"
 	@echo "  make status       - Check if server is running"
 	@echo "  make console      - Open iex console (no server)"
 	@echo "  make routes       - List all routes"
@@ -60,7 +61,7 @@ dev:
 	iex -S mix phx.server
 
 server:
-	@echo "" > /tmp/lilbots.log
+	@echo "\n=== SERVER START $$(date '+%Y-%m-%d %H:%M:%S') ===" >> /tmp/lilbots.log
 	@nohup mix phx.server >> /tmp/lilbots.log 2>&1 & sleep 2 && make status
 
 server-fg:
@@ -75,8 +76,12 @@ status:
 restart:
 	@lsof -ti:4000 | xargs -r kill 2>/dev/null || true
 	@sleep 1
-	@echo "" > /tmp/lilbots.log
+	@echo "\n=== SERVER RESTART $$(date '+%Y-%m-%d %H:%M:%S') ===" >> /tmp/lilbots.log
 	@nohup mix phx.server >> /tmp/lilbots.log 2>&1 & sleep 2 && make status
+
+logs-clear:
+	@echo "" > /tmp/lilbots.log
+	@echo "Logs cleared"
 
 logs:
 	@tail -f /tmp/lilbots.log

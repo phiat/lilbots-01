@@ -523,15 +523,23 @@ defmodule Lilbots.MetaPresets.Engine do
     roles = Enum.map(preset.roles, & &1.id)
 
     case preset.topology do
-      :chain -> [order: roles]
-      :ring -> [order: roles]
-      :star -> [hub: List.first(roles)]
+      :chain ->
+        [order: roles]
+
+      :ring ->
+        [order: roles]
+
+      :star ->
+        [hub: List.first(roles)]
+
       :tree ->
         root = List.first(roles)
         children = %{root => Enum.drop(roles, 1)}
         parent = for {p, kids} <- children, kid <- kids, into: %{}, do: {kid, p}
         [root: root, children: children, parent: parent]
-      _ -> []
+
+      _ ->
+        []
     end
   end
 

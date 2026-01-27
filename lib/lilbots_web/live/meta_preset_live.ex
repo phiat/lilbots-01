@@ -32,7 +32,6 @@ defmodule LilbotsWeb.MetaPresetLive do
      |> assign(:session_id, nil)
      |> assign(:session_state, nil)
      |> assign(:topic, "")
-     |> assign(:running, false)
      |> assign(:run_task, nil)
      |> assign(:results, [])
      |> assign(:wire_positions, %{})
@@ -274,10 +273,10 @@ defmodule LilbotsWeb.MetaPresetLive do
               <div class="flex gap-2 mb-4">
                 <button
                   phx-click="step"
-                  disabled={@running or @session_state.status == :completed}
+                  disabled={@session_state.status in [:running, :completed]}
                   class="flex-1 py-2 font-mono text-sm bg-[#00ffff]/20 text-[#00ffff] border border-[#00ffff] disabled:opacity-50 transition-all"
                 >
-                  <%= if @running do %>
+                  <%= if @session_state.status == :running do %>
                     <span class="inline-flex items-center gap-2">
                       <span class="animate-spin">⟳</span> RUNNING...
                     </span>
@@ -287,10 +286,10 @@ defmodule LilbotsWeb.MetaPresetLive do
                 </button>
                 <button
                   phx-click="run_all"
-                  disabled={@running or @session_state.status == :completed}
+                  disabled={@session_state.status in [:running, :completed]}
                   class="flex-1 py-2 font-mono text-sm bg-[#ff66aa]/20 text-[#ff66aa] border border-[#ff66aa] disabled:opacity-50 transition-all"
                 >
-                  <%= if @running do %>
+                  <%= if @session_state.status == :running do %>
                     <span class="inline-flex items-center gap-2">
                       <span class="animate-spin">⟳</span> RUNNING...
                     </span>
@@ -502,7 +501,8 @@ defmodule LilbotsWeb.MetaPresetLive do
 
   def handle_event("step", _params, socket) do
     send(self(), :do_step)
-    {:noreply, assign(socket, :running, true)}
+    session_state = %{socket.assigns.session_state | status: :running}
+    {:noreply, assign(socket, :session_state, session_state)}
   end
 
   # 5 minute timeout for run_all task
@@ -512,7 +512,8 @@ defmodule LilbotsWeb.MetaPresetLive do
     require Logger
     session_id = socket.assigns.session_id
 
-    socket = assign(socket, :running, true)
+    session_state = %{socket.assigns.session_state | status: :running}
+    socket = assign(socket, :session_state, session_state)
 
     Logger.warning("RUN_ALL: Starting run_to_completion for session #{session_id}")
 
@@ -577,7 +578,6 @@ defmodule LilbotsWeb.MetaPresetLive do
 
         {:noreply,
          socket
-         |> assign(:running, false)
          |> assign(:session_state, state)
          |> assign(:results, socket.assigns.results ++ responses)}
 
@@ -586,14 +586,15 @@ defmodule LilbotsWeb.MetaPresetLive do
 
         {:noreply,
          socket
-         |> assign(:running, false)
          |> assign(:session_state, state)
          |> assign(:results, socket.assigns.results ++ responses)}
 
       {:error, reason} ->
+        state = Engine.get_state(session_id)
+
         {:noreply,
          socket
-         |> assign(:running, false)
+         |> assign(:session_state, state)
          |> put_flash(:error, "Step failed: #{inspect(reason)}")}
     end
   end
@@ -609,7 +610,6 @@ defmodule LilbotsWeb.MetaPresetLive do
 
     {:noreply,
      socket
-     |> assign(:running, false)
      |> assign(:run_task, nil)
      |> assign(:run_timeout_ref, nil)
      |> assign(:session_state, state)
@@ -626,7 +626,6 @@ defmodule LilbotsWeb.MetaPresetLive do
 
     {:noreply,
      socket
-     |> assign(:running, false)
      |> assign(:run_task, nil)
      |> assign(:run_timeout_ref, nil)
      |> assign(:session_state, state)
@@ -644,11 +643,13 @@ defmodule LilbotsWeb.MetaPresetLive do
         cancel_timeout(socket)
         Logger.error("RUN_ALL: Task crashed with reason: #{inspect(reason)}")
 
+        session_state = %{socket.assigns.session_state | status: :error}
+
         {:noreply,
          socket
-         |> assign(:running, false)
          |> assign(:run_task, nil)
          |> assign(:run_timeout_ref, nil)
+         |> assign(:session_state, session_state)
          |> put_flash(:error, "Task crashed: #{inspect(reason)}")}
 
       _ ->
@@ -668,11 +669,13 @@ defmodule LilbotsWeb.MetaPresetLive do
         Task.Supervisor.terminate_child(Lilbots.TaskSupervisor, task.pid)
         Process.demonitor(ref, [:flush])
 
+        session_state = %{socket.assigns.session_state | status: :error}
+
         {:noreply,
          socket
-         |> assign(:running, false)
          |> assign(:run_task, nil)
          |> assign(:run_timeout_ref, nil)
+         |> assign(:session_state, session_state)
          |> put_flash(:error, "Task timed out after 5 minutes")}
 
       _ ->

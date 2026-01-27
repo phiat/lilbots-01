@@ -11,10 +11,10 @@ A multi-agent LLM orchestration platform built with Elixir and Phoenix LiveView.
 - **Agent Wiring**: SVG cable visualization connecting agents with topology-based message routing (broadcast, chain, ring, star)
 - **31 Personality Presets**: Historical figures, fictional characters, professionals, personality types, and fun personas
 - **11 Meta Presets**: Structured multi-agent interaction patterns with game boards, scoring, and tools
-- **14 Agent Tools**: Web search, memory, calculator, dice, timers, buzzers, scoring, voting, whisper, word tracking, rhyme checking
+- **30 Agent Tools**: Web search (Brave), memory, calculator, dice, randomness, timers, buzzers, scoring, voting, whisper, word tracking, rhyme checking, forbidden words, codenames board, tic-tac-toe board
 - **Cost Tracking**: Real-time LLM cost display with per-model pricing, sparkline graphs, and per-agent breakdowns
 - **Fleet Configuration**: Group agents, apply shared prompts, coordinate broadcast responses
-- **18 LLM Models**: Groq, OpenRouter, and all 9 Anthropic Claude models (Opus 4.5, Sonnet 4.5, Haiku 4.5, and more)
+- **16 LLM Models**: Groq (gpt-oss, llama, compound, qwen) and 9 Anthropic Claude models (Opus 4.5, Sonnet 4.5, Haiku 4.5, and more)
 - **Platform Bridge**: Revolt chat integration for running agents in external chat channels
 - **CLI Games**: Run debates, telephone, and trivia directly from the terminal
 
@@ -57,7 +57,7 @@ Structured multi-agent interaction patterns with game-specific tools and visual 
 
 | Tool | Description |
 |------|-------------|
-| `web_search` | Search the web via Groq compound models |
+| `web_search` | Search the web via Brave Search API |
 | `memory_save` / `memory_recall` | Persistent key-value memory per agent |
 | `calculator` | Safe mathematical expression evaluation |
 | `dice` / `coin_flip` / `pick_random` | Randomness tools (d20, 2d6+3, etc.) |
@@ -93,7 +93,7 @@ Browser ──WebSocket──▶ Phoenix LiveView
         (async LLM calls)
               │
          LLM Module
-         (Groq/OpenRouter/Anthropic SSE)
+         (Groq/Anthropic SSE)
 ```
 
 See [docs/architecture.md](docs/architecture.md) and [docs/dashboard-architecture.md](docs/dashboard-architecture.md) for detailed diagrams.
@@ -106,6 +106,7 @@ make server        # Start server (background, logs to /tmp/lilbots.log)
 make server-fg     # Start server (foreground)
 make restart       # Stop and start server
 make logs          # Tail server logs
+make logs-clear    # Clear server logs
 make test          # Run all tests
 make test-engine   # Run meta preset engine tests
 make test-e2e      # Run Playwright e2e tests
@@ -138,7 +139,7 @@ lilbots/
 │   │   │   └── patterns/             # 11 interaction patterns
 │   │   ├── platforms/
 │   │   │   └── revolt/               # Revolt chat bridge
-│   │   └── tools/                    # 14 agent tools
+│   │   └── tools/                    # 30 agent tools
 │   └── lilbots_web/
 │       ├── components/
 │       │   ├── cost_display.ex        # SVG cost badges and sparklines
@@ -160,9 +161,10 @@ Copy `env.example` to `.env` and set your API keys:
 cp env.example .env
 # Edit .env with your GROQ_API_KEY (required)
 # Optionally add ANTHROPIC_API_KEY for Claude models
+# Optionally add BRAVE_SEARCH_API_KEY for web search tool
 ```
 
-See `env.example` for all available environment variables including Anthropic and Revolt bridge configuration.
+See `env.example` for all available environment variables including Anthropic, Brave Search, and Revolt bridge configuration.
 
 ## License
 
