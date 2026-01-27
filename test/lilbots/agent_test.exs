@@ -441,8 +441,7 @@ defmodule Lilbots.AgentTest do
     test "models returns list of available models" do
       models = Agent.models()
 
-      assert is_list(models)
-      assert length(models) > 0
+      assert [_ | _] = models
       assert "llama-3.3-70b-versatile" in models
     end
 

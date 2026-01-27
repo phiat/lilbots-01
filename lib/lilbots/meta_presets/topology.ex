@@ -89,19 +89,11 @@ defmodule Lilbots.MetaPresets.Topology do
       # First in chain sees nothing
       []
     else
-      # Get the immediate predecessor's most recent message
       # Walk backwards through the chain to find the nearest predecessor with a message
-      predecessor_roles = Enum.take(order, role_index) |> Enum.reverse()
-
-      # Find the first predecessor that has messages, and get only their most recent one
-      Enum.find_value(predecessor_roles, [], fn pred_role ->
-        pred_messages =
-          messages
-          |> Enum.filter(&(&1.role_id == pred_role))
-          |> Enum.take(-1)
-
-        if pred_messages != [], do: pred_messages, else: nil
-      end)
+      order
+      |> Enum.take(role_index)
+      |> Enum.reverse()
+      |> Enum.find_value([], &last_message_from_role(&1, messages))
     end
   end
 
@@ -158,6 +150,14 @@ defmodule Lilbots.MetaPresets.Topology do
   defp bfs_order([current | rest], children, acc) do
     child_roles = Map.get(children, current, [])
     bfs_order(rest ++ child_roles, children, [current | acc])
+  end
+
+  # Returns the most recent message from a role, or nil if none found
+  defp last_message_from_role(pred_role, messages) do
+    case Enum.filter(messages, &(&1.role_id == pred_role)) |> Enum.take(-1) do
+      [] -> nil
+      pred_messages -> pred_messages
+    end
   end
 
   # Get agent IDs for a role, normalizing both list and single-value formats

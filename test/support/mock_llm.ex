@@ -179,30 +179,39 @@ defmodule Lilbots.MockLLM do
     # Get the response that chat/3 would return
     case chat(model, messages, opts) do
       {:ok, response, metrics} ->
-        ref = make_ref()
-        send(receiver_pid, {:llm_stream_start, ref})
-
-        # Split into words and send as tokens
-        words = String.split(response, " ")
-
-        full_text =
-          words
-          |> Enum.with_index()
-          |> Enum.reduce("", fn {word, idx}, acc ->
-            token = if idx == 0, do: word, else: " " <> word
-            send(receiver_pid, {:llm_token, ref, token})
-            acc <> token
-          end)
-
-        send(receiver_pid, {:llm_done, ref, full_text, metrics})
-        :ok
+        stream_success(response, metrics, receiver_pid)
 
       {:error, reason} ->
-        ref = make_ref()
-        send(receiver_pid, {:llm_stream_start, ref})
-        send(receiver_pid, {:llm_error, ref, reason})
-        :ok
+        stream_error(reason, receiver_pid)
     end
+  end
+
+  defp stream_success(response, metrics, receiver_pid) do
+    ref = make_ref()
+    send(receiver_pid, {:llm_stream_start, ref})
+
+    full_text = send_word_tokens(response, ref, receiver_pid)
+
+    send(receiver_pid, {:llm_done, ref, full_text, metrics})
+    :ok
+  end
+
+  defp stream_error(reason, receiver_pid) do
+    ref = make_ref()
+    send(receiver_pid, {:llm_stream_start, ref})
+    send(receiver_pid, {:llm_error, ref, reason})
+    :ok
+  end
+
+  defp send_word_tokens(response, ref, receiver_pid) do
+    response
+    |> String.split(" ")
+    |> Enum.with_index()
+    |> Enum.reduce("", fn {word, idx}, acc ->
+      token = if idx == 0, do: word, else: " " <> word
+      send(receiver_pid, {:llm_token, ref, token})
+      acc <> token
+    end)
   end
 
   @impl true
@@ -249,32 +258,32 @@ defmodule Lilbots.MockLLM do
 
   # Generates the appropriate response based on state configuration.
   defp generate_response(model, messages, opts, state) do
-    result =
-      cond do
-        state.response_fn != nil ->
-          state.response_fn.(model, messages, opts)
-
-        state.responses != [] ->
-          # Pop first response, or keep using last one if only one left
-          {response, remaining} =
-            case state.responses do
-              [single] -> {single, [single]}
-              [first | rest] -> {first, rest}
-              [] -> {"Mock response", []}
-            end
-
-          state = %{state | responses: remaining}
-          {{:ok, response, default_metrics()}, state}
-
-        true ->
-          {{:ok, "Mock LLM response", default_metrics()}, state}
-      end
-
-    case result do
-      {{:ok, _, _} = ok_result, new_state} -> {ok_result, new_state}
-      {{:error, _} = error, new_state} -> {error, new_state}
-      {:ok, response, metrics} -> {{:ok, response, metrics}, state}
-      {:error, reason} -> {{:error, reason}, state}
-    end
+    result = build_response(model, messages, opts, state)
+    normalize_response(result, state)
   end
+
+  defp build_response(model, messages, opts, %{response_fn: fn_ref} = _state) when fn_ref != nil do
+    fn_ref.(model, messages, opts)
+  end
+
+  defp build_response(_model, _messages, _opts, %{responses: []} = state) do
+    {{:ok, "Mock LLM response", default_metrics()}, state}
+  end
+
+  defp build_response(_model, _messages, _opts, %{responses: responses} = state) when responses != [] do
+    {response, remaining} = pop_response(responses)
+    {{:ok, response, default_metrics()}, %{state | responses: remaining}}
+  end
+
+  defp build_response(_model, _messages, _opts, state) do
+    {{:ok, "Mock LLM response", default_metrics()}, state}
+  end
+
+  defp pop_response([single]), do: {single, [single]}
+  defp pop_response([first | rest]), do: {first, rest}
+
+  defp normalize_response({{:ok, _, _} = ok_result, new_state}, _state), do: {ok_result, new_state}
+  defp normalize_response({{:error, _} = error, new_state}, _state), do: {error, new_state}
+  defp normalize_response({:ok, response, metrics}, state), do: {{:ok, response, metrics}, state}
+  defp normalize_response({:error, reason}, state), do: {{:error, reason}, state}
 end

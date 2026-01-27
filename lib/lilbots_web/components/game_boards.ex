@@ -71,28 +71,27 @@ defmodule LilbotsWeb.Components.GameBoards do
     """
   end
 
-  defp codenames_cell_class(cell, view_type) do
-    cond do
-      cell.revealed ->
-        case cell.team do
-          :red -> "bg-red-900/60 border-red-500"
-          :blue -> "bg-blue-900/60 border-blue-500"
-          :neutral -> "bg-gray-800/60 border-gray-600"
-          :assassin -> "bg-black border-[#ff4444]"
-        end
-
-      view_type == "spymaster" ->
-        case cell.team do
-          :red -> "bg-red-900/20 border-red-800/50"
-          :blue -> "bg-blue-900/20 border-blue-800/50"
-          :neutral -> "bg-[#111118] border-[#2a2a35]"
-          :assassin -> "bg-[#111118] border-[#ff4444]/30"
-        end
-
-      true ->
-        "bg-[#111118] border-[#2a2a35]"
-    end
+  defp codenames_cell_class(%{revealed: true} = cell, _view_type) do
+    revealed_team_class(cell.team)
   end
+
+  defp codenames_cell_class(cell, "spymaster") do
+    spymaster_team_class(cell.team)
+  end
+
+  defp codenames_cell_class(_cell, _view_type) do
+    "bg-[#111118] border-[#2a2a35]"
+  end
+
+  defp revealed_team_class(:red), do: "bg-red-900/60 border-red-500"
+  defp revealed_team_class(:blue), do: "bg-blue-900/60 border-blue-500"
+  defp revealed_team_class(:neutral), do: "bg-gray-800/60 border-gray-600"
+  defp revealed_team_class(:assassin), do: "bg-black border-[#ff4444]"
+
+  defp spymaster_team_class(:red), do: "bg-red-900/20 border-red-800/50"
+  defp spymaster_team_class(:blue), do: "bg-blue-900/20 border-blue-800/50"
+  defp spymaster_team_class(:neutral), do: "bg-[#111118] border-[#2a2a35]"
+  defp spymaster_team_class(:assassin), do: "bg-[#111118] border-[#ff4444]/30"
 
   # ── Tic-Tac-Toe (3x3 grid) ──
 

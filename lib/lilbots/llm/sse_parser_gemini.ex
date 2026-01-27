@@ -78,47 +78,37 @@ defmodule Lilbots.LLM.SSEParserGemini do
   end
 
   defp extract_events(payload) do
-    events = []
-
-    # Extract text and function calls from candidates
     parts = get_in(payload, ["candidates", Access.at(0), "content", "parts"]) || []
 
     events =
-      Enum.reduce(parts, events, fn part, acc ->
-        cond do
-          is_binary(part["text"]) and part["text"] != "" ->
-            [{:text, part["text"]} | acc]
+      parts
+      |> Enum.map(&part_to_event/1)
+      |> Enum.reject(&is_nil/1)
+      |> prepend_usage(payload)
+      |> prepend_finish(payload)
 
-          is_map(part["functionCall"]) ->
-            name = part["functionCall"]["name"]
-            args = part["functionCall"]["args"] || %{}
-            [{:function_call, name, args} | acc]
+    if events == [], do: [:skip], else: events
+  end
 
-          true ->
-            acc
-        end
-      end)
+  defp part_to_event(%{"text" => text}) when is_binary(text) and text != "", do: {:text, text}
 
-    # Extract usage metadata (typically only in final chunk)
-    events =
-      case payload["usageMetadata"] do
-        %{"promptTokenCount" => p, "candidatesTokenCount" => c} ->
-          [{:usage, p, c} | events]
+  defp part_to_event(%{"functionCall" => %{"name" => name} = fc}) do
+    {:function_call, name, fc["args"] || %{}}
+  end
 
-        _ ->
-          events
-      end
+  defp part_to_event(_), do: nil
 
-    # Check for finish reason
+  defp prepend_usage(events, %{"usageMetadata" => %{"promptTokenCount" => p, "candidatesTokenCount" => c}}) do
+    events ++ [{:usage, p, c}]
+  end
+
+  defp prepend_usage(events, _), do: events
+
+  defp prepend_finish(events, payload) do
     finish = get_in(payload, ["candidates", Access.at(0), "finishReason"])
 
-    events =
-      if finish in ["STOP", "MAX_TOKENS"] do
-        [:done | events]
-      else
-        events
-      end
-
-    if events == [], do: [:skip], else: Enum.reverse(events)
+    if finish in ["STOP", "MAX_TOKENS"],
+      do: events ++ [:done],
+      else: events
   end
 end

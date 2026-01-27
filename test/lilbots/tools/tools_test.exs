@@ -2,15 +2,15 @@ defmodule Lilbots.Tools.ToolsTest do
   use ExUnit.Case, async: true
 
   alias Lilbots.Tools.{
-    Tool,
-    Registry,
+    Calculator,
+    Dice,
     Executor,
     Memory,
-    Dice,
-    Timer,
-    Score,
     Random,
-    Calculator,
+    Registry,
+    Score,
+    Timer,
+    Tool,
     Vote,
     WebSearch,
     Whisper

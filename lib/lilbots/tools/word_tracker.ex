@@ -73,39 +73,46 @@ defmodule Lilbots.Tools.WordTracker do
     if word_lower == "" do
       {:error, "Word cannot be empty"}
     else
-      case :ets.lookup(@table, key) do
-        [{^key, %{words: words, used: used}}] ->
-          # Check if word already used (O(1) lookup with MapSet)
-          if MapSet.member?(used, word_lower) do
-            {:error, "Word '#{word}' has already been used in this chain!"}
-          else
-            # Check chain rule: new word must start with last letter of previous word
-            case words do
-              [] ->
-                # First word, no rule check needed
-                add_word_to_chain(key, words, used, word_lower, player)
-
-              [{last_word, _, _} | _] ->
-                last_letter = String.last(last_word)
-                first_letter = String.first(word_lower)
-
-                if last_letter == first_letter do
-                  add_word_to_chain(key, words, used, word_lower, player)
-                else
-                  {:error,
-                   "Chain broken! '#{word}' must start with '#{last_letter}' (last letter of '#{last_word}')"}
-                end
-            end
-          end
-
-        [] ->
-          # First word in chain
-          add_word_to_chain(key, [], MapSet.new(), word_lower, player)
-      end
+      do_add_word(key, word, word_lower, player)
     end
   end
 
   def execute_add(_), do: {:error, "Missing required parameter: word"}
+
+  defp do_add_word(key, original_word, word_lower, player) do
+    case :ets.lookup(@table, key) do
+      [{^key, %{words: words, used: used}}] ->
+        validate_and_add(key, words, used, original_word, word_lower, player)
+
+      [] ->
+        add_word_to_chain(key, [], MapSet.new(), word_lower, player)
+    end
+  end
+
+  defp validate_and_add(key, words, used, original_word, word_lower, player) do
+    cond do
+      MapSet.member?(used, word_lower) ->
+        {:error, "Word '#{original_word}' has already been used in this chain!"}
+
+      words == [] ->
+        add_word_to_chain(key, words, used, word_lower, player)
+
+      true ->
+        validate_chain_rule(key, words, used, original_word, word_lower, player)
+    end
+  end
+
+  defp validate_chain_rule(key, [{last_word, _, _} | _] = words, used, original_word, word_lower, player) do
+    last_letter = String.last(last_word)
+    first_letter = String.first(word_lower)
+
+    if last_letter == first_letter do
+      add_word_to_chain(key, words, used, word_lower, player)
+    else
+      {:error,
+       "Chain broken! '#{original_word}' must start with '#{last_letter}' (last letter of '#{last_word}')"}
+    end
+  end
 
   # Prepend for O(1) insertion, reverse when displaying
   defp add_word_to_chain(key, words, used, word, player) do

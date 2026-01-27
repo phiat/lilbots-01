@@ -74,35 +74,27 @@ defmodule Lilbots.LLM.SSEParser do
     segment = String.trim(segment)
 
     cond do
-      segment == "" ->
-        :skip
-
-      String.starts_with?(segment, "data: [DONE]") ->
-        :done
-
-      String.starts_with?(segment, "data:") ->
-        # Extract JSON after "data: " or "data:"
-        json_str =
-          segment
-          |> String.replace_prefix("data: ", "")
-          |> String.replace_prefix("data:", "")
-          |> String.trim()
-
-        case Jason.decode(json_str) do
-          {:ok, payload} ->
-            case extract_content(payload) do
-              nil -> :skip
-              "" -> :skip
-              text -> {:text, text}
-            end
-
-          {:error, _} ->
-            :skip
-        end
-
-      true ->
-        # Ignore non-data lines (comments, event types, etc.)
-        :skip
+      segment == "" -> :skip
+      String.starts_with?(segment, "data: [DONE]") -> :done
+      String.starts_with?(segment, "data:") -> parse_data_segment(segment)
+      true -> :skip
     end
   end
+
+  defp parse_data_segment(segment) do
+    json_str =
+      segment
+      |> String.replace_prefix("data: ", "")
+      |> String.replace_prefix("data:", "")
+      |> String.trim()
+
+    case Jason.decode(json_str) do
+      {:ok, payload} -> content_to_event(extract_content(payload))
+      {:error, _} -> :skip
+    end
+  end
+
+  defp content_to_event(nil), do: :skip
+  defp content_to_event(""), do: :skip
+  defp content_to_event(text), do: {:text, text}
 end

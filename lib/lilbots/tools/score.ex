@@ -159,15 +159,7 @@ defmodule Lilbots.Tools.Score do
         scores
         |> Enum.with_index(1)
         |> Enum.map_join("\n", fn {{player, score}, rank} ->
-          medal =
-            case rank do
-              1 -> "🥇"
-              2 -> "🥈"
-              3 -> "🥉"
-              _ -> "  "
-            end
-
-          "#{medal} #{rank}. #{player}: #{score} pts"
+          "#{rank_medal(rank)} #{rank}. #{player}: #{score} pts"
         end)
 
       {:ok, "Leaderboard for '#{game_id}':\n#{board}"}
@@ -195,4 +187,9 @@ defmodule Lilbots.Tools.Score do
     :ets.delete_all_objects(@table)
     :ok
   end
+
+  defp rank_medal(1), do: "🥇"
+  defp rank_medal(2), do: "🥈"
+  defp rank_medal(3), do: "🥉"
+  defp rank_medal(_), do: "  "
 end

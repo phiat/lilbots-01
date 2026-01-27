@@ -79,36 +79,42 @@ defmodule Lilbots.Tools.Executor do
           |> maybe_put("_role_id", context[:role_id])
 
         # Get and execute tool
-        case Registry.get(tool_id) do
-          {:ok, tool} ->
-            result =
-              try do
-                tool.execute.(arguments)
-              rescue
-                e ->
-                  Logger.error("Tool #{tool_id} crashed: #{inspect(e)}")
-                  {:error, "Tool execution failed: #{Exception.message(e)}"}
-              end
-
-            # Log tool result (truncate long results)
-            case result do
-              {:ok, content} ->
-                truncated = String.slice(to_string(content), 0, 200)
-                Logger.info("Tool result [#{tool_id}]: #{truncated}")
-
-              {:error, reason} ->
-                Logger.warning("Tool error [#{tool_id}]: #{reason}")
-            end
-
-            format_result(call_id, tool_id, result)
-
-          {:error, :not_found} ->
-            format_result(call_id, tool_id, {:error, "Unknown tool: #{tool_id}"})
-        end
+        result = run_tool(tool_id, arguments)
+        format_result(call_id, tool_id, result)
 
       {:error, _} ->
         format_result(call_id, tool_id, {:error, "Invalid arguments JSON"})
     end
+  end
+
+  # Look up and execute a tool, returning {:ok, _} or {:error, _}
+  defp run_tool(tool_id, arguments) do
+    case Registry.get(tool_id) do
+      {:ok, tool} ->
+        result = safe_execute(tool, tool_id, arguments)
+        log_tool_result(tool_id, result)
+        result
+
+      {:error, :not_found} ->
+        {:error, "Unknown tool: #{tool_id}"}
+    end
+  end
+
+  defp safe_execute(tool, tool_id, arguments) do
+    tool.execute.(arguments)
+  rescue
+    e ->
+      Logger.error("Tool #{tool_id} crashed: #{inspect(e)}")
+      {:error, "Tool execution failed: #{Exception.message(e)}"}
+  end
+
+  defp log_tool_result(tool_id, {:ok, content}) do
+    truncated = String.slice(to_string(content), 0, 200)
+    Logger.info("Tool result [#{tool_id}]: #{truncated}")
+  end
+
+  defp log_tool_result(tool_id, {:error, reason}) do
+    Logger.warning("Tool error [#{tool_id}]: #{reason}")
   end
 
   @doc """

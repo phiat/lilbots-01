@@ -415,24 +415,7 @@ defmodule LilbotsWeb.MetaPresetLive do
     socket =
       params
       |> Enum.filter(fn {k, _v} -> String.starts_with?(k, "role_") end)
-      |> Enum.reduce(socket, fn {key, value}, acc ->
-        role_str = String.replace_prefix(key, "role_", "")
-        role_id = safe_to_atom(role_str)
-
-        if role_id && value != "" do
-          # Add agent to role's list (avoiding duplicates)
-          current_list = get_role_agents(acc.assigns.role_assignments, role_id)
-
-          if value not in current_list do
-            assignments = Map.put(acc.assigns.role_assignments, role_id, current_list ++ [value])
-            assign(acc, :role_assignments, assignments)
-          else
-            acc
-          end
-        else
-          acc
-        end
-      end)
+      |> Enum.reduce(socket, &maybe_assign_role/2)
 
     {:noreply, socket}
   end
@@ -751,63 +734,57 @@ defmodule LilbotsWeb.MetaPresetLive do
   defp topology_connections(_, assignments) when map_size(assignments) < 2, do: []
 
   defp topology_connections(preset, assignments) do
-    # Flatten all agent IDs from role assignments (handles both lists and single values)
-    agent_ids =
-      assignments
-      |> Map.values()
-      |> List.flatten()
-      |> Enum.filter(&(&1 != nil))
+    agent_ids = flatten_agent_ids(assignments)
+    ordered_ids = ordered_role_agents(preset, assignments)
+    build_topology_edges(preset.topology, agent_ids, ordered_ids)
+  end
 
-    case preset.topology do
-      :broadcast ->
-        # All agents connected to all others
-        for a <- agent_ids, b <- agent_ids, a < b, do: {a, b}
+  defp flatten_agent_ids(assignments) do
+    assignments |> Map.values() |> List.flatten() |> Enum.filter(&(&1 != nil))
+  end
 
-      :chain ->
-        # Sequential: A→B→C (following role order, flatten multi-agent roles)
-        ordered_ids =
-          preset.roles
-          |> Enum.flat_map(fn role -> get_role_agents(assignments, role.id) end)
+  defp ordered_role_agents(preset, assignments) do
+    Enum.flat_map(preset.roles, fn role -> get_role_agents(assignments, role.id) end)
+  end
 
-        ordered_ids
-        |> Enum.chunk_every(2, 1, :discard)
-        |> Enum.map(fn [a, b] -> {a, b} end)
+  defp build_topology_edges(:broadcast, agent_ids, _ordered) do
+    for a <- agent_ids, b <- agent_ids, a < b, do: {a, b}
+  end
 
-      :ring ->
-        # Chain plus last→first
-        ordered_ids =
-          preset.roles
-          |> Enum.flat_map(fn role -> get_role_agents(assignments, role.id) end)
+  defp build_topology_edges(:chain, _agent_ids, ordered_ids) do
+    sequential_edges(ordered_ids)
+  end
 
-        chain =
-          ordered_ids
-          |> Enum.chunk_every(2, 1, :discard)
-          |> Enum.map(fn [a, b] -> {a, b} end)
+  defp build_topology_edges(:ring, _agent_ids, ordered_ids) do
+    chain = sequential_edges(ordered_ids)
 
-        if length(ordered_ids) > 2 do
-          [{List.last(ordered_ids), List.first(ordered_ids)} | chain]
-        else
-          chain
-        end
-
-      :star ->
-        # First agent (hub) connects to all others
-        case agent_ids do
-          [hub | spokes] -> Enum.map(spokes, fn spoke -> {hub, spoke} end)
-          _ -> []
-        end
-
-      :tree ->
-        # First agent is root, connects to all immediate children
-        # Simplified: just connect root to all others for now
-        case agent_ids do
-          [root | children] -> Enum.map(children, fn child -> {root, child} end)
-          _ -> []
-        end
-
-      _ ->
-        []
+    if length(ordered_ids) > 2 do
+      [{List.last(ordered_ids), List.first(ordered_ids)} | chain]
+    else
+      chain
     end
+  end
+
+  defp build_topology_edges(:star, agent_ids, _ordered) do
+    case agent_ids do
+      [hub | spokes] -> Enum.map(spokes, fn spoke -> {hub, spoke} end)
+      _ -> []
+    end
+  end
+
+  defp build_topology_edges(:tree, agent_ids, _ordered) do
+    case agent_ids do
+      [root | children] -> Enum.map(children, fn child -> {root, child} end)
+      _ -> []
+    end
+  end
+
+  defp build_topology_edges(_topology, _agent_ids, _ordered), do: []
+
+  defp sequential_edges(ordered_ids) do
+    ordered_ids
+    |> Enum.chunk_every(2, 1, :discard)
+    |> Enum.map(fn [a, b] -> {a, b} end)
   end
 
   # Detect game type from preset for board rendering
@@ -841,6 +818,29 @@ defmodule LilbotsWeb.MetaPresetLive do
       nil -> []
       ids when is_list(ids) -> ids
       id -> [id]
+    end
+  end
+
+  # Add an agent to a role's assignment list if valid and not duplicate
+  defp maybe_assign_role({key, value}, acc) do
+    role_str = String.replace_prefix(key, "role_", "")
+    role_id = safe_to_atom(role_str)
+
+    if role_id && value != "" do
+      add_agent_to_role(acc, role_id, value)
+    else
+      acc
+    end
+  end
+
+  defp add_agent_to_role(socket, role_id, agent_id) do
+    current_list = get_role_agents(socket.assigns.role_assignments, role_id)
+
+    if agent_id in current_list do
+      socket
+    else
+      assignments = Map.put(socket.assigns.role_assignments, role_id, current_list ++ [agent_id])
+      assign(socket, :role_assignments, assignments)
     end
   end
 

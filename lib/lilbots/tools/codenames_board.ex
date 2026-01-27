@@ -187,77 +187,75 @@ defmodule Lilbots.Tools.CodenamesBoard do
   def execute_reveal(_), do: {:error, "Missing required parameter: word"}
 
   defp reveal_word_on_board(session_id, key, board, word_lower) do
-    # Find the word in the grid
     flat_grid = List.flatten(board.grid)
     word_entry = Enum.find(flat_grid, fn cell -> String.downcase(cell.word) == word_lower end)
 
-    cond do
-      word_entry == nil ->
-        {:error, "Word '#{word_lower}' not found on the board."}
-
-      word_entry.revealed ->
-        {:error, "Word '#{word_entry.word}' has already been revealed."}
-
-      true ->
-        # Update the cell
-        new_grid =
-          Enum.map(board.grid, fn row ->
-            Enum.map(row, fn cell ->
-              if String.downcase(cell.word) == word_lower do
-                %{cell | revealed: true}
-              else
-                cell
-              end
-            end)
-          end)
-
-        # Update remaining counts
-        {new_red, new_blue, status, message} =
-          case word_entry.team do
-            :red ->
-              new_red = board.red_remaining - 1
-
-              if new_red == 0 do
-                {new_red, board.blue_remaining, :game_over, "RED WINS! All red agents found!"}
-              else
-                {new_red, board.blue_remaining, :in_progress,
-                 "RED agent revealed! #{new_red} red remaining."}
-              end
-
-            :blue ->
-              new_blue = board.blue_remaining - 1
-
-              if new_blue == 0 do
-                {board.red_remaining, new_blue, :game_over, "BLUE WINS! All blue agents found!"}
-              else
-                {board.red_remaining, new_blue, :in_progress,
-                 "BLUE agent revealed! #{new_blue} blue remaining."}
-              end
-
-            :neutral ->
-              {board.red_remaining, board.blue_remaining, :in_progress,
-               "NEUTRAL bystander revealed. Turn ends."}
-
-            :assassin ->
-              {board.red_remaining, board.blue_remaining, :game_over,
-               "ASSASSIN! The guessing team loses immediately!"}
-          end
-
-        new_board = %{
-          board
-          | grid: new_grid,
-            red_remaining: new_red,
-            blue_remaining: new_blue,
-            status: status
-        }
-
-        :ets.insert(@table, {key, new_board})
-
-        broadcast_board_update(session_id, new_board)
-
-        team_color = word_entry.team |> to_string() |> String.upcase()
-        {:ok, "'#{word_entry.word}' is #{team_color}. #{message}"}
+    with :ok <- validate_word_entry(word_entry, word_lower) do
+      apply_reveal(session_id, key, board, word_entry, word_lower)
     end
+  end
+
+  defp validate_word_entry(nil, word_lower),
+    do: {:error, "Word '#{word_lower}' not found on the board."}
+
+  defp validate_word_entry(%{revealed: true} = entry, _word_lower),
+    do: {:error, "Word '#{entry.word}' has already been revealed."}
+
+  defp validate_word_entry(_entry, _word_lower), do: :ok
+
+  defp apply_reveal(session_id, key, board, word_entry, word_lower) do
+    new_grid = reveal_cell_in_grid(board.grid, word_lower)
+    {new_red, new_blue, status, message} = reveal_outcome(word_entry.team, board)
+
+    new_board = %{
+      board
+      | grid: new_grid,
+        red_remaining: new_red,
+        blue_remaining: new_blue,
+        status: status
+    }
+
+    :ets.insert(@table, {key, new_board})
+    broadcast_board_update(session_id, new_board)
+
+    team_color = word_entry.team |> to_string() |> String.upcase()
+    {:ok, "'#{word_entry.word}' is #{team_color}. #{message}"}
+  end
+
+  defp reveal_cell_in_grid(grid, word_lower) do
+    Enum.map(grid, fn row ->
+      Enum.map(row, &maybe_reveal_cell(&1, word_lower))
+    end)
+  end
+
+  defp maybe_reveal_cell(cell, word_lower) do
+    if String.downcase(cell.word) == word_lower, do: %{cell | revealed: true}, else: cell
+  end
+
+  defp reveal_outcome(:red, board) do
+    new_red = board.red_remaining - 1
+
+    if new_red == 0,
+      do: {new_red, board.blue_remaining, :game_over, "RED WINS! All red agents found!"},
+      else: {new_red, board.blue_remaining, :in_progress, "RED agent revealed! #{new_red} red remaining."}
+  end
+
+  defp reveal_outcome(:blue, board) do
+    new_blue = board.blue_remaining - 1
+
+    if new_blue == 0,
+      do: {board.red_remaining, new_blue, :game_over, "BLUE WINS! All blue agents found!"},
+      else: {board.red_remaining, new_blue, :in_progress, "BLUE agent revealed! #{new_blue} blue remaining."}
+  end
+
+  defp reveal_outcome(:neutral, board) do
+    {board.red_remaining, board.blue_remaining, :in_progress,
+     "NEUTRAL bystander revealed. Turn ends."}
+  end
+
+  defp reveal_outcome(:assassin, board) do
+    {board.red_remaining, board.blue_remaining, :game_over,
+     "ASSASSIN! The guessing team loses immediately!"}
   end
 
   def execute_view(%{"view_type" => view_type} = args)
@@ -282,12 +280,9 @@ defmodule Lilbots.Tools.CodenamesBoard do
   defp format_board(board, view_type) do
     grid_str =
       board.grid
-      |> Enum.map(fn row ->
-        row
-        |> Enum.map(fn cell -> format_cell(cell, view_type) end)
-        |> Enum.join(" | ")
+      |> Enum.map_join("\n" <> String.duplicate("-", 70) <> "\n", fn row ->
+        Enum.map_join(row, " | ", fn cell -> format_cell(cell, view_type) end)
       end)
-      |> Enum.join("\n" <> String.duplicate("-", 70) <> "\n")
 
     status =
       if board.status == :game_over do

@@ -1,7 +1,7 @@
 defmodule Lilbots.Tools.WordGamesToolsTest do
   use ExUnit.Case, async: true
 
-  alias Lilbots.Tools.{ForbiddenWords, WordTracker, Rhyme, CodenamesBoard, TicTacToeBoard}
+  alias Lilbots.Tools.{CodenamesBoard, ForbiddenWords, Rhyme, TicTacToeBoard, WordTracker}
 
   describe "ForbiddenWords tool" do
     setup do

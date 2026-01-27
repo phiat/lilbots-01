@@ -43,36 +43,41 @@ defmodule Lilbots.Tools.WebSearch do
     Logger.info("Web search: #{query}")
 
     case api_key() do
-      nil ->
-        {:error, "BRAVE_SEARCH_API_KEY not set"}
-
-      key ->
-        headers = [
-          {"accept", "application/json"},
-          {"x-subscription-token", key}
-        ]
-
-        params = [q: query, count: @result_count]
-
-        case Req.get(@brave_url, headers: headers, params: params, receive_timeout: 10_000) do
-          {:ok, %{status: 200, body: body}} ->
-            body = if is_binary(body), do: Jason.decode!(body), else: body
-            {:ok, format_brave_response(body)}
-
-          {:ok, %{status: 429}} ->
-            {:error, "Search rate limited (1 req/sec). Try again shortly."}
-
-          {:ok, %{status: status, body: body}} ->
-            detail = if is_map(body), do: Map.get(body, "message", ""), else: ""
-            {:error, "Search API returned status #{status}#{if detail != "", do: ": #{detail}"}"}
-
-          {:error, reason} ->
-            {:error, "Search failed: #{inspect(reason)}"}
-        end
+      nil -> {:error, "BRAVE_SEARCH_API_KEY not set"}
+      key -> do_search(query, key)
     end
   end
 
   def execute(_), do: {:error, "Missing required parameter: query"}
+
+  defp do_search(query, key) do
+    headers = [
+      {"accept", "application/json"},
+      {"x-subscription-token", key}
+    ]
+
+    params = [q: query, count: @result_count]
+
+    case Req.get(@brave_url, headers: headers, params: params, receive_timeout: 10_000) do
+      {:ok, %{status: 200, body: body}} ->
+        parsed = if is_binary(body), do: Jason.decode!(body), else: body
+        {:ok, format_brave_response(parsed)}
+
+      {:ok, %{status: 429}} ->
+        {:error, "Search rate limited (1 req/sec). Try again shortly."}
+
+      {:ok, %{status: status, body: body}} ->
+        {:error, format_api_error(status, body)}
+
+      {:error, reason} ->
+        {:error, "Search failed: #{inspect(reason)}"}
+    end
+  end
+
+  defp format_api_error(status, body) do
+    detail = if is_map(body), do: Map.get(body, "message", ""), else: ""
+    "Search API returned status #{status}#{if detail != "", do: ": #{detail}"}"
+  end
 
   defp format_brave_response(body) do
     results = get_in(body, ["web", "results"]) || []
@@ -83,16 +88,18 @@ defmodule Lilbots.Tools.WebSearch do
       results
       |> Enum.take(@result_count)
       |> Enum.with_index(1)
-      |> Enum.map_join("\n\n", fn {result, i} ->
-        title = Map.get(result, "title", "")
-        url = Map.get(result, "url", "")
-        desc = Map.get(result, "description", "")
-        age = Map.get(result, "page_age", "")
-
-        age_str = if age != "", do: " (#{age})", else: ""
-        "#{i}. #{title}#{age_str}\n   #{url}\n   #{desc}"
-      end)
+      |> Enum.map_join("\n\n", &format_search_result/1)
     end
+  end
+
+  defp format_search_result({result, i}) do
+    title = Map.get(result, "title", "")
+    url = Map.get(result, "url", "")
+    desc = Map.get(result, "description", "")
+    age = Map.get(result, "page_age", "")
+
+    age_str = if age != "", do: " (#{age})", else: ""
+    "#{i}. #{title}#{age_str}\n   #{url}\n   #{desc}"
   end
 
   defp api_key, do: System.get_env("BRAVE_SEARCH_API_KEY")

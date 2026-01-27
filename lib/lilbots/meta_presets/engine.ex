@@ -27,7 +27,7 @@ defmodule Lilbots.MetaPresets.Engine do
 
   alias Lilbots.{Agent, ChatLogger}
   alias Lilbots.MetaPresets.{Registry, Topology}
-  alias Lilbots.Tools.Whisper
+  alias Lilbots.Tools.{CodenamesBoard, ForbiddenWords, Score, TicTacToeBoard, Timer, Vote, Whisper, WordTracker}
 
   @type session_id :: String.t()
   @type status :: :initializing | :ready | :running | :paused | :completed | :error
@@ -207,23 +207,23 @@ defmodule Lilbots.MetaPresets.Engine do
     Whisper.clear_session(session_id)
 
     # Clean up scores for this session (game_id = session_id)
-    Lilbots.Tools.Score.reset_game(session_id)
+    Score.reset_game(session_id)
 
     # Clean up polls for this session
-    Lilbots.Tools.Vote.clear_session(session_id)
+    Vote.clear_session(session_id)
 
     # Clean up timers - timers are keyed by agent_id, not session_id
     # So we clean up timers for all agents in this session
     state.role_assignments
     |> Map.values()
     |> List.flatten()
-    |> Enum.each(&Lilbots.Tools.Timer.clear/1)
+    |> Enum.each(&Timer.clear/1)
 
     # Clean up word game tools
-    Lilbots.Tools.ForbiddenWords.clear_session(session_id)
-    Lilbots.Tools.WordTracker.clear_session(session_id)
-    Lilbots.Tools.CodenamesBoard.clear_session(session_id)
-    Lilbots.Tools.TicTacToeBoard.clear_session(session_id)
+    ForbiddenWords.clear_session(session_id)
+    WordTracker.clear_session(session_id)
+    CodenamesBoard.clear_session(session_id)
+    TicTacToeBoard.clear_session(session_id)
 
     :ok
   end
@@ -247,7 +247,7 @@ defmodule Lilbots.MetaPresets.Engine do
 
     # Reset buzzer at the start of buzz phases (for trivia and similar games)
     if String.contains?(to_string(phase.id), "buzz") do
-      Lilbots.Tools.Timer.reset_buzzer(state.id)
+      Timer.reset_buzzer(state.id)
     end
 
     # Build context based on topology
@@ -420,67 +420,77 @@ defmodule Lilbots.MetaPresets.Engine do
 
   defp build_prompt(state, phase, role_id, context) do
     template = phase.prompt_template || ""
-
-    # Get last response for {{last_response}} placeholder
-    last_response =
-      context
-      |> Enum.filter(&Map.has_key?(&1, :content))
-      |> List.last()
-      |> case do
-        nil -> state.initial_message || ""
-        msg -> msg.content
-      end
-
-    # Get opponent's last response (for debates - exclude messages from this role)
-    opponent_response =
-      context
-      |> Enum.filter(&(Map.has_key?(&1, :content) and &1.role_id != role_id))
-      |> List.last()
-      |> case do
-        nil -> state.initial_message || ""
-        msg -> msg.content
-      end
-
-    # Build full transcript for adjudicator/summary phases
-    transcript =
-      context
-      |> Enum.filter(&Map.has_key?(&1, :content))
-      |> Enum.map_join("\n\n---\n\n", fn msg ->
-        role = msg.role_id |> to_string() |> String.upcase()
-        "[#{role}]: #{msg.content}"
-      end)
-
-    # Build role name map for {{role_name}} placeholders (e.g., {{pro_name}})
     role_names = build_role_names(state)
 
-    # Build participants list
-    participants =
-      Enum.map_join(role_names, "\n", fn {role, name} ->
-        role_label = role |> to_string() |> String.capitalize()
-        "- #{role_label}: #{name}"
-      end)
+    placeholders = %{
+      "{{topic}}" => state.topic || "",
+      "{{last_response}}" => extract_last_response(context, state),
+      "{{opponent_response}}" => extract_opponent_response(context, role_id, state),
+      "{{transcript}}" => build_transcript(context),
+      "{{role}}" => to_string(role_id),
+      "{{participants}}" => build_participants(role_names)
+    }
 
-    # Replace standard placeholders
-    result =
-      template
-      |> String.replace("{{topic}}", state.topic || "")
-      |> String.replace("{{last_response}}", last_response)
-      |> String.replace("{{opponent_response}}", opponent_response)
-      |> String.replace("{{transcript}}", transcript)
-      |> String.replace("{{role}}", to_string(role_id))
-      |> String.replace("{{participants}}", participants)
-
-    # Replace role-specific name placeholders (e.g., {{pro_name}}, {{con_name}})
     base_prompt =
-      Enum.reduce(role_names, result, fn {role, name}, acc ->
-        acc
-        |> String.replace("{{#{role}_name}}", name)
-      end)
+      template
+      |> replace_placeholders(placeholders)
+      |> replace_role_name_placeholders(role_names)
 
-    # Append any private whispers for this role
-    case Whisper.format_whispers_for_context(state.id, role_id) do
-      nil -> base_prompt
-      whispers -> base_prompt <> "\n\n" <> whispers
+    append_whispers(base_prompt, state.id, role_id)
+  end
+
+  defp extract_last_response(context, state) do
+    context
+    |> Enum.filter(&Map.has_key?(&1, :content))
+    |> List.last()
+    |> then(fn
+      nil -> state.initial_message || ""
+      msg -> msg.content
+    end)
+  end
+
+  defp extract_opponent_response(context, role_id, state) do
+    context
+    |> Enum.filter(&(Map.has_key?(&1, :content) and &1.role_id != role_id))
+    |> List.last()
+    |> then(fn
+      nil -> state.initial_message || ""
+      msg -> msg.content
+    end)
+  end
+
+  defp build_transcript(context) do
+    context
+    |> Enum.filter(&Map.has_key?(&1, :content))
+    |> Enum.map_join("\n\n---\n\n", fn msg ->
+      role = msg.role_id |> to_string() |> String.upcase()
+      "[#{role}]: #{msg.content}"
+    end)
+  end
+
+  defp build_participants(role_names) do
+    Enum.map_join(role_names, "\n", fn {role, name} ->
+      role_label = role |> to_string() |> String.capitalize()
+      "- #{role_label}: #{name}"
+    end)
+  end
+
+  defp replace_placeholders(template, placeholders) do
+    Enum.reduce(placeholders, template, fn {key, value}, acc ->
+      String.replace(acc, key, value)
+    end)
+  end
+
+  defp replace_role_name_placeholders(template, role_names) do
+    Enum.reduce(role_names, template, fn {role, name}, acc ->
+      String.replace(acc, "{{#{role}_name}}", name)
+    end)
+  end
+
+  defp append_whispers(prompt, session_id, role_id) do
+    case Whisper.format_whispers_for_context(session_id, role_id) do
+      nil -> prompt
+      whispers -> prompt <> "\n\n" <> whispers
     end
   end
 
@@ -508,14 +518,12 @@ defmodule Lilbots.MetaPresets.Engine do
   end
 
   defp get_agent_name(agent_id) do
-    try do
-      case Agent.get_state(agent_id) do
-        {:error, :not_found} -> "Agent #{agent_id}"
-        agent_state -> agent_state.name
-      end
-    catch
-      :exit, _ -> "Agent #{agent_id}"
+    case Agent.get_state(agent_id) do
+      {:error, :not_found} -> "Agent #{agent_id}"
+      agent_state -> agent_state.name
     end
+  catch
+    :exit, _ -> "Agent #{agent_id}"
   end
 
   defp build_topology_opts(state) do

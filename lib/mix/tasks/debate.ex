@@ -210,40 +210,47 @@ defmodule Mix.Tasks.Debate do
   end
 
   defp print_responses(responses, log_file) do
-    Enum.each(responses, fn resp ->
-      role = String.upcase(to_string(resp.role_id))
-      color = role_color(resp.role_id)
+    Enum.each(responses, &print_single_response(&1, log_file))
+  end
 
-      # Build metrics string if available
-      metrics_str =
-        if Map.has_key?(resp, :metrics) do
-          m = resp.metrics
-          " [#{m.duration_ms}ms | #{m.completion_tokens} tokens | #{m.tokens_per_second} tok/s]"
-        else
-          ""
-        end
+  defp print_single_response(resp, log_file) do
+    role = String.upcase(to_string(resp.role_id))
+    color = role_color(resp.role_id)
+    metrics_str = format_metrics(resp)
 
-      # Console with color
-      IO.puts(
-        "\n#{color}[#{role}]#{IO.ANSI.reset()}#{IO.ANSI.faint()}#{metrics_str}#{IO.ANSI.reset()}"
-      )
+    # Console with color
+    IO.puts(
+      "\n#{color}[#{role}]#{IO.ANSI.reset()}#{IO.ANSI.faint()}#{metrics_str}#{IO.ANSI.reset()}"
+    )
 
-      # File without color
-      IO.write(log_file, "\n[#{role}]#{metrics_str}\n")
+    # File without color
+    IO.write(log_file, "\n[#{role}]#{metrics_str}\n")
 
-      if Map.has_key?(resp, :content) do
-        resp.content
-        |> String.split("\n")
-        |> Enum.each(fn line ->
-          IO.puts("  #{line}")
-          IO.write(log_file, "  #{line}\n")
-        end)
-      else
-        error_msg = "Error: #{inspect(resp[:error])}"
-        IO.puts("  #{IO.ANSI.red()}#{error_msg}#{IO.ANSI.reset()}")
-        IO.write(log_file, "  #{error_msg}\n")
-      end
+    print_response_body(resp, log_file)
+  end
+
+  defp format_metrics(resp) do
+    if Map.has_key?(resp, :metrics) do
+      m = resp.metrics
+      " [#{m.duration_ms}ms | #{m.completion_tokens} tokens | #{m.tokens_per_second} tok/s]"
+    else
+      ""
+    end
+  end
+
+  defp print_response_body(%{content: content}, log_file) do
+    content
+    |> String.split("\n")
+    |> Enum.each(fn line ->
+      IO.puts("  #{line}")
+      IO.write(log_file, "  #{line}\n")
     end)
+  end
+
+  defp print_response_body(resp, log_file) do
+    error_msg = "Error: #{inspect(resp[:error])}"
+    IO.puts("  #{IO.ANSI.red()}#{error_msg}#{IO.ANSI.reset()}")
+    IO.write(log_file, "  #{error_msg}\n")
   end
 
   defp role_color(:pro), do: IO.ANSI.green()

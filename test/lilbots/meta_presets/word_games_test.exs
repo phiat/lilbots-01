@@ -1,8 +1,8 @@
 defmodule Lilbots.MetaPresets.WordGamesTest do
   use ExUnit.Case, async: true
 
-  alias Lilbots.MetaPresets.{Registry, MetaPreset}
-  alias Lilbots.MetaPresets.Patterns.{Taboo, WordChain, RhymeBattle, Codenames, TicTacToe}
+  alias Lilbots.MetaPresets.{MetaPreset, Registry}
+  alias Lilbots.MetaPresets.Patterns.{Codenames, RhymeBattle, Taboo, TicTacToe, WordChain}
 
   describe "Taboo preset" do
     test "has correct structure" do

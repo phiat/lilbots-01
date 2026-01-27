@@ -14,8 +14,8 @@ defmodule Lilbots.LLM.SSEParserGeminiTest do
 
     test "parses multiple text deltas in one chunk" do
       chunk =
-        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hi\"}],\"role\":\"model\"}}]}\n\n" <>
-          "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\" there\"}],\"role\":\"model\"}}]}\n\n"
+        ~s(data: {"candidates":[{"content":{"parts":[{"text":"Hi"}],"role":"model"}}]}\n\n) <>
+          ~s(data: {"candidates":[{"content":{"parts":[{"text":" there"}],"role":"model"}}]}\n\n)
 
       {events, buf} = SSEParserGemini.parse(chunk)
       assert [{:text, "Hi"}, {:text, " there"}] = events
@@ -105,9 +105,9 @@ defmodule Lilbots.LLM.SSEParserGeminiTest do
   describe "parse/2 — full stream simulation" do
     test "parses a realistic stream sequence" do
       stream =
-        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello\"}],\"role\":\"model\"}}]}\n\n" <>
-          "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\" world\"}],\"role\":\"model\"}}]}\n\n" <>
-          "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"!\"}],\"role\":\"model\"},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":8,\"candidatesTokenCount\":3,\"totalTokenCount\":11}}\n\n"
+        ~s(data: {"candidates":[{"content":{"parts":[{"text":"Hello"}],"role":"model"}}]}\n\n) <>
+          ~s(data: {"candidates":[{"content":{"parts":[{"text":" world"}],"role":"model"}}]}\n\n) <>
+          ~s(data: {"candidates":[{"content":{"parts":[{"text":"!"}],"role":"model"},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":3,"totalTokenCount":11}}\n\n)
 
       {events, buf} = SSEParserGemini.parse(stream)
       assert buf == ""

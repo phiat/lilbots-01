@@ -104,37 +104,30 @@ defmodule Lilbots.Tools.Random do
   end
 
   def execute_coin(args) do
-    count = Map.get(args, "count", 1)
+    count = args |> Map.get("count", 1) |> ensure_integer()
 
-    count =
-      cond do
-        is_binary(count) -> String.to_integer(count)
-        true -> count
-      end
-
-    cond do
-      count < 1 ->
-        {:error, "Must flip at least 1 coin"}
-
-      count > 10 ->
-        {:error, "Cannot flip more than 10 coins at once"}
-
-      count == 1 ->
-        result = if :rand.uniform(2) == 1, do: "HEADS", else: "TAILS"
-        {:ok, "Coin flip: #{result}"}
-
-      true ->
-        results =
-          for _ <- 1..count do
-            if :rand.uniform(2) == 1, do: "H", else: "T"
-          end
-
-        heads = Enum.count(results, &(&1 == "H"))
-        tails = count - heads
-
-        {:ok,
-         "Flipped #{count} coins: #{Enum.join(results, " ")} (#{heads} heads, #{tails} tails)"}
+    with :ok <- validate_coin_count(count) do
+      flip_coins(count)
     end
+  end
+
+  defp ensure_integer(val) when is_binary(val), do: String.to_integer(val)
+  defp ensure_integer(val), do: val
+
+  defp validate_coin_count(count) when count < 1, do: {:error, "Must flip at least 1 coin"}
+  defp validate_coin_count(count) when count > 10, do: {:error, "Cannot flip more than 10 coins at once"}
+  defp validate_coin_count(_count), do: :ok
+
+  defp flip_coins(1) do
+    result = if :rand.uniform(2) == 1, do: "HEADS", else: "TAILS"
+    {:ok, "Coin flip: #{result}"}
+  end
+
+  defp flip_coins(count) do
+    results = for _ <- 1..count, do: if(:rand.uniform(2) == 1, do: "H", else: "T")
+    heads = Enum.count(results, &(&1 == "H"))
+    tails = count - heads
+    {:ok, "Flipped #{count} coins: #{Enum.join(results, " ")} (#{heads} heads, #{tails} tails)"}
   end
 
   def execute_shuffle(%{"items" => items}) when is_list(items) do
@@ -151,11 +144,7 @@ defmodule Lilbots.Tools.Random do
   def execute_draw(%{"deck" => deck} = args) when is_list(deck) do
     count = Map.get(args, "count", 1)
 
-    count =
-      cond do
-        is_binary(count) -> String.to_integer(count)
-        true -> count
-      end
+    count = if is_binary(count), do: String.to_integer(count), else: count
 
     cond do
       deck == [] ->

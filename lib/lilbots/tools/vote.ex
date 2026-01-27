@@ -199,32 +199,8 @@ defmodule Lilbots.Tools.Vote do
     full_id = {session_id, poll_id}
 
     case :ets.lookup(@table, full_id) do
-      [{^full_id, poll}] ->
-        tally = tally_votes(poll.votes, poll.options)
-        total = map_size(poll.votes)
-
-        result_lines =
-          tally
-          |> Enum.sort_by(fn {_opt, count} -> -count end)
-          |> Enum.map(fn {opt, count} ->
-            pct = if total > 0, do: Float.round(count / total * 100, 1), else: 0.0
-            "  #{opt}: #{count} votes (#{pct}%)"
-          end)
-
-        winner = determine_winner(tally)
-
-        {:ok,
-         """
-         Poll Results: #{poll.question}
-
-         #{Enum.join(result_lines, "\n")}
-
-         Total votes: #{total}
-         #{winner}
-         """}
-
-      [] ->
-        {:error, "Poll not found: #{poll_id}"}
+      [{^full_id, poll}] -> format_poll_results(poll)
+      [] -> {:error, "Poll not found: #{poll_id}"}
     end
   end
 
@@ -288,21 +264,48 @@ defmodule Lilbots.Tools.Vote do
     end)
   end
 
+  defp format_poll_results(poll) do
+    tally = tally_votes(poll.votes, poll.options)
+    total = map_size(poll.votes)
+
+    result_lines =
+      tally
+      |> Enum.sort_by(fn {_opt, count} -> -count end)
+      |> Enum.map(&format_tally_line(&1, total))
+
+    winner = determine_winner(tally)
+
+    {:ok,
+     """
+     Poll Results: #{poll.question}
+
+     #{Enum.join(result_lines, "\n")}
+
+     Total votes: #{total}
+     #{winner}
+     """}
+  end
+
+  defp format_tally_line({opt, count}, total) do
+    pct = if total > 0, do: Float.round(count / total * 100, 1), else: 0.0
+    "  #{opt}: #{count} votes (#{pct}%)"
+  end
+
   defp determine_winner(tally) do
     case Enum.max_by(tally, fn {_opt, count} -> count end, fn -> nil end) do
-      nil ->
-        "No winner (no votes)"
+      nil -> "No winner (no votes)"
+      {opt, count} -> check_for_tie(tally, opt, count)
+    end
+  end
 
-      {opt, count} ->
-        # Check for tie
-        winners = Enum.filter(tally, fn {_o, c} -> c == count end)
+  defp check_for_tie(tally, opt, count) do
+    winners = Enum.filter(tally, fn {_o, c} -> c == count end)
 
-        if length(winners) > 1 do
-          tied = Enum.map(winners, fn {o, _} -> o end) |> Enum.join(", ")
-          "Tie between: #{tied}"
-        else
-          "Winner: #{opt}"
-        end
+    if length(winners) > 1 do
+      tied = Enum.map_join(winners, ", ", fn {o, _} -> o end)
+      "Tie between: #{tied}"
+    else
+      "Winner: #{opt}"
     end
   end
 end

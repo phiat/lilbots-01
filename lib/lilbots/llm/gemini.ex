@@ -123,56 +123,9 @@ defmodule Lilbots.LLM.Gemini do
     send(receiver_pid, {:llm_stream_start, ref})
     start_time = System.monotonic_time(:millisecond)
 
-    # Process dictionary for SSE state (same pattern as Groq/Anthropic streaming)
-    Process.put(:sse_buffer, "")
-    Process.put(:sse_text, "")
-    Process.put(:sse_count, 0)
-    Process.put(:sse_done, false)
-    Process.put(:sse_prompt_tokens, 0)
-    Process.put(:sse_output_tokens, 0)
+    init_sse_state()
 
-    callback = fn {:data, chunk}, {req, resp} ->
-      sse_buffer = Process.get(:sse_buffer, "")
-      {events, new_buffer} = SSEParserGemini.parse(chunk, sse_buffer)
-      Process.put(:sse_buffer, new_buffer)
-
-      for event <- events do
-        case event do
-          {:text, text} ->
-            send(receiver_pid, {:llm_token, ref, text})
-            Process.put(:sse_text, Process.get(:sse_text, "") <> text)
-            Process.put(:sse_count, Process.get(:sse_count, 0) + 1)
-
-          {:usage, prompt_t, output_t} ->
-            Process.put(:sse_prompt_tokens, prompt_t)
-            Process.put(:sse_output_tokens, output_t)
-
-          :done ->
-            Process.put(:sse_done, true)
-            end_time = System.monotonic_time(:millisecond)
-            dur = end_time - start_time
-            prompt_t = Process.get(:sse_prompt_tokens, 0)
-            output_t = Process.get(:sse_output_tokens, 0)
-
-            metrics = %{
-              provider: @provider,
-              model: model,
-              duration_ms: dur,
-              prompt_tokens: prompt_t,
-              completion_tokens: output_t,
-              total_tokens: prompt_t + output_t,
-              tokens_per_second: tps(output_t, dur)
-            }
-
-            send(receiver_pid, {:llm_done, ref, Process.get(:sse_text, ""), metrics})
-
-          _ ->
-            :ok
-        end
-      end
-
-      {:cont, {req, resp}}
-    end
+    callback = build_stream_callback(receiver_pid, ref, model, start_time)
 
     url = "#{@api_base}/#{api_model}:streamGenerateContent?alt=sse"
 
@@ -184,46 +137,107 @@ defmodule Lilbots.LLM.Gemini do
         into: callback
       )
 
-    # Collect final state and clean up process dictionary
-    full_text = Process.delete(:sse_text) || ""
-    _token_count = Process.delete(:sse_count) || 0
-    done? = Process.delete(:sse_done) || false
-    prompt_tokens = Process.delete(:sse_prompt_tokens) || 0
-    output_tokens = Process.delete(:sse_output_tokens) || 0
-    Process.delete(:sse_buffer)
+    sse_state = collect_sse_state()
+    duration_ms = System.monotonic_time(:millisecond) - start_time
 
-    end_time = System.monotonic_time(:millisecond)
-    duration_ms = end_time - start_time
+    handle_stream_result(result, sse_state, model, duration_ms, receiver_pid, ref)
+  end
 
-    case result do
-      {:ok, %{status: 200}} ->
-        unless done? do
-          if full_text != "" do
-            metrics = %{
-              provider: @provider,
-              model: model,
-              duration_ms: duration_ms,
-              prompt_tokens: prompt_tokens,
-              completion_tokens: output_tokens,
-              total_tokens: prompt_tokens + output_tokens,
-              tokens_per_second: tps(output_tokens, duration_ms)
-            }
+  defp init_sse_state do
+    Process.put(:sse_buffer, "")
+    Process.put(:sse_text, "")
+    Process.put(:sse_count, 0)
+    Process.put(:sse_done, false)
+    Process.put(:sse_prompt_tokens, 0)
+    Process.put(:sse_output_tokens, 0)
+  end
 
-            send(receiver_pid, {:llm_done, ref, full_text, metrics})
-          end
-        end
+  defp collect_sse_state do
+    %{
+      full_text: Process.delete(:sse_text) || "",
+      token_count: Process.delete(:sse_count) || 0,
+      done?: Process.delete(:sse_done) || false,
+      prompt_tokens: Process.delete(:sse_prompt_tokens) || 0,
+      output_tokens: Process.delete(:sse_output_tokens) || 0,
+      buffer: Process.delete(:sse_buffer)
+    }
+  end
 
-        :ok
+  defp build_stream_callback(receiver_pid, ref, model, start_time) do
+    fn {:data, chunk}, {req, resp} ->
+      sse_buffer = Process.get(:sse_buffer, "")
+      {events, new_buffer} = SSEParserGemini.parse(chunk, sse_buffer)
+      Process.put(:sse_buffer, new_buffer)
 
-      {:ok, %{status: status, body: resp_body}} ->
-        error_msg = extract_error(resp_body, status)
-        send(receiver_pid, {:llm_error, ref, "API error: #{error_msg}"})
-        :ok
+      Enum.each(events, &handle_sse_event(&1, receiver_pid, ref, model, start_time))
 
-      {:error, %{reason: reason}} ->
-        send(receiver_pid, {:llm_error, ref, "Request failed: #{inspect(reason)}"})
-        :ok
+      {:cont, {req, resp}}
     end
+  end
+
+  defp handle_sse_event({:text, text}, receiver_pid, ref, _model, _start_time) do
+    send(receiver_pid, {:llm_token, ref, text})
+    Process.put(:sse_text, Process.get(:sse_text, "") <> text)
+    Process.put(:sse_count, Process.get(:sse_count, 0) + 1)
+  end
+
+  defp handle_sse_event({:usage, prompt_t, output_t}, _receiver_pid, _ref, _model, _start_time) do
+    Process.put(:sse_prompt_tokens, prompt_t)
+    Process.put(:sse_output_tokens, output_t)
+  end
+
+  defp handle_sse_event(:done, receiver_pid, ref, model, start_time) do
+    Process.put(:sse_done, true)
+    dur = System.monotonic_time(:millisecond) - start_time
+    prompt_t = Process.get(:sse_prompt_tokens, 0)
+    output_t = Process.get(:sse_output_tokens, 0)
+
+    metrics = %{
+      provider: @provider,
+      model: model,
+      duration_ms: dur,
+      prompt_tokens: prompt_t,
+      completion_tokens: output_t,
+      total_tokens: prompt_t + output_t,
+      tokens_per_second: tps(output_t, dur)
+    }
+
+    send(receiver_pid, {:llm_done, ref, Process.get(:sse_text, ""), metrics})
+  end
+
+  defp handle_sse_event(_other, _receiver_pid, _ref, _model, _start_time), do: :ok
+
+  defp handle_stream_result({:ok, %{status: 200}}, sse_state, model, duration_ms, receiver_pid, ref) do
+    maybe_send_final_done(sse_state, model, duration_ms, receiver_pid, ref)
+    :ok
+  end
+
+  defp handle_stream_result({:ok, %{status: status, body: resp_body}}, _sse, _model, _dur, receiver_pid, ref) do
+    error_msg = extract_error(resp_body, status)
+    send(receiver_pid, {:llm_error, ref, "API error: #{error_msg}"})
+    :ok
+  end
+
+  defp handle_stream_result({:error, %{reason: reason}}, _sse, _model, _dur, receiver_pid, ref) do
+    send(receiver_pid, {:llm_error, ref, "Request failed: #{inspect(reason)}"})
+    :ok
+  end
+
+  defp maybe_send_final_done(%{done?: true}, _model, _duration_ms, _receiver_pid, _ref), do: :ok
+  defp maybe_send_final_done(%{full_text: ""}, _model, _duration_ms, _receiver_pid, _ref), do: :ok
+
+  defp maybe_send_final_done(sse_state, model, duration_ms, receiver_pid, ref) do
+    metrics = %{
+      provider: @provider,
+      model: model,
+      duration_ms: duration_ms,
+      prompt_tokens: sse_state.prompt_tokens,
+      completion_tokens: sse_state.output_tokens,
+      total_tokens: sse_state.prompt_tokens + sse_state.output_tokens,
+      tokens_per_second: tps(sse_state.output_tokens, duration_ms)
+    }
+
+    send(receiver_pid, {:llm_done, ref, sse_state.full_text, metrics})
   end
 
   # ── Tool calling loop ──────────────────────────────────────────────────
@@ -250,65 +264,7 @@ defmodule Lilbots.LLM.Gemini do
 
     case Req.post(url, json: body, headers: headers(), receive_timeout: 120_000) do
       {:ok, %{status: 200, body: response_body}} ->
-        parts = get_in(response_body, ["candidates", Access.at(0), "content", "parts"]) || []
-        fn_calls = Enum.filter(parts, &is_map(&1["functionCall"]))
-
-        if fn_calls != [] do
-          Logger.info("Gemini function calls requested: #{length(fn_calls)}")
-
-          # Track tool names
-          called = Enum.map(fn_calls, & &1["functionCall"]["name"])
-
-          # Convert Gemini function calls to executor format
-          openai_calls = Enum.map(fn_calls, &function_call_to_openai/1)
-          tool_results = Executor.execute_tool_calls(openai_calls, tool_context)
-
-          # Build function response parts
-          fn_response_parts =
-            Enum.zip(fn_calls, tool_results)
-            |> Enum.map(fn {fc, result} ->
-              content_str = result[:content] || result["content"] || ""
-
-              %{
-                "functionResponse" => %{
-                  "name" => fc["functionCall"]["name"],
-                  "response" => %{"result" => content_str}
-                }
-              }
-            end)
-
-          # Append model message (full parts) + user message with function responses
-          new_contents =
-            body.contents ++
-              [%{"role" => "model", "parts" => parts}] ++
-              [%{"role" => "user", "parts" => fn_response_parts}]
-
-          new_body = Map.put(body, :contents, new_contents)
-          chat_with_tools(new_body, model, api_model, round + 1, tool_context, tools_used ++ called)
-        else
-          # No function calls — extract text response
-          end_time = System.monotonic_time(:millisecond)
-          duration_ms = end_time - start_time
-          response = extract_text(parts)
-          usage = Map.get(response_body, "usageMetadata", %{})
-
-          prompt_t = Map.get(usage, "promptTokenCount", 0)
-          output_t = Map.get(usage, "candidatesTokenCount", 0)
-
-          metrics = %{
-            provider: @provider,
-            model: model,
-            duration_ms: duration_ms,
-            prompt_tokens: prompt_t,
-            completion_tokens: output_t,
-            total_tokens: prompt_t + output_t,
-            tokens_per_second: tps(output_t, duration_ms),
-            tool_rounds: round,
-            tools_used: Enum.frequencies(tools_used)
-          }
-
-          {:ok, response, metrics}
-        end
+        handle_tool_response(response_body, body, model, api_model, start_time, round, tool_context, tools_used)
 
       {:ok, %{status: status, body: response_body}} ->
         error_msg = extract_error(response_body, status)
@@ -324,6 +280,69 @@ defmodule Lilbots.LLM.Gemini do
   defp chat_with_tools(_body, _model, _api_model, round, _tool_context, _tools_used) do
     Logger.warning("Max tool rounds (#{round}) reached")
     {:error, "Max tool calling rounds exceeded"}
+  end
+
+  defp handle_tool_response(response_body, body, model, api_model, start_time, round, tool_context, tools_used) do
+    parts = get_in(response_body, ["candidates", Access.at(0), "content", "parts"]) || []
+    fn_calls = Enum.filter(parts, &is_map(&1["functionCall"]))
+
+    if fn_calls != [] do
+      execute_gemini_tools(fn_calls, parts, body, model, api_model, round, tool_context, tools_used)
+    else
+      build_final_response(response_body, parts, model, start_time, round, tools_used)
+    end
+  end
+
+  defp execute_gemini_tools(fn_calls, parts, body, model, api_model, round, tool_context, tools_used) do
+    Logger.info("Gemini function calls requested: #{length(fn_calls)}")
+
+    called = Enum.map(fn_calls, & &1["functionCall"]["name"])
+    openai_calls = Enum.map(fn_calls, &function_call_to_openai/1)
+    tool_results = Executor.execute_tool_calls(openai_calls, tool_context)
+
+    fn_response_parts =
+      Enum.zip(fn_calls, tool_results)
+      |> Enum.map(fn {fc, result} ->
+        content_str = result[:content] || result["content"] || ""
+
+        %{
+          "functionResponse" => %{
+            "name" => fc["functionCall"]["name"],
+            "response" => %{"result" => content_str}
+          }
+        }
+      end)
+
+    new_contents =
+      body.contents ++
+        [%{"role" => "model", "parts" => parts}] ++
+        [%{"role" => "user", "parts" => fn_response_parts}]
+
+    new_body = Map.put(body, :contents, new_contents)
+    chat_with_tools(new_body, model, api_model, round + 1, tool_context, tools_used ++ called)
+  end
+
+  defp build_final_response(response_body, parts, model, start_time, round, tools_used) do
+    duration_ms = System.monotonic_time(:millisecond) - start_time
+    response = extract_text(parts)
+    usage = Map.get(response_body, "usageMetadata", %{})
+
+    prompt_t = Map.get(usage, "promptTokenCount", 0)
+    output_t = Map.get(usage, "candidatesTokenCount", 0)
+
+    metrics = %{
+      provider: @provider,
+      model: model,
+      duration_ms: duration_ms,
+      prompt_tokens: prompt_t,
+      completion_tokens: output_t,
+      total_tokens: prompt_t + output_t,
+      tokens_per_second: tps(output_t, duration_ms),
+      tool_rounds: round,
+      tools_used: Enum.frequencies(tools_used)
+    }
+
+    {:ok, response, metrics}
   end
 
   # Simple chat without tools

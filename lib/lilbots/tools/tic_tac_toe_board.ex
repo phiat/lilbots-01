@@ -140,63 +140,57 @@ defmodule Lilbots.Tools.TicTacToeBoard do
   end
 
   defp make_move(session_id, key, board, pos) do
-    idx = pos - 1
-
-    cond do
-      board.status != :in_progress ->
-        {:error, "Game is already over! #{status_message(board.status)}"}
-
-      pos < 1 or pos > 9 ->
-        {:error, "Invalid position. Must be 1-9."}
-
-      Enum.at(board.grid, idx) != nil ->
-        {:error, "Position #{pos} is already taken!"}
-
-      true ->
-        mark = board.current_turn
-        new_grid = List.replace_at(board.grid, idx, mark)
-        new_count = board.move_count + 1
-        new_status = check_status(new_grid, mark, new_count)
-
-        next_turn =
-          case new_status do
-            :in_progress -> if(mark == :x, do: :o, else: :x)
-            _ -> mark
-          end
-
-        new_board = %{
-          grid: new_grid,
-          current_turn: next_turn,
-          status: new_status,
-          move_count: new_count
-        }
-
-        :ets.insert(@table, {key, new_board})
-
-        broadcast_board_update(session_id, new_board)
-
-        mark_str = mark |> to_string() |> String.upcase()
-        result = "#{mark_str} placed at position #{pos}."
-
-        result =
-          case new_status do
-            :in_progress ->
-              next = next_turn |> to_string() |> String.upcase()
-              "#{result} #{next}'s turn.\n#{format_board(new_board)}"
-
-            :x_wins ->
-              "#{result} X WINS!\n#{format_board(new_board)}"
-
-            :o_wins ->
-              "#{result} O WINS!\n#{format_board(new_board)}"
-
-            :draw ->
-              "#{result} It's a DRAW!\n#{format_board(new_board)}"
-          end
-
-        {:ok, result}
+    with :ok <- validate_move(board, pos) do
+      apply_move(session_id, key, board, pos)
     end
   end
+
+  defp validate_move(board, _pos) when board.status != :in_progress,
+    do: {:error, "Game is already over! #{status_message(board.status)}"}
+
+  defp validate_move(_board, pos) when pos < 1 or pos > 9,
+    do: {:error, "Invalid position. Must be 1-9."}
+
+  defp validate_move(board, pos) do
+    if Enum.at(board.grid, pos - 1) != nil,
+      do: {:error, "Position #{pos} is already taken!"},
+      else: :ok
+  end
+
+  defp apply_move(session_id, key, board, pos) do
+    mark = board.current_turn
+    new_grid = List.replace_at(board.grid, pos - 1, mark)
+    new_count = board.move_count + 1
+    new_status = check_status(new_grid, mark, new_count)
+    next_turn = next_turn(new_status, mark)
+
+    new_board = %{
+      grid: new_grid,
+      current_turn: next_turn,
+      status: new_status,
+      move_count: new_count
+    }
+
+    :ets.insert(@table, {key, new_board})
+    broadcast_board_update(session_id, new_board)
+
+    mark_str = mark |> to_string() |> String.upcase()
+    base = "#{mark_str} placed at position #{pos}."
+    {:ok, "#{base} #{move_result_message(new_status, next_turn)}\n#{format_board(new_board)}"}
+  end
+
+  defp next_turn(:in_progress, :x), do: :o
+  defp next_turn(:in_progress, :o), do: :x
+  defp next_turn(_status, mark), do: mark
+
+  defp move_result_message(:in_progress, next_turn) do
+    next = next_turn |> to_string() |> String.upcase()
+    "#{next}'s turn."
+  end
+
+  defp move_result_message(:x_wins, _), do: "X WINS!"
+  defp move_result_message(:o_wins, _), do: "O WINS!"
+  defp move_result_message(:draw, _), do: "It's a DRAW!"
 
   defp check_status(grid, mark, move_count) do
     won =
@@ -214,23 +208,18 @@ defmodule Lilbots.Tools.TicTacToeBoard do
     end
   end
 
+  defp format_cell({:x, _idx}), do: "X"
+  defp format_cell({:o, _idx}), do: "O"
+  defp format_cell({nil, idx}), do: to_string(idx + 1)
+
   defp format_board(board) do
     rows =
       board.grid
       |> Enum.with_index()
       |> Enum.chunk_every(3)
-      |> Enum.map(fn row ->
-        row
-        |> Enum.map(fn {cell, idx} ->
-          case cell do
-            :x -> "X"
-            :o -> "O"
-            nil -> to_string(idx + 1)
-          end
-        end)
-        |> Enum.join(" | ")
+      |> Enum.map_join("\n---------\n", fn row ->
+        Enum.map_join(row, " | ", &format_cell/1)
       end)
-      |> Enum.join("\n---------\n")
 
     status =
       case board.status do

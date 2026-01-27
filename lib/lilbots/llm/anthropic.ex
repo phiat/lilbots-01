@@ -136,58 +136,9 @@ defmodule Lilbots.LLM.Anthropic do
     send(receiver_pid, {:llm_stream_start, ref})
     start_time = System.monotonic_time(:millisecond)
 
-    # Process dictionary for SSE state (same pattern as Groq streaming)
-    Process.put(:sse_buffer, "")
-    Process.put(:sse_text, "")
-    Process.put(:sse_count, 0)
-    Process.put(:sse_done, false)
-    Process.put(:sse_input_tokens, 0)
-    Process.put(:sse_output_tokens, 0)
+    init_sse_state()
 
-    callback = fn {:data, chunk}, {req, resp} ->
-      sse_buffer = Process.get(:sse_buffer, "")
-      {events, new_buffer} = SSEParserAnthropic.parse(chunk, sse_buffer)
-      Process.put(:sse_buffer, new_buffer)
-
-      for event <- events do
-        case event do
-          {:text, text} ->
-            send(receiver_pid, {:llm_token, ref, text})
-            Process.put(:sse_text, Process.get(:sse_text, "") <> text)
-            Process.put(:sse_count, Process.get(:sse_count, 0) + 1)
-
-          {:input_tokens, n} ->
-            Process.put(:sse_input_tokens, n)
-
-          {:output_tokens, n} ->
-            Process.put(:sse_output_tokens, n)
-
-          :done ->
-            Process.put(:sse_done, true)
-            end_time = System.monotonic_time(:millisecond)
-            dur = end_time - start_time
-            input_t = Process.get(:sse_input_tokens, 0)
-            output_t = Process.get(:sse_output_tokens, 0)
-
-            metrics = %{
-              provider: @provider,
-              model: model,
-              duration_ms: dur,
-              prompt_tokens: input_t,
-              completion_tokens: output_t,
-              total_tokens: input_t + output_t,
-              tokens_per_second: tps(output_t, dur)
-            }
-
-            send(receiver_pid, {:llm_done, ref, Process.get(:sse_text, ""), metrics})
-
-          _ ->
-            :ok
-        end
-      end
-
-      {:cont, {req, resp}}
-    end
+    callback = build_stream_callback(receiver_pid, ref, model, start_time)
 
     result =
       Req.post(@api_url,
@@ -197,46 +148,110 @@ defmodule Lilbots.LLM.Anthropic do
         into: callback
       )
 
-    # Collect final state and clean up process dictionary
-    full_text = Process.delete(:sse_text) || ""
-    _token_count = Process.delete(:sse_count) || 0
-    done? = Process.delete(:sse_done) || false
-    input_tokens = Process.delete(:sse_input_tokens) || 0
-    output_tokens = Process.delete(:sse_output_tokens) || 0
-    Process.delete(:sse_buffer)
+    sse_state = collect_sse_state()
+    duration_ms = System.monotonic_time(:millisecond) - start_time
 
-    end_time = System.monotonic_time(:millisecond)
-    duration_ms = end_time - start_time
+    handle_stream_result(result, sse_state, model, duration_ms, receiver_pid, ref)
+  end
 
-    case result do
-      {:ok, %{status: 200}} ->
-        unless done? do
-          if full_text != "" do
-            metrics = %{
-              provider: @provider,
-              model: model,
-              duration_ms: duration_ms,
-              prompt_tokens: input_tokens,
-              completion_tokens: output_tokens,
-              total_tokens: input_tokens + output_tokens,
-              tokens_per_second: tps(output_tokens, duration_ms)
-            }
+  defp init_sse_state do
+    Process.put(:sse_buffer, "")
+    Process.put(:sse_text, "")
+    Process.put(:sse_count, 0)
+    Process.put(:sse_done, false)
+    Process.put(:sse_input_tokens, 0)
+    Process.put(:sse_output_tokens, 0)
+  end
 
-            send(receiver_pid, {:llm_done, ref, full_text, metrics})
-          end
-        end
+  defp collect_sse_state do
+    %{
+      full_text: Process.delete(:sse_text) || "",
+      token_count: Process.delete(:sse_count) || 0,
+      done?: Process.delete(:sse_done) || false,
+      input_tokens: Process.delete(:sse_input_tokens) || 0,
+      output_tokens: Process.delete(:sse_output_tokens) || 0,
+      buffer: Process.delete(:sse_buffer)
+    }
+  end
 
-        :ok
+  defp build_stream_callback(receiver_pid, ref, model, start_time) do
+    fn {:data, chunk}, {req, resp} ->
+      sse_buffer = Process.get(:sse_buffer, "")
+      {events, new_buffer} = SSEParserAnthropic.parse(chunk, sse_buffer)
+      Process.put(:sse_buffer, new_buffer)
 
-      {:ok, %{status: status, body: resp_body}} ->
-        error_msg = extract_error(resp_body, status)
-        send(receiver_pid, {:llm_error, ref, "API error: #{error_msg}"})
-        :ok
+      Enum.each(events, &handle_sse_event(&1, receiver_pid, ref, model, start_time))
 
-      {:error, %{reason: reason}} ->
-        send(receiver_pid, {:llm_error, ref, "Request failed: #{inspect(reason)}"})
-        :ok
+      {:cont, {req, resp}}
     end
+  end
+
+  defp handle_sse_event({:text, text}, receiver_pid, ref, _model, _start_time) do
+    send(receiver_pid, {:llm_token, ref, text})
+    Process.put(:sse_text, Process.get(:sse_text, "") <> text)
+    Process.put(:sse_count, Process.get(:sse_count, 0) + 1)
+  end
+
+  defp handle_sse_event({:input_tokens, n}, _receiver_pid, _ref, _model, _start_time) do
+    Process.put(:sse_input_tokens, n)
+  end
+
+  defp handle_sse_event({:output_tokens, n}, _receiver_pid, _ref, _model, _start_time) do
+    Process.put(:sse_output_tokens, n)
+  end
+
+  defp handle_sse_event(:done, receiver_pid, ref, model, start_time) do
+    Process.put(:sse_done, true)
+    dur = System.monotonic_time(:millisecond) - start_time
+    input_t = Process.get(:sse_input_tokens, 0)
+    output_t = Process.get(:sse_output_tokens, 0)
+
+    metrics = %{
+      provider: @provider,
+      model: model,
+      duration_ms: dur,
+      prompt_tokens: input_t,
+      completion_tokens: output_t,
+      total_tokens: input_t + output_t,
+      tokens_per_second: tps(output_t, dur)
+    }
+
+    send(receiver_pid, {:llm_done, ref, Process.get(:sse_text, ""), metrics})
+  end
+
+  defp handle_sse_event(_other, _receiver_pid, _ref, _model, _start_time), do: :ok
+
+  defp handle_stream_result({:ok, %{status: 200}}, sse_state, model, duration_ms, receiver_pid, ref) do
+    maybe_send_final_done(sse_state, model, duration_ms, receiver_pid, ref)
+    :ok
+  end
+
+  defp handle_stream_result({:ok, %{status: status, body: resp_body}}, _sse_state, _model, _dur, receiver_pid, ref) do
+    error_msg = extract_error(resp_body, status)
+    send(receiver_pid, {:llm_error, ref, "API error: #{error_msg}"})
+    :ok
+  end
+
+  defp handle_stream_result({:error, %{reason: reason}}, _sse_state, _model, _dur, receiver_pid, ref) do
+    send(receiver_pid, {:llm_error, ref, "Request failed: #{inspect(reason)}"})
+    :ok
+  end
+
+  defp maybe_send_final_done(%{done?: true}, _model, _duration_ms, _receiver_pid, _ref), do: :ok
+  defp maybe_send_final_done(%{full_text: ""}, _model, _duration_ms, _receiver_pid, _ref), do: :ok
+
+  defp maybe_send_final_done(sse_state, model, duration_ms, receiver_pid, ref) do
+    metrics = %{
+      provider: @provider,
+      model: model,
+      duration_ms: duration_ms,
+      prompt_tokens: sse_state.input_tokens,
+      completion_tokens: sse_state.output_tokens,
+      total_tokens: sse_state.input_tokens + sse_state.output_tokens,
+      tokens_per_second: tps(sse_state.output_tokens, duration_ms)
+    }
+
+    send(receiver_pid, {:llm_done, ref, sse_state.full_text, metrics})
   end
 
   # ── Tool calling loop ──────────────────────────────────────────────────
@@ -261,59 +276,7 @@ defmodule Lilbots.LLM.Anthropic do
 
     case Req.post(@api_url, json: body, headers: headers(), receive_timeout: 120_000) do
       {:ok, %{status: 200, body: response_body}} ->
-        content = Map.get(response_body, "content", [])
-        tool_use_blocks = Enum.filter(content, &(&1["type"] == "tool_use"))
-
-        if tool_use_blocks != [] do
-          Logger.info("Anthropic tool calls requested: #{length(tool_use_blocks)}")
-
-          # Track tool names
-          called = Enum.map(tool_use_blocks, & &1["name"])
-
-          # Convert Anthropic tool_use to executor format and execute
-          openai_calls = Enum.map(tool_use_blocks, &tool_use_to_openai_call/1)
-          tool_results = Executor.execute_tool_calls(openai_calls, tool_context)
-
-          # Build tool_result content blocks for Anthropic
-          tool_result_blocks =
-            Enum.zip(tool_use_blocks, tool_results)
-            |> Enum.map(fn {tool_use, result} ->
-              %{
-                "type" => "tool_result",
-                "tool_use_id" => tool_use["id"],
-                "content" => result[:content] || result["content"] || ""
-              }
-            end)
-
-          # Append assistant message (full content) + user message with tool results
-          new_messages =
-            body.messages ++
-              [%{"role" => "assistant", "content" => content}] ++
-              [%{"role" => "user", "content" => tool_result_blocks}]
-
-          new_body = Map.put(body, :messages, new_messages)
-          chat_with_tools(new_body, model, round + 1, tool_context, tools_used ++ called)
-        else
-          # No tool calls — extract text response
-          end_time = System.monotonic_time(:millisecond)
-          duration_ms = end_time - start_time
-          response = extract_text(content)
-          usage = Map.get(response_body, "usage", %{})
-
-          metrics = %{
-            provider: @provider,
-            model: model,
-            duration_ms: duration_ms,
-            prompt_tokens: Map.get(usage, "input_tokens", 0),
-            completion_tokens: Map.get(usage, "output_tokens", 0),
-            total_tokens: Map.get(usage, "input_tokens", 0) + Map.get(usage, "output_tokens", 0),
-            tokens_per_second: tps(Map.get(usage, "output_tokens", 0), duration_ms),
-            tool_rounds: round,
-            tools_used: Enum.frequencies(tools_used)
-          }
-
-          {:ok, response, metrics}
-        end
+        handle_tool_response(response_body, body, model, start_time, round, tool_context, tools_used)
 
       {:ok, %{status: status, body: response_body}} ->
         error_msg = extract_error(response_body, status)
@@ -329,6 +292,63 @@ defmodule Lilbots.LLM.Anthropic do
   defp chat_with_tools(_body, _model, round, _tool_context, _tools_used) do
     Logger.warning("Max tool rounds (#{round}) reached")
     {:error, "Max tool calling rounds exceeded"}
+  end
+
+  defp handle_tool_response(response_body, body, model, start_time, round, tool_context, tools_used) do
+    content = Map.get(response_body, "content", [])
+    tool_use_blocks = Enum.filter(content, &(&1["type"] == "tool_use"))
+
+    if tool_use_blocks != [] do
+      execute_anthropic_tools(tool_use_blocks, content, body, model, round, tool_context, tools_used)
+    else
+      build_final_response(response_body, content, model, start_time, round, tools_used)
+    end
+  end
+
+  defp execute_anthropic_tools(tool_use_blocks, content, body, model, round, tool_context, tools_used) do
+    Logger.info("Anthropic tool calls requested: #{length(tool_use_blocks)}")
+
+    called = Enum.map(tool_use_blocks, & &1["name"])
+    openai_calls = Enum.map(tool_use_blocks, &tool_use_to_openai_call/1)
+    tool_results = Executor.execute_tool_calls(openai_calls, tool_context)
+
+    tool_result_blocks =
+      Enum.zip(tool_use_blocks, tool_results)
+      |> Enum.map(fn {tool_use, result} ->
+        %{
+          "type" => "tool_result",
+          "tool_use_id" => tool_use["id"],
+          "content" => result[:content] || result["content"] || ""
+        }
+      end)
+
+    new_messages =
+      body.messages ++
+        [%{"role" => "assistant", "content" => content}] ++
+        [%{"role" => "user", "content" => tool_result_blocks}]
+
+    new_body = Map.put(body, :messages, new_messages)
+    chat_with_tools(new_body, model, round + 1, tool_context, tools_used ++ called)
+  end
+
+  defp build_final_response(response_body, content, model, start_time, round, tools_used) do
+    duration_ms = System.monotonic_time(:millisecond) - start_time
+    response = extract_text(content)
+    usage = Map.get(response_body, "usage", %{})
+
+    metrics = %{
+      provider: @provider,
+      model: model,
+      duration_ms: duration_ms,
+      prompt_tokens: Map.get(usage, "input_tokens", 0),
+      completion_tokens: Map.get(usage, "output_tokens", 0),
+      total_tokens: Map.get(usage, "input_tokens", 0) + Map.get(usage, "output_tokens", 0),
+      tokens_per_second: tps(Map.get(usage, "output_tokens", 0), duration_ms),
+      tool_rounds: round,
+      tools_used: Enum.frequencies(tools_used)
+    }
+
+    {:ok, response, metrics}
   end
 
   # Simple chat without tools
@@ -436,26 +456,14 @@ defmodule Lilbots.LLM.Anthropic do
   end
 
   defp merge_messages(a, b) do
-    merged_content =
-      case {a["content"], b["content"]} do
-        {c1, c2} when is_binary(c1) and is_binary(c2) ->
-          c1 <> "\n\n" <> c2
-
-        {c1, c2} when is_list(c1) and is_list(c2) ->
-          c1 ++ c2
-
-        {c1, c2} when is_binary(c1) and is_list(c2) ->
-          [%{"type" => "text", "text" => c1} | c2]
-
-        {c1, c2} when is_list(c1) and is_binary(c2) ->
-          c1 ++ [%{"type" => "text", "text" => c2}]
-
-        {c1, _c2} ->
-          c1
-      end
-
-    %{"role" => a["role"], "content" => merged_content}
+    %{"role" => a["role"], "content" => merge_content(a["content"], b["content"])}
   end
+
+  defp merge_content(c1, c2) when is_binary(c1) and is_binary(c2), do: c1 <> "\n\n" <> c2
+  defp merge_content(c1, c2) when is_list(c1) and is_list(c2), do: c1 ++ c2
+  defp merge_content(c1, c2) when is_binary(c1) and is_list(c2), do: [%{"type" => "text", "text" => c1} | c2]
+  defp merge_content(c1, c2) when is_list(c1) and is_binary(c2), do: c1 ++ [%{"type" => "text", "text" => c2}]
+  defp merge_content(c1, _c2), do: c1
 
   # ── Tool format translation ────────────────────────────────────────────
 

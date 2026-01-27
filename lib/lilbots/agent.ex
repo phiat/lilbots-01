@@ -383,10 +383,10 @@ defmodule Lilbots.Agent do
 
     # Filter out :web_search if web_search is disabled
     tools_to_use =
-      if not state.web_search_enabled do
-        Enum.reject(tools_to_use, &(&1 == :web_search))
-      else
+      if state.web_search_enabled do
         tools_to_use
+      else
+        Enum.reject(tools_to_use, &(&1 == :web_search))
       end
 
     use_tools = state.tools_enabled and tools_to_use != [] and supports_tools?(state.model)
@@ -491,10 +491,10 @@ defmodule Lilbots.Agent do
 
     # Filter out :web_search if web_search is disabled
     tools_to_use =
-      if not state.web_search_enabled do
-        Enum.reject(tools_to_use, &(&1 == :web_search))
-      else
+      if state.web_search_enabled do
         tools_to_use
+      else
+        Enum.reject(tools_to_use, &(&1 == :web_search))
       end
 
     use_tools = state.tools_enabled and tools_to_use != [] and supports_tools?(state.model)
@@ -794,100 +794,90 @@ defmodule Lilbots.Agent do
   # Check if a message from sender is allowed based on topology rules
   defp topology_allows_message?(state, from_id) do
     case state.connection_topology do
-      :broadcast ->
-        # Everyone can message everyone
-        true
-
-      :chain ->
-        # Only accept from previous in chain (connections list is the chain order)
-        my_index = find_my_index_in_connections(state)
-        sender_index = Enum.find_index(state.connections, &(&1 == from_id))
-        # Accept if sender is immediately before me in the chain
-        sender_index != nil and sender_index == my_index - 1
-
-      :ring ->
-        # Like chain, but also accept from last if I'm first
-        my_index = find_my_index_in_connections(state)
-        sender_index = Enum.find_index(state.connections, &(&1 == from_id))
-        last_index = length(state.connections) - 1
-
-        cond do
-          sender_index == nil -> false
-          sender_index == my_index - 1 -> true
-          my_index == 0 and sender_index == last_index -> true
-          true -> false
-        end
-
-      :star ->
-        # Hub accepts from all spokes, spokes only accept from hub
-        case state.connection_role do
-          # Hub accepts from anyone
-          :hub ->
-            true
-
-          :spoke ->
-            # Spoke only accepts from hub (first connection)
-            List.first(state.connections) == from_id
-
-          nil ->
-            # Auto-detect: if I'm first in the chain, I'm hub
-            List.first(state.connections) == from_id or
-              find_my_index_in_connections(state) == 0
-        end
-
-      _ ->
-        true
+      :broadcast -> true
+      :chain -> chain_allows_message?(state, from_id)
+      :ring -> ring_allows_message?(state, from_id)
+      :star -> star_allows_message?(state, from_id)
+      _ -> true
     end
+  end
+
+  # Chain: only accept from the immediately preceding agent
+  defp chain_allows_message?(state, from_id) do
+    my_index = find_my_index_in_connections(state)
+    sender_index = Enum.find_index(state.connections, &(&1 == from_id))
+    sender_index != nil and sender_index == my_index - 1
+  end
+
+  # Ring: like chain, but also accept from last if I'm first
+  defp ring_allows_message?(state, from_id) do
+    my_index = find_my_index_in_connections(state)
+    sender_index = Enum.find_index(state.connections, &(&1 == from_id))
+    last_index = length(state.connections) - 1
+
+    sender_index != nil and
+      (sender_index == my_index - 1 or
+         (my_index == 0 and sender_index == last_index))
+  end
+
+  # Star: hub accepts from all spokes, spokes only accept from hub
+  defp star_allows_message?(state, from_id) do
+    case state.connection_role do
+      :hub -> true
+      :spoke -> List.first(state.connections) == from_id
+      nil -> star_auto_detect_allows?(state, from_id)
+    end
+  end
+
+  defp star_auto_detect_allows?(state, from_id) do
+    List.first(state.connections) == from_id or
+      find_my_index_in_connections(state) == 0
   end
 
   # Determine who to send response to based on topology
   defp get_response_targets(state, from_id) do
     case state.connection_topology do
-      :broadcast ->
-        # Respond back to sender
-        [from_id]
+      :broadcast -> [from_id]
+      :chain -> chain_response_targets(state)
+      :ring -> ring_response_targets(state)
+      :star -> star_response_targets(state, from_id)
+      _ -> [from_id]
+    end
+  end
 
-      :chain ->
-        # Forward to next in chain (don't respond back)
-        my_index = find_my_index_in_connections(state)
-        next_index = my_index + 1
+  # Chain: forward to next in chain (don't respond back)
+  defp chain_response_targets(state) do
+    my_index = find_my_index_in_connections(state)
+    next_index = my_index + 1
 
-        if next_index < length(state.connections) do
-          [Enum.at(state.connections, next_index)]
-        else
-          # End of chain
-          []
-        end
+    if next_index < length(state.connections) do
+      [Enum.at(state.connections, next_index)]
+    else
+      []
+    end
+  end
 
-      :ring ->
-        # Forward to next in ring (wrap around)
-        my_index = find_my_index_in_connections(state)
-        next_index = rem(my_index + 1, length(state.connections))
-        [Enum.at(state.connections, next_index)]
+  # Ring: forward to next in ring (wrap around)
+  defp ring_response_targets(state) do
+    my_index = find_my_index_in_connections(state)
+    next_index = rem(my_index + 1, length(state.connections))
+    [Enum.at(state.connections, next_index)]
+  end
 
-      :star ->
-        case state.connection_role do
-          :hub ->
-            # Hub forwards to all spokes except sender
-            Enum.filter(state.connections, &(&1 != from_id))
+  # Star: hub forwards to all spokes except sender; spoke responds to hub
+  defp star_response_targets(state, from_id) do
+    case state.connection_role do
+      :hub -> Enum.filter(state.connections, &(&1 != from_id))
+      :spoke -> [List.first(state.connections)]
+      nil -> star_auto_detect_targets(state, from_id)
+    end
+  end
 
-          :spoke ->
-            # Spoke responds to hub
-            [List.first(state.connections)]
-
-          nil ->
-            # Auto-detect based on position
-            if find_my_index_in_connections(state) == 0 do
-              # I'm hub, forward to all spokes
-              Enum.filter(state.connections, &(&1 != from_id))
-            else
-              # I'm spoke, respond to hub
-              [List.first(state.connections)]
-            end
-        end
-
-      _ ->
-        [from_id]
+  defp star_auto_detect_targets(state, from_id) do
+    if find_my_index_in_connections(state) == 0 do
+      Enum.filter(state.connections, &(&1 != from_id))
+    else
+      [List.first(state.connections)]
     end
   end
 

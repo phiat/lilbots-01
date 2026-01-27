@@ -5,6 +5,8 @@ defmodule Lilbots.Application do
 
   use Application
 
+  alias Lilbots.Tools.{CodenamesBoard, ForbiddenWords, Memory, Score, TicTacToeBoard, Timer, WordTracker}
+
   @impl true
   def start(_type, _args) do
     validate_groq_api_key()
@@ -37,13 +39,13 @@ defmodule Lilbots.Application do
     result = Supervisor.start_link(children, opts)
 
     # Initialize ETS tables for tool use
-    Lilbots.Tools.Memory.init()
-    Lilbots.Tools.Timer.init()
-    Lilbots.Tools.Score.init()
-    Lilbots.Tools.ForbiddenWords.init()
-    Lilbots.Tools.WordTracker.init()
-    Lilbots.Tools.CodenamesBoard.init()
-    Lilbots.Tools.TicTacToeBoard.init()
+    Memory.init()
+    Timer.init()
+    Score.init()
+    ForbiddenWords.init()
+    WordTracker.init()
+    CodenamesBoard.init()
+    TicTacToeBoard.init()
 
     # Spawn 4 default agents on startup
     spawn_default_agents()

@@ -14,7 +14,7 @@ defmodule Lilbots.LLM do
 
   require Logger
 
-  alias Lilbots.LLM.SSEParser
+  alias Lilbots.LLM.{Anthropic, Gemini, SSEParser}
   alias Lilbots.Tools.{Executor, Registry}
 
   @groq_api_url "https://api.groq.com/openai/v1/chat/completions"
@@ -45,10 +45,10 @@ defmodule Lilbots.LLM do
   def chat(model, messages, opts \\ []) do
     cond do
       String.starts_with?(model, "anthropic/") ->
-        Lilbots.LLM.Anthropic.chat(model, messages, opts)
+        Anthropic.chat(model, messages, opts)
 
       String.starts_with?(model, "gemini/") ->
-        Lilbots.LLM.Gemini.chat(model, messages, opts)
+        Gemini.chat(model, messages, opts)
 
       true ->
         chat_groq(model, messages, opts)
@@ -122,10 +122,10 @@ defmodule Lilbots.LLM do
   def chat_stream(model, messages, opts, receiver_pid) do
     cond do
       String.starts_with?(model, "anthropic/") ->
-        Lilbots.LLM.Anthropic.chat_stream(model, messages, opts, receiver_pid)
+        Anthropic.chat_stream(model, messages, opts, receiver_pid)
 
       String.starts_with?(model, "gemini/") ->
-        Lilbots.LLM.Gemini.chat_stream(model, messages, opts, receiver_pid)
+        Gemini.chat_stream(model, messages, opts, receiver_pid)
 
       true ->
         chat_stream_groq(model, messages, opts, receiver_pid)
@@ -175,50 +175,9 @@ defmodule Lilbots.LLM do
     send(receiver_pid, {:llm_stream_start, ref})
     start_time = System.monotonic_time(:millisecond)
 
-    # Use process dictionary for SSE state since Req's into: callback
-    # requires {req, resp} as the accumulator
-    Process.put(:sse_buffer, "")
-    Process.put(:sse_text, "")
-    Process.put(:sse_count, 0)
-    Process.put(:sse_done, false)
+    init_sse_state()
 
-    callback = fn {:data, chunk}, {req, resp} ->
-      sse_buffer = Process.get(:sse_buffer, "")
-      {events, new_buffer} = SSEParser.parse(chunk, sse_buffer)
-      Process.put(:sse_buffer, new_buffer)
-
-      for event <- events do
-        case event do
-          {:text, text} ->
-            send(receiver_pid, {:llm_token, ref, text})
-            Process.put(:sse_text, Process.get(:sse_text, "") <> text)
-            Process.put(:sse_count, Process.get(:sse_count, 0) + 1)
-
-          :done ->
-            Process.put(:sse_done, true)
-            end_time = System.monotonic_time(:millisecond)
-            dur = end_time - start_time
-            ct = Process.get(:sse_count, 0)
-
-            metrics = %{
-              provider: @provider,
-              model: model,
-              duration_ms: dur,
-              prompt_tokens: 0,
-              completion_tokens: ct,
-              total_tokens: ct,
-              tokens_per_second: calculate_tokens_per_second_from_count(ct, dur)
-            }
-
-            send(receiver_pid, {:llm_done, ref, Process.get(:sse_text, ""), metrics})
-
-          :skip ->
-            :ok
-        end
-      end
-
-      {:cont, {req, resp}}
-    end
+    callback = build_sse_callback(model, receiver_pid, ref, start_time)
 
     result =
       Req.post(@groq_api_url,
@@ -228,52 +187,98 @@ defmodule Lilbots.LLM do
         into: callback
       )
 
-    # Collect final state and clean up process dictionary
-    full_text = Process.delete(:sse_text) || ""
-    token_count = Process.delete(:sse_count) || 0
-    done? = Process.delete(:sse_done) || false
-    Process.delete(:sse_buffer)
+    sse_state = collect_sse_state()
+    duration_ms = System.monotonic_time(:millisecond) - start_time
 
-    end_time = System.monotonic_time(:millisecond)
-    duration_ms = end_time - start_time
+    handle_stream_result(result, sse_state, model, duration_ms, receiver_pid, ref)
+  end
 
-    case result do
-      {:ok, %{status: 200}} ->
-        # Send done if SSE [DONE] marker wasn't seen but request completed
-        unless done? do
-          if full_text != "" do
-            metrics = %{
-              provider: @provider,
-              model: model,
-              duration_ms: duration_ms,
-              prompt_tokens: 0,
-              completion_tokens: token_count,
-              total_tokens: token_count,
-              tokens_per_second: calculate_tokens_per_second_from_count(token_count, duration_ms)
-            }
+  defp init_sse_state do
+    Process.put(:sse_buffer, "")
+    Process.put(:sse_text, "")
+    Process.put(:sse_count, 0)
+    Process.put(:sse_done, false)
+  end
 
-            send(receiver_pid, {:llm_done, ref, full_text, metrics})
-          end
-        end
+  defp collect_sse_state do
+    %{
+      full_text: Process.delete(:sse_text) || "",
+      token_count: Process.delete(:sse_count) || 0,
+      done: Process.delete(:sse_done) || false,
+      _buffer: Process.delete(:sse_buffer)
+    }
+  end
 
-        :ok
+  defp build_sse_callback(model, receiver_pid, ref, start_time) do
+    fn {:data, chunk}, {req, resp} ->
+      sse_buffer = Process.get(:sse_buffer, "")
+      {events, new_buffer} = SSEParser.parse(chunk, sse_buffer)
+      Process.put(:sse_buffer, new_buffer)
 
-      {:ok, %{status: status, body: resp_body}} ->
-        error_msg =
-          cond do
-            is_map(resp_body) and is_map(resp_body["error"]) ->
-              resp_body["error"]["message"] || "Unknown error"
+      Enum.each(events, &handle_sse_event(&1, model, receiver_pid, ref, start_time))
 
-            true ->
-              "HTTP #{status}"
-          end
+      {:cont, {req, resp}}
+    end
+  end
 
-        send(receiver_pid, {:llm_error, ref, "API error: #{error_msg}"})
-        :ok
+  defp handle_sse_event({:text, text}, _model, receiver_pid, ref, _start_time) do
+    send(receiver_pid, {:llm_token, ref, text})
+    Process.put(:sse_text, Process.get(:sse_text, "") <> text)
+    Process.put(:sse_count, Process.get(:sse_count, 0) + 1)
+  end
 
-      {:error, %{reason: reason}} ->
-        send(receiver_pid, {:llm_error, ref, "Request failed: #{inspect(reason)}"})
-        :ok
+  defp handle_sse_event(:done, model, receiver_pid, ref, start_time) do
+    Process.put(:sse_done, true)
+    dur = System.monotonic_time(:millisecond) - start_time
+    ct = Process.get(:sse_count, 0)
+
+    metrics = build_stream_metrics(model, dur, ct)
+    send(receiver_pid, {:llm_done, ref, Process.get(:sse_text, ""), metrics})
+  end
+
+  defp handle_sse_event(:skip, _model, _receiver_pid, _ref, _start_time), do: :ok
+
+  defp handle_stream_result({:ok, %{status: 200}}, sse_state, model, duration_ms, receiver_pid, ref) do
+    maybe_send_final_done(sse_state, model, duration_ms, receiver_pid, ref)
+    :ok
+  end
+
+  defp handle_stream_result({:ok, %{status: status, body: resp_body}}, _sse, _model, _dur, receiver_pid, ref) do
+    error_msg = extract_stream_error(status, resp_body)
+    send(receiver_pid, {:llm_error, ref, "API error: #{error_msg}"})
+    :ok
+  end
+
+  defp handle_stream_result({:error, %{reason: reason}}, _sse, _model, _dur, receiver_pid, ref) do
+    send(receiver_pid, {:llm_error, ref, "Request failed: #{inspect(reason)}"})
+    :ok
+  end
+
+  defp maybe_send_final_done(%{done: true}, _model, _duration_ms, _receiver_pid, _ref), do: :ok
+  defp maybe_send_final_done(%{full_text: ""}, _model, _duration_ms, _receiver_pid, _ref), do: :ok
+
+  defp maybe_send_final_done(sse_state, model, duration_ms, receiver_pid, ref) do
+    metrics = build_stream_metrics(model, duration_ms, sse_state.token_count)
+    send(receiver_pid, {:llm_done, ref, sse_state.full_text, metrics})
+  end
+
+  defp build_stream_metrics(model, duration_ms, token_count) do
+    %{
+      provider: @provider,
+      model: model,
+      duration_ms: duration_ms,
+      prompt_tokens: 0,
+      completion_tokens: token_count,
+      total_tokens: token_count,
+      tokens_per_second: calculate_tokens_per_second_from_count(token_count, duration_ms)
+    }
+  end
+
+  defp extract_stream_error(status, resp_body) do
+    if is_map(resp_body) and is_map(resp_body["error"]) do
+      resp_body["error"]["message"] || "Unknown error"
+    else
+      "HTTP #{status}"
     end
   end
 
@@ -286,186 +291,22 @@ defmodule Lilbots.LLM do
   # Execute chat with tool calling loop
   defp chat_with_tools(body, messages, round, tool_context, tools_used)
        when round < @max_tool_rounds do
-    # Filter web_search from tools if usage limit reached
-    ws_max = Keyword.get(tool_context, :web_search_max_uses, 0)
-    ws_used = Enum.count(tools_used, &(&1 == "web_search"))
-
-    body =
-      if ws_max > 0 and ws_used >= ws_max do
-        filter_web_search_groq(body)
-      else
-        body
-      end
+    body = maybe_filter_web_search(body, tool_context, tools_used)
+    log_tool_request(body, round)
 
     headers = [
       {"authorization", "Bearer #{api_key()}"},
       {"content-type", "application/json"}
     ]
 
-    # Log request details for debugging
-    Logger.info("=== Tool call request ===")
-    Logger.info("Model: #{body.model}, Round: #{round}")
-    Logger.info("Tool count: #{length(body[:tools] || [])}")
-
-    # Log tool definitions on first round
-    if round == 0 do
-      body[:tools]
-      |> Enum.each(fn tool ->
-        name = get_in(tool, ["function", "name"])
-        Logger.debug("Tool defined: #{name}")
-      end)
-    end
-
     start_time = System.monotonic_time(:millisecond)
 
     case Req.post(@groq_api_url, json: body, headers: headers, receive_timeout: 60_000) do
       {:ok, %{status: 200, body: response_body}} ->
-        if Executor.has_tool_calls?(response_body) do
-          # Get tool calls and assistant message
-          tool_calls = Executor.get_tool_calls(response_body)
-          assistant_msg = Executor.get_assistant_message(response_body)
-
-          Logger.info("Tool calls requested: #{length(tool_calls)}")
-
-          # Track tool names
-          called = Enum.map(tool_calls, fn c -> get_in(c, ["function", "name"]) end)
-
-          # Execute tools
-          tool_results = Executor.execute_tool_calls(tool_calls, tool_context)
-
-          # Build updated messages with assistant message + tool results
-          new_messages = messages ++ [assistant_msg] ++ tool_results
-
-          # Continue loop with tool results
-          new_body = Map.put(body, :messages, new_messages)
-          chat_with_tools(new_body, new_messages, round + 1, tool_context, tools_used ++ called)
-        else
-          # No API tool calls - check for text-based function calls
-          response = get_in(response_body, ["choices", Access.at(0), "message", "content"]) || ""
-
-          case parse_text_function_calls(response) do
-            {:ok, parsed_calls} when parsed_calls != [] ->
-              # Model output function calls as text - execute them
-              Logger.info(
-                "Detected #{length(parsed_calls)} text-based function calls, executing..."
-              )
-
-              called = Enum.map(parsed_calls, fn c -> get_in(c, ["function", "name"]) end)
-              tool_results = Executor.execute_tool_calls(parsed_calls, tool_context)
-
-              # Build assistant message with original content
-              assistant_msg = %{"role" => "assistant", "content" => response}
-              new_messages = messages ++ [assistant_msg] ++ tool_results
-
-              # Continue loop with tool results
-              new_body = Map.put(body, :messages, new_messages)
-
-              chat_with_tools(
-                new_body,
-                new_messages,
-                round + 1,
-                tool_context,
-                tools_used ++ called
-              )
-
-            _ ->
-              # No tool calls at all, return final response
-              end_time = System.monotonic_time(:millisecond)
-              duration_ms = end_time - start_time
-
-              usage = Map.get(response_body, "usage", %{})
-
-              metrics = %{
-                provider: @provider,
-                model: body.model,
-                duration_ms: duration_ms,
-                prompt_tokens: Map.get(usage, "prompt_tokens", 0),
-                completion_tokens: Map.get(usage, "completion_tokens", 0),
-                total_tokens: Map.get(usage, "total_tokens", 0),
-                tokens_per_second: calculate_tokens_per_second(usage, duration_ms),
-                tool_rounds: round,
-                tools_used: Enum.frequencies(tools_used)
-              }
-
-              {:ok, response, metrics}
-          end
-        end
+        handle_tool_success(response_body, body, messages, round, start_time, tool_context, tools_used)
 
       {:ok, %{status: status, body: response_body}} ->
-        error_msg = get_in(response_body, ["error", "message"]) || "Unknown error"
-        failed_gen = get_in(response_body, ["error", "failed_generation"])
-        error_type = get_in(response_body, ["error", "type"])
-        error_code = get_in(response_body, ["error", "code"])
-
-        Logger.warning("Groq API tool call error (#{status}): #{error_code}")
-
-        cond do
-          # Recovery from tool_use_failed by parsing text-based function calls
-          error_code == "tool_use_failed" and failed_gen != nil ->
-            # If tools already stripped and still failing, bail out (prevents infinite loop)
-            if not Map.has_key?(body, :tools) do
-              Logger.error("tool_use_failed persists after removing tools: #{String.slice(failed_gen, 0, 200)}")
-              {:error, "API error: #{error_msg}"}
-            else
-              Logger.info("Attempting recovery from failed generation...")
-
-              case parse_text_function_calls(failed_gen) do
-                {:ok, parsed_calls} when parsed_calls != [] ->
-                  Logger.info("Recovered #{length(parsed_calls)} tool calls from failed generation")
-
-                  called = Enum.map(parsed_calls, fn c -> get_in(c, ["function", "name"]) end)
-
-                  # Execute the recovered tools
-                  tool_results = Executor.execute_tool_calls(parsed_calls, tool_context)
-
-                  # Build assistant message with the failed generation as content
-                  assistant_msg = %{"role" => "assistant", "content" => failed_gen}
-                  new_messages = messages ++ [assistant_msg] ++ tool_results
-
-                  # Continue loop with tool results
-                  new_body = Map.put(body, :messages, new_messages)
-
-                  chat_with_tools(
-                    new_body,
-                    new_messages,
-                    round + 1,
-                    tool_context,
-                    tools_used ++ called
-                  )
-
-                _ ->
-                  # Option B: try to extract usable text from failed generation
-                  case extract_text_from_failed_gen(failed_gen) do
-                    {:ok, text} ->
-                      Logger.info("Extracted text from failed generation (#{byte_size(text)} bytes)")
-                      {:ok, text, %{provider: @provider, model: body.model, duration_ms: 0,
-                        prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, tokens_per_second: 0.0}}
-
-                    :no_content ->
-                      # Option A: fall back to execute_chat (bypasses tool-call parser entirely)
-                      Logger.warning(
-                        "No usable text in failed generation, falling back to plain chat: #{String.slice(failed_gen, 0, 200)}"
-                      )
-                      execute_chat(Map.drop(body, [:tools, :tool_choice]))
-                  end
-              end
-            end
-
-          # Model generated malformed tool calls — retry without tools
-          String.contains?(error_msg, "validation failed") ->
-            if not Map.has_key?(body, :tools) do
-              Logger.error("Validation error persists after removing tools")
-              {:error, "API error: #{error_msg}"}
-            else
-              Logger.warning("Tool call validation failed, falling back to plain chat")
-              execute_chat(Map.drop(body, [:tools, :tool_choice]))
-            end
-
-          true ->
-            Logger.error("Unrecoverable error - Type: #{error_type}, Message: #{error_msg}")
-            if failed_gen, do: Logger.error("Failed generation: #{failed_gen}")
-            {:error, "API error: #{error_msg}"}
-        end
+        handle_tool_error(status, response_body, body, messages, round, tool_context, tools_used)
 
       {:error, %{reason: reason}} ->
         Logger.error("Groq API request failed: #{inspect(reason)}")
@@ -476,6 +317,179 @@ defmodule Lilbots.LLM do
   defp chat_with_tools(_body, _messages, round, _tool_context, _tools_used) do
     Logger.warning("Max tool rounds (#{round}) reached")
     {:error, "Max tool calling rounds exceeded"}
+  end
+
+  defp maybe_filter_web_search(body, tool_context, tools_used) do
+    ws_max = Keyword.get(tool_context, :web_search_max_uses, 0)
+    ws_used = Enum.count(tools_used, &(&1 == "web_search"))
+
+    if ws_max > 0 and ws_used >= ws_max, do: filter_web_search_groq(body), else: body
+  end
+
+  defp log_tool_request(body, round) do
+    Logger.info("=== Tool call request ===")
+    Logger.info("Model: #{body.model}, Round: #{round}")
+    Logger.info("Tool count: #{length(body[:tools] || [])}")
+
+    if round == 0 do
+      Enum.each(body[:tools] || [], fn tool ->
+        Logger.debug("Tool defined: #{get_in(tool, ["function", "name"])}")
+      end)
+    end
+  end
+
+  # Handle successful 200 response in tool loop
+  defp handle_tool_success(response_body, body, messages, round, start_time, tool_context, tools_used) do
+    if Executor.has_tool_calls?(response_body) do
+      process_api_tool_calls(response_body, body, messages, round, tool_context, tools_used)
+    else
+      process_text_tool_calls(response_body, body, messages, round, start_time, tool_context, tools_used)
+    end
+  end
+
+  defp process_api_tool_calls(response_body, body, messages, round, tool_context, tools_used) do
+    tool_calls = Executor.get_tool_calls(response_body)
+    assistant_msg = Executor.get_assistant_message(response_body)
+    Logger.info("Tool calls requested: #{length(tool_calls)}")
+
+    called = Enum.map(tool_calls, fn c -> get_in(c, ["function", "name"]) end)
+    tool_results = Executor.execute_tool_calls(tool_calls, tool_context)
+
+    new_messages = messages ++ [assistant_msg] ++ tool_results
+    new_body = Map.put(body, :messages, new_messages)
+    chat_with_tools(new_body, new_messages, round + 1, tool_context, tools_used ++ called)
+  end
+
+  defp process_text_tool_calls(response_body, body, messages, round, start_time, tool_context, tools_used) do
+    response = get_in(response_body, ["choices", Access.at(0), "message", "content"]) || ""
+
+    case parse_text_function_calls(response) do
+      {:ok, parsed_calls} when parsed_calls != [] ->
+        execute_parsed_text_calls(parsed_calls, response, body, messages, round, tool_context, tools_used)
+
+      _ ->
+        build_final_response(response, response_body, body, start_time, round, tools_used)
+    end
+  end
+
+  defp execute_parsed_text_calls(parsed_calls, response, body, messages, round, tool_context, tools_used) do
+    Logger.info("Detected #{length(parsed_calls)} text-based function calls, executing...")
+
+    called = Enum.map(parsed_calls, fn c -> get_in(c, ["function", "name"]) end)
+    tool_results = Executor.execute_tool_calls(parsed_calls, tool_context)
+
+    assistant_msg = %{"role" => "assistant", "content" => response}
+    new_messages = messages ++ [assistant_msg] ++ tool_results
+    new_body = Map.put(body, :messages, new_messages)
+
+    chat_with_tools(new_body, new_messages, round + 1, tool_context, tools_used ++ called)
+  end
+
+  defp build_final_response(response, response_body, body, start_time, round, tools_used) do
+    duration_ms = System.monotonic_time(:millisecond) - start_time
+    usage = Map.get(response_body, "usage", %{})
+
+    metrics = %{
+      provider: @provider,
+      model: body.model,
+      duration_ms: duration_ms,
+      prompt_tokens: Map.get(usage, "prompt_tokens", 0),
+      completion_tokens: Map.get(usage, "completion_tokens", 0),
+      total_tokens: Map.get(usage, "total_tokens", 0),
+      tokens_per_second: calculate_tokens_per_second(usage, duration_ms),
+      tool_rounds: round,
+      tools_used: Enum.frequencies(tools_used)
+    }
+
+    {:ok, response, metrics}
+  end
+
+  # Handle API error responses in tool loop
+  defp handle_tool_error(status, response_body, body, messages, round, tool_context, tools_used) do
+    error_msg = get_in(response_body, ["error", "message"]) || "Unknown error"
+    error_code = get_in(response_body, ["error", "code"])
+    failed_gen = get_in(response_body, ["error", "failed_generation"])
+
+    Logger.warning("Groq API tool call error (#{status}): #{error_code}")
+
+    cond do
+      error_code == "tool_use_failed" and failed_gen != nil ->
+        recover_tool_use_failed(body, messages, round, tool_context, tools_used, error_msg, failed_gen)
+
+      String.contains?(error_msg, "validation failed") ->
+        recover_validation_failed(body, error_msg)
+
+      true ->
+        error_type = get_in(response_body, ["error", "type"])
+        Logger.error("Unrecoverable error - Type: #{error_type}, Message: #{error_msg}")
+        if failed_gen, do: Logger.error("Failed generation: #{failed_gen}")
+        {:error, "API error: #{error_msg}"}
+    end
+  end
+
+  defp recover_tool_use_failed(body, _messages, _round, _tool_context, _tools_used, error_msg, _failed_gen)
+       when not is_map_key(body, :tools) do
+    Logger.error("tool_use_failed persists after removing tools")
+    {:error, "API error: #{error_msg}"}
+  end
+
+  defp recover_tool_use_failed(body, messages, round, tool_context, tools_used, _error_msg, failed_gen) do
+    Logger.info("Attempting recovery from failed generation...")
+
+    case parse_text_function_calls(failed_gen) do
+      {:ok, parsed_calls} when parsed_calls != [] ->
+        Logger.info("Recovered #{length(parsed_calls)} tool calls from failed generation")
+        execute_recovered_calls(parsed_calls, failed_gen, body, messages, round, tool_context, tools_used)
+
+      _ ->
+        fallback_from_failed_gen(failed_gen, body)
+    end
+  end
+
+  defp execute_recovered_calls(parsed_calls, failed_gen, body, messages, round, tool_context, tools_used) do
+    called = Enum.map(parsed_calls, fn c -> get_in(c, ["function", "name"]) end)
+    tool_results = Executor.execute_tool_calls(parsed_calls, tool_context)
+
+    assistant_msg = %{"role" => "assistant", "content" => failed_gen}
+    new_messages = messages ++ [assistant_msg] ++ tool_results
+    new_body = Map.put(body, :messages, new_messages)
+
+    chat_with_tools(new_body, new_messages, round + 1, tool_context, tools_used ++ called)
+  end
+
+  defp fallback_from_failed_gen(failed_gen, body) do
+    case extract_text_from_failed_gen(failed_gen) do
+      {:ok, text} ->
+        Logger.info("Extracted text from failed generation (#{byte_size(text)} bytes)")
+
+        {:ok, text,
+         %{
+           provider: @provider,
+           model: body.model,
+           duration_ms: 0,
+           prompt_tokens: 0,
+           completion_tokens: 0,
+           total_tokens: 0,
+           tokens_per_second: 0.0
+         }}
+
+      :no_content ->
+        Logger.warning(
+          "No usable text in failed generation, falling back to plain chat: #{String.slice(failed_gen, 0, 200)}"
+        )
+
+        execute_chat(Map.drop(body, [:tools, :tool_choice]))
+    end
+  end
+
+  defp recover_validation_failed(body, error_msg) do
+    if Map.has_key?(body, :tools) do
+      Logger.warning("Tool call validation failed, falling back to plain chat")
+      execute_chat(Map.drop(body, [:tools, :tool_choice]))
+    else
+      Logger.error("Validation error persists after removing tools")
+      {:error, "API error: #{error_msg}"}
+    end
   end
 
   # Simple chat without tools

@@ -36,22 +36,7 @@ defmodule Lilbots.Tools.Dice do
       {:ok, count, sides, modifier} ->
         rolls = for _ <- 1..count, do: :rand.uniform(sides)
         total = Enum.sum(rolls) + modifier
-
-        result =
-          if count == 1 and modifier == 0 do
-            "Rolled #{notation}: #{total}"
-          else
-            rolls_str = Enum.join(rolls, ", ")
-
-            if modifier != 0 do
-              sign = if modifier > 0, do: "+", else: ""
-              "Rolled #{notation}: [#{rolls_str}] #{sign}#{modifier} = #{total}"
-            else
-              "Rolled #{notation}: [#{rolls_str}] = #{total}"
-            end
-          end
-
-        {:ok, result}
+        {:ok, format_roll(notation, rolls, total, count, modifier)}
 
       {:error, reason} ->
         {:error, reason}
@@ -60,38 +45,49 @@ defmodule Lilbots.Tools.Dice do
 
   def execute(_), do: {:error, "Missing required parameter: notation"}
 
+  defp format_roll(notation, _rolls, total, 1, 0), do: "Rolled #{notation}: #{total}"
+
+  defp format_roll(notation, rolls, total, _count, modifier) do
+    rolls_str = Enum.join(rolls, ", ")
+    modifier_str = format_modifier(modifier)
+    "Rolled #{notation}: [#{rolls_str}]#{modifier_str} = #{total}"
+  end
+
+  defp format_modifier(0), do: ""
+  defp format_modifier(m) when m > 0, do: " +#{m}"
+  defp format_modifier(m), do: " #{m}"
+
   defp parse_notation(notation) do
     # Match patterns like "d6", "2d10", "3d6+5", "d20-2"
     regex = ~r/^(\d*)d(\d+)([+-]\d+)?$/i
 
     case Regex.run(regex, String.downcase(notation)) do
       [_, count_str, sides_str, modifier_str] ->
-        count = if count_str == "", do: 1, else: String.to_integer(count_str)
-        sides = String.to_integer(sides_str)
-        modifier = parse_modifier(modifier_str)
-
-        cond do
-          count < 1 or count > 100 ->
-            {:error, "Dice count must be between 1 and 100"}
-
-          sides < 2 or sides > 1000 ->
-            {:error, "Dice sides must be between 2 and 1000"}
-
-          true ->
-            {:ok, count, sides, modifier}
-        end
+        parse_dice_values(count_str, sides_str, parse_modifier_str(modifier_str))
 
       [_, count_str, sides_str] ->
-        count = if count_str == "", do: 1, else: String.to_integer(count_str)
-        sides = String.to_integer(sides_str)
-        {:ok, count, sides, 0}
+        parse_dice_values(count_str, sides_str, 0)
 
       _ ->
         {:error, "Invalid dice notation. Use format like 'd6', '2d10', or '3d6+5'"}
     end
   end
 
-  defp parse_modifier(nil), do: 0
-  defp parse_modifier(""), do: 0
-  defp parse_modifier(str), do: String.to_integer(str)
+  defp parse_dice_values(count_str, sides_str, modifier) do
+    count = if count_str == "", do: 1, else: String.to_integer(count_str)
+    sides = String.to_integer(sides_str)
+    validate_dice(count, sides, modifier)
+  end
+
+  defp validate_dice(count, _sides, _modifier) when count < 1 or count > 100,
+    do: {:error, "Dice count must be between 1 and 100"}
+
+  defp validate_dice(_count, sides, _modifier) when sides < 2 or sides > 1000,
+    do: {:error, "Dice sides must be between 2 and 1000"}
+
+  defp validate_dice(count, sides, modifier), do: {:ok, count, sides, modifier}
+
+  defp parse_modifier_str(nil), do: 0
+  defp parse_modifier_str(""), do: 0
+  defp parse_modifier_str(str), do: String.to_integer(str)
 end

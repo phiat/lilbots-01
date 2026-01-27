@@ -726,7 +726,6 @@ defmodule LilbotsWeb.DashboardLive do
     ArgumentError -> nil
   end
 
-
   defp truncate_id(id) when is_binary(id) do
     String.slice(id, 0..7)
   end
@@ -750,18 +749,15 @@ defmodule LilbotsWeb.DashboardLive do
   # Get unique bidirectional connections (deduplicated)
   defp get_unique_connections(agents) do
     agents
-    |> Enum.flat_map(fn agent ->
-      agent.connections
-      |> Enum.map(fn target_id ->
-        # Normalize to ensure consistent ordering (smaller id first)
-        if agent.id < target_id do
-          {agent.id, target_id}
-        else
-          {target_id, agent.id}
-        end
-      end)
-    end)
+    |> Enum.flat_map(&normalize_connections/1)
     |> Enum.uniq()
+  end
+
+  # Normalize connections so the smaller ID is always first (for deduplication)
+  defp normalize_connections(agent) do
+    Enum.map(agent.connections, fn target_id ->
+      if agent.id < target_id, do: {agent.id, target_id}, else: {target_id, agent.id}
+    end)
   end
 
 end
