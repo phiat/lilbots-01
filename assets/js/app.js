@@ -81,7 +81,8 @@ const Hooks = {
       // Update on resize and zoom
       this.resizeObserver = new ResizeObserver(() => this.updatePositions())
       this.resizeObserver.observe(document.body)
-      window.addEventListener("resize", () => this.updatePositions())
+      this.handleResize = () => this.updatePositions()
+      window.addEventListener("resize", this.handleResize)
     },
 
     updated() {
@@ -93,6 +94,7 @@ const Hooks = {
       if (this.resizeObserver) {
         this.resizeObserver.disconnect()
       }
+      window.removeEventListener("resize", this.handleResize)
     },
 
     updatePositions() {

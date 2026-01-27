@@ -10,6 +10,13 @@ defmodule Lilbots.Tools.Tool do
   - execute: Function to execute the tool
 
   The parameters follow OpenAI function calling JSON schema format.
+
+  ## Injected Context
+
+  At execution time, `Lilbots.Tools.Executor` merges internal context keys
+  (`_agent_id`, `_session_id`, `_role_id`) into the arguments map before
+  calling `execute`. These keys are not part of the JSON Schema and are
+  invisible to the LLM. See `Executor` moduledoc for the full list.
   """
 
   @enforce_keys [:id, :name, :description, :parameters, :execute]

@@ -866,11 +866,13 @@ defmodule LilbotsWeb.DashboardLive do
             <div class="flex items-center gap-3">
               <div class="text-xs font-mono text-gray-400 uppercase tracking-wider">Units Online</div>
               <div class="flex items-center gap-1">
-                <%= for i <- 1..@max_agents do %>
-                  <div class={"w-3 h-6 border border-[#2a2a35] " <>
-                    if(i <= length(@agents), do: "bg-[#00ffff]", else: "bg-[#111118]")}>
-                  </div>
-                <% end %>
+                <div
+                  :for={i <- 1..@max_agents}
+                  :key={i}
+                  class={"w-3 h-6 border border-[#2a2a35] " <>
+                    if(i <= length(@agents), do: "bg-[#00ffff]", else: "bg-[#111118]")}
+                >
+                </div>
               </div>
               <span class="font-mono text-[#00ffff] text-lg">
                 {String.pad_leading(Integer.to_string(length(@agents)), 2, "0")}/{@max_agents}
@@ -966,13 +968,19 @@ defmodule LilbotsWeb.DashboardLive do
                       class="neo-input w-full bg-[#0a0a0f] rounded-none px-4 py-3 text-gray-100 font-mono cursor-pointer"
                     >
                       <option value="custom">// Custom Configuration</option>
-                      <%= for category <- Presets.categories() do %>
-                        <optgroup label={category |> Atom.to_string() |> String.upcase()}>
-                          <%= for preset <- Presets.by_category(category) do %>
-                            <option value={preset.id}>{preset.name} - {preset.description}</option>
-                          <% end %>
-                        </optgroup>
-                      <% end %>
+                      <optgroup
+                        :for={category <- Presets.categories()}
+                        :key={category}
+                        label={category |> Atom.to_string() |> String.upcase()}
+                      >
+                        <option
+                          :for={preset <- Presets.by_category(category)}
+                          :key={preset.id}
+                          value={preset.id}
+                        >
+                          {preset.name} - {preset.description}
+                        </option>
+                      </optgroup>
                     </select>
                     <p class="text-xs text-gray-400 mt-1 font-mono">
                       Select a preset to auto-fill configuration
@@ -999,9 +1007,14 @@ defmodule LilbotsWeb.DashboardLive do
                       name="agent[model]"
                       class="neo-input w-full bg-[#0a0a0f] rounded-none px-4 py-3 text-gray-100 font-mono cursor-pointer"
                     >
-                      <%= for model <- Lilbots.Agent.models() do %>
-                        <option value={model} selected={model == @new_agent.model}>{model}</option>
-                      <% end %>
+                      <option
+                        :for={model <- Lilbots.Agent.models()}
+                        :key={model}
+                        value={model}
+                        selected={model == @new_agent.model}
+                      >
+                        {model}
+                      </option>
                     </select>
                   </div>
                   <div>
@@ -1095,8 +1108,9 @@ defmodule LilbotsWeb.DashboardLive do
               />
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <%= for agent <- @agents do %>
                   <div
+                    :for={agent <- @agents}
+                    :key={agent.id}
                     class={"neo-panel p-4 transition-all duration-300 agent-card-enter relative " <>
                     if(@selected_agent == agent.id, do: "neo-panel-selected", else: "hover:border-[#00ffff]/50") <>
                     " " <> status_glow(agent.status) <>
@@ -1212,15 +1226,17 @@ defmodule LilbotsWeb.DashboardLive do
     <!-- Tool Usage Badges -->
                     <%= if (agent_tools = @tools_used[agent.id]) && map_size(agent_tools) > 0 do %>
                       <div class="flex flex-wrap gap-1.5 mt-2">
-                        <%= for {tool_name, count} <- Enum.sort_by(agent_tools, fn {_, c} -> -c end) do %>
-                          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#1a1a2e] border border-[#ff88ff]/30 text-[#ff88ff]">
+                        <span
+                          :for={{tool_name, count} <- Enum.sort_by(agent_tools, fn {_, c} -> -c end)}
+                          :key={tool_name}
+                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#1a1a2e] border border-[#ff88ff]/30 text-[#ff88ff]"
+                        >
                             <span class="opacity-60">fn</span>
                             {tool_name}
                             <%= if count > 1 do %>
                               <span class="text-[#ff88ff]/60">&times;{count}</span>
                             <% end %>
-                          </span>
-                        <% end %>
+                        </span>
                       </div>
                     <% end %>
                     
@@ -1265,8 +1281,7 @@ defmodule LilbotsWeb.DashboardLive do
                       </div>
                     <% end %>
                   </div>
-                <% end %>
-                
+
     <!-- Empty State -->
                 <%= if @agents == [] do %>
                   <div class="col-span-1 md:col-span-2 neo-panel p-12 text-center">
@@ -1340,13 +1355,19 @@ defmodule LilbotsWeb.DashboardLive do
                         class="neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm cursor-pointer"
                       >
                         <option value="current">// Current Config</option>
-                        <%= for category <- Presets.categories() do %>
-                          <optgroup label={category |> Atom.to_string() |> String.upcase()}>
-                            <%= for preset <- Presets.by_category(category) do %>
-                              <option value={preset.id}>{preset.name}</option>
-                            <% end %>
-                          </optgroup>
-                        <% end %>
+                        <optgroup
+                          :for={category <- Presets.categories()}
+                          :key={category}
+                          label={category |> Atom.to_string() |> String.upcase()}
+                        >
+                          <option
+                            :for={preset <- Presets.by_category(category)}
+                            :key={preset.id}
+                            value={preset.id}
+                          >
+                            {preset.name}
+                          </option>
+                        </optgroup>
                       </select>
                     </form>
                   </div>
@@ -1372,9 +1393,14 @@ defmodule LilbotsWeb.DashboardLive do
                           name="agent[model]"
                           class="neo-input w-full bg-[#0a0a0f] rounded-none px-3 py-2 text-gray-100 font-mono text-sm cursor-pointer"
                         >
-                          <%= for model <- Lilbots.Agent.models() do %>
-                            <option value={model} selected={model == agent.model}>{model}</option>
-                          <% end %>
+                          <option
+                            :for={model <- Lilbots.Agent.models()}
+                            :key={model}
+                            value={model}
+                            selected={model == agent.model}
+                          >
+                            {model}
+                          </option>
                         </select>
                       </div>
                       <!-- Group Selector -->
@@ -1395,14 +1421,14 @@ defmodule LilbotsWeb.DashboardLive do
                             >
                               // No Group
                             </option>
-                            <%= for group <- @available_groups do %>
-                              <option
-                                value={group}
-                                selected={agent_group == group}
-                              >
-                                {group}
-                              </option>
-                            <% end %>
+                            <option
+                              :for={group <- @available_groups}
+                              :key={group}
+                              value={group}
+                              selected={agent_group == group}
+                            >
+                              {group}
+                            </option>
                           </select>
                         </form>
                         <p class="text-xs text-gray-400 mt-1 font-mono">
@@ -1452,9 +1478,12 @@ defmodule LilbotsWeb.DashboardLive do
                         COMMS LOG ({length(agent.messages)} messages)
                       </h4>
                       <div class="space-y-2 max-h-64 overflow-y-auto neo-scrollbar">
-                        <%= for {msg, idx} <- Enum.with_index(agent.messages || []) do %>
-                          <div class={"p-3 text-sm font-mono " <>
-                            if msg["role"] == "user", do: "bg-[#1a1a25] border-l-2 border-[#00ffff]", else: "bg-[#0f0f18] border-l-2 border-[#00ff88]"}>
+                        <div
+                          :for={{msg, idx} <- Enum.with_index(agent.messages || [])}
+                          :key={idx}
+                          class={"p-3 text-sm font-mono " <>
+                            if msg["role"] == "user", do: "bg-[#1a1a25] border-l-2 border-[#00ffff]", else: "bg-[#0f0f18] border-l-2 border-[#00ff88]"}
+                        >
                             <div class="flex items-center justify-between mb-1">
                               <span class={"text-xs uppercase tracking-wider " <>
                                 if msg["role"] == "user", do: "text-[#00ffff]", else: "text-[#00ff88]"}>
@@ -1473,8 +1502,7 @@ defmodule LilbotsWeb.DashboardLive do
                             <div class="text-gray-300 break-words prose prose-invert prose-sm max-w-none">
                               {Markdown.render(msg["content"])}
                             </div>
-                          </div>
-                        <% end %>
+                        </div>
                       </div>
                     </div>
                   <% end %>
@@ -1506,16 +1534,22 @@ defmodule LilbotsWeb.DashboardLive do
                         name="topology"
                         class="bg-[#0a0a0f] border border-[#2a2a35] text-xs text-gray-300 font-mono px-2 py-1 focus:border-[#ff66aa] focus:outline-none"
                       >
-                        <%= for topo <- Lilbots.Agent.topologies() do %>
-                          <option value={topo} selected={agent.connection_topology == topo}>
-                            {topo |> Atom.to_string() |> String.upcase()}
-                          </option>
-                        <% end %>
+                        <option
+                          :for={topo <- Lilbots.Agent.topologies()}
+                          :key={topo}
+                          value={topo}
+                          selected={agent.connection_topology == topo}
+                        >
+                          {topo |> Atom.to_string() |> String.upcase()}
+                        </option>
                       </select>
                     </div>
                     <div class="space-y-2 max-h-48 overflow-y-auto neo-scrollbar">
-                      <%= for other <- @agents, other.id != agent.id do %>
-                        <div class="flex items-center justify-between p-2 bg-[#0a0a0f] border border-[#2a2a35]">
+                      <div
+                        :for={other <- Enum.reject(@agents, &(&1.id == agent.id))}
+                        :key={other.id}
+                        class="flex items-center justify-between p-2 bg-[#0a0a0f] border border-[#2a2a35]"
+                      >
                           <div class="flex items-center gap-2">
                             <span class={"w-2 h-2 rounded-full " <> status_color(other.status)}>
                             </span>
@@ -1540,8 +1574,7 @@ defmodule LilbotsWeb.DashboardLive do
                               PLUG IN
                             </button>
                           <% end %>
-                        </div>
-                      <% end %>
+                      </div>
                     </div>
                     <%= if length(agent.connections) > 0 do %>
                       <div class="mt-3 text-xs font-mono text-gray-400">
@@ -1599,18 +1632,23 @@ defmodule LilbotsWeb.DashboardLive do
                     Active Groups
                   </div>
                   <div class="flex flex-wrap gap-2">
-                    <%= for group <- active_groups do %>
-                      <span class="px-2 py-1 bg-[#aa66ff]/10 text-[#aa66ff] text-xs font-mono border border-[#aa66ff]/30">
-                        {group} ({length(Fleet.agents_in_group(@fleet_config, group))})
-                      </span>
-                    <% end %>
+                    <span
+                      :for={group <- active_groups}
+                      :key={group}
+                      class="px-2 py-1 bg-[#aa66ff]/10 text-[#aa66ff] text-xs font-mono border border-[#aa66ff]/30"
+                    >
+                      {group} ({length(Fleet.agents_in_group(@fleet_config, group))})
+                    </span>
                   </div>
                 </div>
               <% end %>
               
     <!-- Group Prompt Config (expandable for active groups) -->
-              <%= for group <- active_groups do %>
-                <div class="mt-3 p-2 bg-[#0a0a0f] border border-[#2a2a35]">
+              <div
+                :for={group <- active_groups}
+                :key={group}
+                class="mt-3 p-2 bg-[#0a0a0f] border border-[#2a2a35]"
+              >
                   <div class="flex items-center justify-between mb-2">
                     <span class="text-xs font-mono text-[#aa66ff]">{group}</span>
                     <% group_config = Map.get(@fleet_config.groups, group, %{enabled: true}) %>
@@ -1634,8 +1672,7 @@ defmodule LilbotsWeb.DashboardLive do
                       class="neo-input w-full bg-[#111118] rounded-none px-2 py-1 text-gray-100 font-mono text-xs resize-none placeholder:text-gray-600"
                     ><%= Map.get(Map.get(@fleet_config.groups, group, %{}), :prompt, "") %></textarea>
                   </form>
-                </div>
-              <% end %>
+              </div>
             </div>
             
     <!-- Step Execution Panel -->
@@ -1781,7 +1818,7 @@ defmodule LilbotsWeb.DashboardLive do
             
     <!-- Agent Responses -->
             <div class="space-y-4">
-              <%= for agent <- @agents do %>
+              <div :for={agent <- @agents} :key={agent.id}>
                 <%= if result = @step_results[agent.id] do %>
                   <div class="neo-panel p-4 bg-[#0a0a0f] cascade-reveal">
                     <!-- Agent Response Header -->
@@ -1840,7 +1877,7 @@ defmodule LilbotsWeb.DashboardLive do
                     <% end %>
                   </div>
                 <% end %>
-              <% end %>
+              </div>
             </div>
           </div>
         <% end %>
@@ -2039,20 +2076,20 @@ defmodule LilbotsWeb.DashboardLive do
               
     <!-- Progress Dots -->
               <div class="flex items-center justify-center gap-2 mt-6 pt-6 border-t border-[#2a2a35]">
-                <%= for step <- @tutorial_steps do %>
-                  <button
-                    phx-click="tutorial_goto"
-                    phx-value-step={step.id}
-                    aria-label={"Go to tutorial step #{step.id}"}
-                    class={"w-3 h-3 border transition-all duration-200 " <>
-                      cond do
-                        step.id == @tutorial_step -> "bg-[#ffaa00] border-[#ffaa00] scale-125"
-                        step.id < @tutorial_step -> "bg-[#00ff88] border-[#00ff88]"
-                        true -> "bg-[#2a2a35] border-[#2a2a35] hover:border-[#ffaa00]/50"
-                      end}
-                  >
-                  </button>
-                <% end %>
+                <button
+                  :for={step <- @tutorial_steps}
+                  :key={step.id}
+                  phx-click="tutorial_goto"
+                  phx-value-step={step.id}
+                  aria-label={"Go to tutorial step #{step.id}"}
+                  class={"w-3 h-3 border transition-all duration-200 " <>
+                    cond do
+                      step.id == @tutorial_step -> "bg-[#ffaa00] border-[#ffaa00] scale-125"
+                      step.id < @tutorial_step -> "bg-[#00ff88] border-[#00ff88]"
+                      true -> "bg-[#2a2a35] border-[#2a2a35] hover:border-[#ffaa00]/50"
+                    end}
+                >
+                </button>
               </div>
             </div>
             

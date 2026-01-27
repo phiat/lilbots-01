@@ -7,6 +7,22 @@ defmodule Lilbots.Tools.Executor do
   2. Execute each tool
   3. Format results for LLM
   4. Return to LLM for final response
+
+  ## Injected Context Keys
+
+  Before executing a tool, the following keys are merged into the parsed
+  arguments map. They are prefixed with `_` to distinguish them from
+  user-supplied parameters. Keys with `nil` values are omitted.
+
+  | Key            | Source              | Description                          |
+  |----------------|---------------------|--------------------------------------|
+  | `_agent_id`    | `opts[:agent_id]`   | ID of the agent making the call      |
+  | `_session_id`  | `opts[:session_id]` | Current meta-preset session ID       |
+  | `_role_id`     | `opts[:role_id]`    | Role assigned to the agent in session |
+
+  Tool implementations access these via `Map.get(args, "_agent_id", default)`.
+  They should never be listed in a tool's JSON Schema parameters -- the LLM
+  does not know about them.
   """
 
   alias Lilbots.Tools.Registry

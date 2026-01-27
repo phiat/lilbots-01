@@ -100,7 +100,7 @@ defmodule Lilbots.CostTracker do
     Phoenix.PubSub.subscribe(Lilbots.PubSub, "agents")
 
     Logger.info("CostTracker started")
-    {:ok, %{}}
+    {:ok, %{warned_models: MapSet.new()}}
   end
 
   @impl true
@@ -119,14 +119,12 @@ defmodule Lilbots.CostTracker do
   # Streaming path -- metrics arrive with full token counts
   @impl true
   def handle_info({:agent_stream_done, agent_id, _full_text, metrics}, state) do
-    record_cost(agent_id, metrics)
-    {:noreply, state}
+    {:noreply, record_cost(agent_id, metrics, state)}
   end
 
   # Sync path -- explicit cost event broadcast from Agent
   def handle_info({:cost_event, agent_id, metrics}, state) do
-    record_cost(agent_id, metrics)
-    {:noreply, state}
+    {:noreply, record_cost(agent_id, metrics, state)}
   end
 
   # Ignore all other PubSub messages from the "agents" topic
@@ -138,18 +136,20 @@ defmodule Lilbots.CostTracker do
   # Internal helpers
   # -------------------------------------------------------------------
 
-  defp record_cost(agent_id, metrics) do
-    cost = compute_cost(metrics)
+  defp record_cost(agent_id, metrics, state) do
+    model = Map.get(metrics, :model, "unknown")
+    {cost, state} = compute_cost(model, metrics, state)
     tokens = Map.get(metrics, :total_tokens, 0)
 
     update_agent(agent_id, cost, tokens)
     update_global(agent_id, cost, tokens)
     broadcast_update()
+
+    state
   end
 
-  defp compute_cost(metrics) do
-    model = Map.get(metrics, :model, "unknown")
-    pricing = Map.get(@pricing, model, @default_pricing)
+  defp compute_cost(model, metrics, state) do
+    {pricing, state} = pricing_for_model(model, state)
 
     prompt_tokens = Map.get(metrics, :prompt_tokens, 0)
     completion_tokens = Map.get(metrics, :completion_tokens, 0)
@@ -157,7 +157,27 @@ defmodule Lilbots.CostTracker do
     input_cost = prompt_tokens / 1_000_000 * pricing.input
     output_cost = completion_tokens / 1_000_000 * pricing.output
 
-    Float.round(input_cost + output_cost, 8)
+    {Float.round(input_cost + output_cost, 8), state}
+  end
+
+  defp pricing_for_model(model, state) do
+    case Map.fetch(@pricing, model) do
+      {:ok, pricing} ->
+        {pricing, state}
+
+      :error ->
+        state = warn_unknown_model(model, state)
+        {@default_pricing, state}
+    end
+  end
+
+  defp warn_unknown_model(model, %{warned_models: warned} = state) do
+    if MapSet.member?(warned, model) do
+      state
+    else
+      Logger.warning("Unknown model pricing: #{model} — using default rates")
+      %{state | warned_models: MapSet.put(warned, model)}
+    end
   end
 
   defp update_agent(agent_id, cost, tokens) do
