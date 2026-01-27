@@ -9,6 +9,7 @@ defmodule Lilbots.Application do
   def start(_type, _args) do
     validate_groq_api_key()
     validate_anthropic_api_key()
+    validate_gemini_api_key()
     validate_brave_search_key()
 
     children =
@@ -88,6 +89,21 @@ defmodule Lilbots.Application do
       "" ->
         require Logger
         Logger.warning("ANTHROPIC_API_KEY environment variable is empty")
+
+      _key ->
+        :ok
+    end
+  end
+
+  defp validate_gemini_api_key do
+    case System.get_env("GEMINI_API_KEY") do
+      nil ->
+        require Logger
+        Logger.info("GEMINI_API_KEY not set — Gemini models will be unavailable")
+
+      "" ->
+        require Logger
+        Logger.warning("GEMINI_API_KEY environment variable is empty")
 
       _key ->
         :ok

@@ -646,7 +646,7 @@ defmodule LilbotsWeb.DashboardLive do
 
     # Check if all agents are done
     all_done =
-      length(socket.assigns.agents) > 0 and
+      socket.assigns.agents != [] and
         MapSet.size(stream_complete) >= length(socket.assigns.agents)
 
     socket =
@@ -687,7 +687,7 @@ defmodule LilbotsWeb.DashboardLive do
     buffer = Map.delete(socket.assigns.token_buffer, agent_id)
 
     all_done =
-      length(socket.assigns.agents) > 0 and
+      socket.assigns.agents != [] and
         MapSet.size(stream_complete) >= length(socket.assigns.agents)
 
     socket =

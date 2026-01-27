@@ -14,7 +14,7 @@ A multi-agent LLM orchestration platform built with Elixir and Phoenix LiveView.
 - **30 Agent Tools**: Web search (Brave), memory, calculator, dice, randomness, timers, buzzers, scoring, voting, whisper, word tracking, rhyme checking, forbidden words, codenames board, tic-tac-toe board
 - **Cost Tracking**: Real-time LLM cost display with per-model pricing, sparkline graphs, and per-agent breakdowns
 - **Fleet Configuration**: Group agents, apply shared prompts, coordinate broadcast responses
-- **16 LLM Models**: Groq (gpt-oss, llama, compound, qwen) and 9 Anthropic Claude models (Opus 4.5, Sonnet 4.5, Haiku 4.5, and more)
+- **20 LLM Models**: Groq (gpt-oss, llama, compound, qwen), 9 Anthropic Claude models, and 4 Google Gemini models (2.5 Pro, 2.5 Flash, 2.0 Flash, 2.0 Flash Lite)
 - **Platform Bridge**: Revolt chat integration for running agents in external chat channels
 - **CLI Games**: Run debates, telephone, and trivia directly from the terminal
 
@@ -93,7 +93,7 @@ Browser ──WebSocket──▶ Phoenix LiveView
         (async LLM calls)
               │
          LLM Module
-         (Groq/Anthropic SSE)
+         (Groq/Anthropic/Gemini SSE)
 ```
 
 See [docs/architecture.md](docs/architecture.md) and [docs/dashboard-architecture.md](docs/dashboard-architecture.md) for detailed diagrams.
@@ -127,8 +127,10 @@ lilbots/
 │   │   ├── fleet.ex                  # Fleet/group prompt management
 │   │   ├── llm.ex                    # LLM client with provider routing
 │   │   ├── llm/anthropic.ex          # Anthropic Messages API provider
+│   │   ├── llm/gemini.ex             # Google Gemini API provider
 │   │   ├── llm/sse_parser.ex         # SSE parser (OpenAI-compatible)
 │   │   ├── llm/sse_parser_anthropic.ex # SSE parser (Anthropic format)
+│   │   ├── llm/sse_parser_gemini.ex  # SSE parser (Gemini format)
 │   │   ├── names.ex                  # Random name generator
 │   │   ├── orchestrator.ex           # Multi-agent coordination
 │   │   ├── presets.ex                # 31 agent personality presets
@@ -148,7 +150,7 @@ lilbots/
 │       └── live/
 │           ├── dashboard_live.ex      # Main dashboard
 │           └── meta_preset_live.ex    # Meta preset session UI
-├── test/                              # 284 tests
+├── test/                              # 300 tests
 ├── e2e/                               # Playwright e2e tests
 └── docs/                              # Architecture and design docs
 ```
@@ -161,10 +163,11 @@ Copy `env.example` to `.env` and set your API keys:
 cp env.example .env
 # Edit .env with your GROQ_API_KEY (required)
 # Optionally add ANTHROPIC_API_KEY for Claude models
+# Optionally add GEMINI_API_KEY for Gemini models
 # Optionally add BRAVE_SEARCH_API_KEY for web search tool
 ```
 
-See `env.example` for all available environment variables including Anthropic, Brave Search, and Revolt bridge configuration.
+See `env.example` for all available environment variables including Anthropic, Gemini, Brave Search, and Revolt bridge configuration.
 
 ## License
 

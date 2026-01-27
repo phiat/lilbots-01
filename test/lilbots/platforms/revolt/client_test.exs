@@ -49,7 +49,7 @@ defmodule Lilbots.Platforms.Revolt.ClientTest do
 
       assert {:ok, messages} = Client.fetch_messages(@test_channel, limit: 5)
       assert is_list(messages)
-      assert length(messages) > 0
+      assert messages != []
 
       # The posted message should be in the results
       ids = Enum.map(messages, & &1["_id"])

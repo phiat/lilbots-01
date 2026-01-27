@@ -150,7 +150,7 @@ defmodule Lilbots.MetaPresets.WordGamesTest do
           String.contains?(to_string(p.id), "compose")
         end)
 
-      assert length(compose_phases) > 0
+      assert compose_phases != []
 
       # Compose phases should have parallel turn order
       Enum.each(compose_phases, fn phase ->
@@ -225,8 +225,8 @@ defmodule Lilbots.MetaPresets.WordGamesTest do
       red_clues = Enum.filter(clue_phases, &String.contains?(to_string(&1.id), "red"))
       blue_clues = Enum.filter(clue_phases, &String.contains?(to_string(&1.id), "blue"))
 
-      assert length(red_clues) > 0
-      assert length(blue_clues) > 0
+      assert red_clues != []
+      assert blue_clues != []
     end
   end
 

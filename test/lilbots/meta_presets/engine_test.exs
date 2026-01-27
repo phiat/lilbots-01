@@ -114,7 +114,7 @@ defmodule Lilbots.MetaPresets.EngineTest do
       # After intro phase (1 turn), advances to next phase, turn resets to 0
       assert updated_state.current_turn == 0
       assert updated_state.current_phase_index == phase_index(:debate, :opening)
-      assert length(updated_state.messages) > 0
+      assert updated_state.messages != []
     end
   end
 
@@ -265,7 +265,7 @@ defmodule Lilbots.MetaPresets.EngineTest do
 
       assert state.status == :completed
       assert state.ended_at != nil
-      assert length(all_results) > 0
+      assert all_results != []
 
       # Last responses should be from verdict phase
       last_results = List.last(all_results)
@@ -458,7 +458,7 @@ defmodule Lilbots.MetaPresets.EngineTest do
       {:ok, all_results} = Engine.run_to_completion(session_id)
 
       assert is_list(all_results)
-      assert length(all_results) > 0
+      assert all_results != []
 
       # Should have results from all phases
       all_phase_ids =
@@ -579,7 +579,7 @@ defmodule Lilbots.MetaPresets.EngineTest do
       {:ok, responses} = Engine.step(session_id)
 
       # Responses should exist but contain errors (since agents don't exist)
-      assert length(responses) > 0
+      assert responses != []
 
       Enum.each(responses, fn response ->
         # Each response should have an error key since the agent doesn't exist

@@ -1,0 +1,508 @@
+defmodule Lilbots.LLM.Gemini do
+  @moduledoc """
+  Google Gemini API provider.
+
+  Self-contained module for chat completions via the Gemini REST API.
+  Handles system instruction extraction, tool format translation,
+  message role mapping (`assistant` → `model`), and streaming via SSE.
+
+  Used by `Lilbots.LLM` when the model starts with `"gemini/"`.
+  """
+
+  require Logger
+
+  alias Lilbots.LLM.SSEParserGemini
+  alias Lilbots.Tools.{Executor, Registry}
+
+  @api_base "https://generativelanguage.googleapis.com/v1beta/models"
+  @provider "gemini"
+  @max_tool_rounds 10
+
+  # ── Public API ──────────────────────────────────────────────────────────
+
+  @doc """
+  Synchronous chat completion with optional tool calling loop.
+
+  Accepts the same opts as `Lilbots.LLM.chat/3`. Returns
+  `{:ok, text, metrics}` or `{:error, reason}`.
+  """
+  def chat(model, messages, opts \\ []) do
+    temperature = Keyword.get(opts, :temperature, 0.7)
+    max_tokens = Keyword.get(opts, :max_tokens, 8192)
+    tool_ids = Keyword.get(opts, :tools, [])
+    agent_id = Keyword.get(opts, :agent_id)
+    session_id = Keyword.get(opts, :session_id)
+    role_id = Keyword.get(opts, :role_id)
+
+    tool_context = [agent_id: agent_id, session_id: session_id, role_id: role_id]
+
+    {system, api_contents} = prepare_messages(messages)
+    api_model = strip_prefix(model)
+
+    body = %{
+      contents: api_contents,
+      generationConfig: %{
+        temperature: temperature,
+        maxOutputTokens: max_tokens
+      }
+    }
+
+    body = if system, do: Map.put(body, :systemInstruction, %{parts: [%{text: system}]}), else: body
+
+    body =
+      if tool_ids != [] do
+        tools = Registry.get_many(tool_ids)
+        tool_defs = to_gemini_tools(tools)
+        Logger.debug("Sending #{length(tool_defs)} tools to Gemini API")
+        Map.put(body, :tools, [%{functionDeclarations: tool_defs}])
+      else
+        body
+      end
+
+    if tool_ids != [] do
+      chat_with_tools(body, model, api_model, 0, tool_context, [])
+    else
+      execute_chat(body, model, api_model)
+    end
+  end
+
+  @doc """
+  Stream a chat completion, sending tokens to `receiver_pid` as messages.
+
+  If tools are configured, falls back to synchronous `chat/3` and sends the
+  result as a single `:llm_done` message.
+  """
+  def chat_stream(model, messages, opts, receiver_pid) do
+    ref = make_ref()
+    tool_ids = Keyword.get(opts, :tools, [])
+
+    if tool_ids != [] do
+      send(receiver_pid, {:llm_stream_start, ref})
+
+      case chat(model, messages, opts) do
+        {:ok, response, metrics} ->
+          send(receiver_pid, {:llm_token, ref, response})
+          send(receiver_pid, {:llm_done, ref, response, metrics})
+
+        {:error, reason} ->
+          send(receiver_pid, {:llm_error, ref, reason})
+      end
+
+      :ok
+    else
+      stream_without_tools(model, messages, opts, receiver_pid, ref)
+    end
+  end
+
+  # ── Streaming ───────────────────────────────────────────────────────────
+
+  defp stream_without_tools(model, messages, opts, receiver_pid, ref) do
+    temperature = Keyword.get(opts, :temperature, 0.7)
+    max_tokens = Keyword.get(opts, :max_tokens, 8192)
+
+    {system, api_contents} = prepare_messages(messages)
+    api_model = strip_prefix(model)
+
+    body = %{
+      contents: api_contents,
+      generationConfig: %{
+        temperature: temperature,
+        maxOutputTokens: max_tokens
+      }
+    }
+
+    body = if system, do: Map.put(body, :systemInstruction, %{parts: [%{text: system}]}), else: body
+
+    send(receiver_pid, {:llm_stream_start, ref})
+    start_time = System.monotonic_time(:millisecond)
+
+    # Process dictionary for SSE state (same pattern as Groq/Anthropic streaming)
+    Process.put(:sse_buffer, "")
+    Process.put(:sse_text, "")
+    Process.put(:sse_count, 0)
+    Process.put(:sse_done, false)
+    Process.put(:sse_prompt_tokens, 0)
+    Process.put(:sse_output_tokens, 0)
+
+    callback = fn {:data, chunk}, {req, resp} ->
+      sse_buffer = Process.get(:sse_buffer, "")
+      {events, new_buffer} = SSEParserGemini.parse(chunk, sse_buffer)
+      Process.put(:sse_buffer, new_buffer)
+
+      for event <- events do
+        case event do
+          {:text, text} ->
+            send(receiver_pid, {:llm_token, ref, text})
+            Process.put(:sse_text, Process.get(:sse_text, "") <> text)
+            Process.put(:sse_count, Process.get(:sse_count, 0) + 1)
+
+          {:usage, prompt_t, output_t} ->
+            Process.put(:sse_prompt_tokens, prompt_t)
+            Process.put(:sse_output_tokens, output_t)
+
+          :done ->
+            Process.put(:sse_done, true)
+            end_time = System.monotonic_time(:millisecond)
+            dur = end_time - start_time
+            prompt_t = Process.get(:sse_prompt_tokens, 0)
+            output_t = Process.get(:sse_output_tokens, 0)
+
+            metrics = %{
+              provider: @provider,
+              model: model,
+              duration_ms: dur,
+              prompt_tokens: prompt_t,
+              completion_tokens: output_t,
+              total_tokens: prompt_t + output_t,
+              tokens_per_second: tps(output_t, dur)
+            }
+
+            send(receiver_pid, {:llm_done, ref, Process.get(:sse_text, ""), metrics})
+
+          _ ->
+            :ok
+        end
+      end
+
+      {:cont, {req, resp}}
+    end
+
+    url = "#{@api_base}/#{api_model}:streamGenerateContent?alt=sse"
+
+    result =
+      Req.post(url,
+        json: body,
+        headers: headers(),
+        receive_timeout: 120_000,
+        into: callback
+      )
+
+    # Collect final state and clean up process dictionary
+    full_text = Process.delete(:sse_text) || ""
+    _token_count = Process.delete(:sse_count) || 0
+    done? = Process.delete(:sse_done) || false
+    prompt_tokens = Process.delete(:sse_prompt_tokens) || 0
+    output_tokens = Process.delete(:sse_output_tokens) || 0
+    Process.delete(:sse_buffer)
+
+    end_time = System.monotonic_time(:millisecond)
+    duration_ms = end_time - start_time
+
+    case result do
+      {:ok, %{status: 200}} ->
+        unless done? do
+          if full_text != "" do
+            metrics = %{
+              provider: @provider,
+              model: model,
+              duration_ms: duration_ms,
+              prompt_tokens: prompt_tokens,
+              completion_tokens: output_tokens,
+              total_tokens: prompt_tokens + output_tokens,
+              tokens_per_second: tps(output_tokens, duration_ms)
+            }
+
+            send(receiver_pid, {:llm_done, ref, full_text, metrics})
+          end
+        end
+
+        :ok
+
+      {:ok, %{status: status, body: resp_body}} ->
+        error_msg = extract_error(resp_body, status)
+        send(receiver_pid, {:llm_error, ref, "API error: #{error_msg}"})
+        :ok
+
+      {:error, %{reason: reason}} ->
+        send(receiver_pid, {:llm_error, ref, "Request failed: #{inspect(reason)}"})
+        :ok
+    end
+  end
+
+  # ── Tool calling loop ──────────────────────────────────────────────────
+
+  defp chat_with_tools(body, model, api_model, round, tool_context, tools_used)
+       when round < @max_tool_rounds do
+    start_time = System.monotonic_time(:millisecond)
+
+    Logger.info("=== Gemini tool call request ===")
+    Logger.info("Model: #{model}, Round: #{round}")
+
+    url = "#{@api_base}/#{api_model}:generateContent"
+
+    case Req.post(url, json: body, headers: headers(), receive_timeout: 120_000) do
+      {:ok, %{status: 200, body: response_body}} ->
+        parts = get_in(response_body, ["candidates", Access.at(0), "content", "parts"]) || []
+        fn_calls = Enum.filter(parts, &is_map(&1["functionCall"]))
+
+        if fn_calls != [] do
+          Logger.info("Gemini function calls requested: #{length(fn_calls)}")
+
+          # Track tool names
+          called = Enum.map(fn_calls, & &1["functionCall"]["name"])
+
+          # Convert Gemini function calls to executor format
+          openai_calls = Enum.map(fn_calls, &function_call_to_openai/1)
+          tool_results = Executor.execute_tool_calls(openai_calls, tool_context)
+
+          # Build function response parts
+          fn_response_parts =
+            Enum.zip(fn_calls, tool_results)
+            |> Enum.map(fn {fc, result} ->
+              content_str = result[:content] || result["content"] || ""
+
+              %{
+                "functionResponse" => %{
+                  "name" => fc["functionCall"]["name"],
+                  "response" => %{"result" => content_str}
+                }
+              }
+            end)
+
+          # Append model message (full parts) + user message with function responses
+          new_contents =
+            body.contents ++
+              [%{"role" => "model", "parts" => parts}] ++
+              [%{"role" => "user", "parts" => fn_response_parts}]
+
+          new_body = Map.put(body, :contents, new_contents)
+          chat_with_tools(new_body, model, api_model, round + 1, tool_context, tools_used ++ called)
+        else
+          # No function calls — extract text response
+          end_time = System.monotonic_time(:millisecond)
+          duration_ms = end_time - start_time
+          response = extract_text(parts)
+          usage = Map.get(response_body, "usageMetadata", %{})
+
+          prompt_t = Map.get(usage, "promptTokenCount", 0)
+          output_t = Map.get(usage, "candidatesTokenCount", 0)
+
+          metrics = %{
+            provider: @provider,
+            model: model,
+            duration_ms: duration_ms,
+            prompt_tokens: prompt_t,
+            completion_tokens: output_t,
+            total_tokens: prompt_t + output_t,
+            tokens_per_second: tps(output_t, duration_ms),
+            tool_rounds: round,
+            tools_used: Enum.frequencies(tools_used)
+          }
+
+          {:ok, response, metrics}
+        end
+
+      {:ok, %{status: status, body: response_body}} ->
+        error_msg = extract_error(response_body, status)
+        Logger.error("Gemini API error (#{status}): #{error_msg}")
+        {:error, "API error: #{error_msg}"}
+
+      {:error, %{reason: reason}} ->
+        Logger.error("Gemini API request failed: #{inspect(reason)}")
+        {:error, "Request failed: #{inspect(reason)}"}
+    end
+  end
+
+  defp chat_with_tools(_body, _model, _api_model, round, _tool_context, _tools_used) do
+    Logger.warning("Max tool rounds (#{round}) reached")
+    {:error, "Max tool calling rounds exceeded"}
+  end
+
+  # Simple chat without tools
+  defp execute_chat(body, model, api_model) do
+    start_time = System.monotonic_time(:millisecond)
+    url = "#{@api_base}/#{api_model}:generateContent"
+
+    case Req.post(url, json: body, headers: headers(), receive_timeout: 120_000) do
+      {:ok, %{status: 200, body: response_body}} ->
+        end_time = System.monotonic_time(:millisecond)
+        duration_ms = end_time - start_time
+
+        parts = get_in(response_body, ["candidates", Access.at(0), "content", "parts"]) || []
+        response = extract_text(parts)
+        usage = Map.get(response_body, "usageMetadata", %{})
+
+        prompt_t = Map.get(usage, "promptTokenCount", 0)
+        output_t = Map.get(usage, "candidatesTokenCount", 0)
+
+        metrics = %{
+          provider: @provider,
+          model: model,
+          duration_ms: duration_ms,
+          prompt_tokens: prompt_t,
+          completion_tokens: output_t,
+          total_tokens: prompt_t + output_t,
+          tokens_per_second: tps(output_t, duration_ms)
+        }
+
+        {:ok, response, metrics}
+
+      {:ok, %{status: status, body: response_body}} ->
+        error_msg = extract_error(response_body, status)
+        Logger.error("Gemini API error (#{status}): #{error_msg}")
+        {:error, "API error: #{error_msg}"}
+
+      {:error, %{reason: reason}} ->
+        Logger.error("Gemini API request failed: #{inspect(reason)}")
+        {:error, "Request failed: #{inspect(reason)}"}
+    end
+  end
+
+  # ── Message preparation ────────────────────────────────────────────────
+
+  @doc false
+  # Extract system message from messages list (Gemini requires it as top-level
+  # `systemInstruction` field), convert to Gemini content format with `parts`,
+  # and map roles (`assistant` → `model`).
+  def prepare_messages(messages) do
+    {system_msgs, other_msgs} =
+      Enum.split_with(messages, fn msg ->
+        role(msg) == "system"
+      end)
+
+    system =
+      case system_msgs do
+        [] -> nil
+        msgs -> Enum.map_join(msgs, "\n\n", &content/1)
+      end
+
+    api_contents =
+      other_msgs
+      |> Enum.map(fn msg ->
+        r = map_role(role(msg))
+        c = content(msg)
+
+        # Handle tool-role messages (Groq-format tool results)
+        if role(msg) == "tool" do
+          tool_call_id = msg[:tool_call_id] || msg["tool_call_id"] || "unknown"
+
+          %{
+            "role" => "user",
+            "parts" => [
+              %{
+                "functionResponse" => %{
+                  "name" => tool_call_id,
+                  "response" => %{"result" => c}
+                }
+              }
+            ]
+          }
+        else
+          %{"role" => r, "parts" => [%{"text" => to_string(c)}]}
+        end
+      end)
+      |> enforce_alternating()
+
+    {system, api_contents}
+  end
+
+  # Merge consecutive messages with the same role to satisfy Gemini's
+  # alternating user/model requirement.
+  defp enforce_alternating(messages) do
+    messages
+    |> Enum.chunk_while(
+      nil,
+      fn msg, acc ->
+        cond do
+          acc == nil ->
+            {:cont, msg}
+
+          acc["role"] == msg["role"] ->
+            {:cont, merge_messages(acc, msg)}
+
+          true ->
+            {:cont, acc, msg}
+        end
+      end,
+      fn
+        nil -> {:cont, []}
+        acc -> {:cont, acc, nil}
+      end
+    )
+  end
+
+  defp merge_messages(a, b) do
+    %{"role" => a["role"], "parts" => (a["parts"] || []) ++ (b["parts"] || [])}
+  end
+
+  # ── Tool format translation ────────────────────────────────────────────
+
+  @doc false
+  # Convert internal Tool structs to Gemini function declarations.
+  # Gemini uses `functionDeclarations` inside a `tools` array.
+  def to_gemini_tools(tools) do
+    Enum.map(tools, fn tool ->
+      %{
+        name: to_string(tool.id),
+        description: tool.description,
+        parameters: tool.parameters
+      }
+    end)
+  end
+
+  @doc false
+  # Convert a Gemini functionCall part to OpenAI-format call for the executor.
+  def function_call_to_openai(part) do
+    fc = part["functionCall"]
+
+    %{
+      "id" => "gemini_call_#{:rand.uniform(100_000)}",
+      "function" => %{
+        "name" => fc["name"],
+        "arguments" => Jason.encode!(fc["args"] || %{})
+      }
+    }
+  end
+
+  # ── Helpers ─────────────────────────────────────────────────────────────
+
+  defp strip_prefix("gemini/" <> model), do: model
+  defp strip_prefix(model), do: model
+
+  # Map standard roles to Gemini roles
+  defp map_role("assistant"), do: "model"
+  defp map_role(role), do: role
+
+  # Extract text from Gemini content parts
+  defp extract_text(parts) when is_list(parts) do
+    parts
+    |> Enum.filter(&is_binary(&1["text"]))
+    |> Enum.map_join("", & &1["text"])
+  end
+
+  defp extract_text(_), do: ""
+
+  defp extract_error(resp_body, status) when is_map(resp_body) do
+    get_in(resp_body, ["error", "message"]) || "HTTP #{status}"
+  end
+
+  defp extract_error(_, status), do: "HTTP #{status}"
+
+  # Access role from either atom-keyed or string-keyed maps
+  defp role(%{role: r}), do: to_string(r)
+  defp role(%{"role" => r}), do: to_string(r)
+  defp role(_), do: "user"
+
+  # Access content from either atom-keyed or string-keyed maps
+  defp content(%{content: c}), do: c
+  defp content(%{"content" => c}), do: c
+  defp content(_), do: ""
+
+  defp headers do
+    [
+      {"x-goog-api-key", api_key()},
+      {"content-type", "application/json"}
+    ]
+  end
+
+  defp api_key do
+    System.get_env("GEMINI_API_KEY") ||
+      raise "GEMINI_API_KEY environment variable not set"
+  end
+
+  defp tps(tokens, duration_ms) when duration_ms > 0 do
+    Float.round(tokens / (duration_ms / 1000), 1)
+  end
+
+  defp tps(_, _), do: 0.0
+end

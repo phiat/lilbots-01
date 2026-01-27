@@ -31,8 +31,9 @@ make trivia        # Run CLI trivia game
 
 - `lib/lilbots/agent.ex` - Agent GenServer
 - `lib/lilbots/agent_supervisor.ex` - DynamicSupervisor for agents
-- `lib/lilbots/llm.ex` - LLM client with provider routing (Groq/Anthropic)
+- `lib/lilbots/llm.ex` - LLM client with provider routing (Groq/Anthropic/Gemini)
 - `lib/lilbots/llm/anthropic.ex` - Anthropic Messages API provider
+- `lib/lilbots/llm/gemini.ex` - Google Gemini API provider
 - `lib/lilbots/tools/web_search.ex` - Brave Search API integration
 - `lib/lilbots/tools/executor.ex` - Tool execution with result logging
 - `lib/lilbots_web/live/dashboard_live.ex` - Main LiveView UI
@@ -48,5 +49,6 @@ make trivia        # Run CLI trivia game
 - Dynamic date context injected into all system prompts at chat time
 - `.env` file auto-loaded via dotenvy (no need to source manually)
 - `ANTHROPIC_API_KEY` enables Claude models (optional, warning-only if missing)
+- `GEMINI_API_KEY` enables Gemini models (optional, warning-only if missing)
 - `BRAVE_SEARCH_API_KEY` enables web_search tool (optional, 1 req/sec rate limit)
 - Chat logs stored in `priv/logs/chats/`

@@ -67,7 +67,12 @@ defmodule Lilbots.Agent do
     "anthropic/claude-sonnet-4-20250514" => %{tools: true, desc: "Sonnet 4"},
     "anthropic/claude-3-7-sonnet-20250219" => %{tools: true, desc: "Sonnet 3.7"},
     "anthropic/claude-3-5-haiku-20241022" => %{tools: true, desc: "Haiku 3.5"},
-    "anthropic/claude-3-haiku-20240307" => %{tools: true, desc: "Haiku 3"}
+    "anthropic/claude-3-haiku-20240307" => %{tools: true, desc: "Haiku 3"},
+    # Google Gemini models
+    "gemini/gemini-2.5-pro" => %{tools: true, desc: "Gemini 2.5 Pro"},
+    "gemini/gemini-2.5-flash" => %{tools: true, desc: "Gemini 2.5 Flash"},
+    "gemini/gemini-2.0-flash" => %{tools: true, desc: "Gemini 2.0 Flash"},
+    "gemini/gemini-2.0-flash-lite" => %{tools: true, desc: "Gemini 2.0 Flash Lite"}
   }
 
   # Model list for UI (order matters - default first)
@@ -88,7 +93,12 @@ defmodule Lilbots.Agent do
     "anthropic/claude-sonnet-4-20250514",
     "anthropic/claude-3-7-sonnet-20250219",
     "anthropic/claude-3-5-haiku-20241022",
-    "anthropic/claude-3-haiku-20240307"
+    "anthropic/claude-3-haiku-20240307",
+    # Google Gemini (newest first)
+    "gemini/gemini-2.5-pro",
+    "gemini/gemini-2.5-flash",
+    "gemini/gemini-2.0-flash",
+    "gemini/gemini-2.0-flash-lite"
   ]
 
   def models, do: @models

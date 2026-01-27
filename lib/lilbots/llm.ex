@@ -43,10 +43,15 @@ defmodule Lilbots.LLM do
   """
   @impl true
   def chat(model, messages, opts \\ []) do
-    if String.starts_with?(model, "anthropic/") do
-      Lilbots.LLM.Anthropic.chat(model, messages, opts)
-    else
-      chat_groq(model, messages, opts)
+    cond do
+      String.starts_with?(model, "anthropic/") ->
+        Lilbots.LLM.Anthropic.chat(model, messages, opts)
+
+      String.starts_with?(model, "gemini/") ->
+        Lilbots.LLM.Gemini.chat(model, messages, opts)
+
+      true ->
+        chat_groq(model, messages, opts)
     end
   end
 
@@ -108,10 +113,15 @@ defmodule Lilbots.LLM do
   """
   @impl true
   def chat_stream(model, messages, opts, receiver_pid) do
-    if String.starts_with?(model, "anthropic/") do
-      Lilbots.LLM.Anthropic.chat_stream(model, messages, opts, receiver_pid)
-    else
-      chat_stream_groq(model, messages, opts, receiver_pid)
+    cond do
+      String.starts_with?(model, "anthropic/") ->
+        Lilbots.LLM.Anthropic.chat_stream(model, messages, opts, receiver_pid)
+
+      String.starts_with?(model, "gemini/") ->
+        Lilbots.LLM.Gemini.chat_stream(model, messages, opts, receiver_pid)
+
+      true ->
+        chat_stream_groq(model, messages, opts, receiver_pid)
     end
   end
 
