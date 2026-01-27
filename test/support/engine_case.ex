@@ -20,14 +20,8 @@ defmodule Lilbots.EngineCase do
   end
 
   setup tags do
-    # Start MockLLM if not already started
-    case MockLLM.start_link() do
-      {:ok, _pid} -> :ok
-      {:error, {:already_started, _pid}} -> :ok
-    end
-
-    # Reset mock state before each test
-    MockLLM.reset()
+    # Start or restart MockLLM — handles stale linked process from previous test
+    start_or_restart_mock_llm()
 
     # Clean up any existing agents before and after test
     cleanup_agents()
@@ -243,6 +237,27 @@ defmodule Lilbots.EngineCase do
 
   def validate_messages_structure(messages) do
     raise "Messages must be a list, got: #{inspect(messages)}"
+  end
+
+  # MockLLM uses Agent.start_link which links to the calling test process.
+  # When a test exits, the linked MockLLM dies. The next test's setup may see
+  # {:already_started, old_pid} before the old process fully exits, then
+  # reset() fails because the process is dead. This handles that race.
+  defp start_or_restart_mock_llm do
+    case MockLLM.start_link() do
+      {:ok, _pid} ->
+        :ok
+
+      {:error, {:already_started, _}} ->
+        try do
+          MockLLM.reset()
+        catch
+          :exit, _ ->
+            Process.sleep(10)
+            {:ok, _} = MockLLM.start_link()
+            :ok
+        end
+    end
   end
 
   defp cleanup_agents do
