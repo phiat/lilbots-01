@@ -1,0 +1,219 @@
+defmodule LilbotsWeb.Components.AgentCard do
+  @moduledoc """
+  Function component for rendering an agent card in the dashboard grid.
+  """
+  use Phoenix.Component
+
+  alias LilbotsWeb.Helpers.Markdown
+
+  # ── Attributes ────────────────────────────────────────────────────────
+
+  attr :agent, :map, required: true
+  attr :selected, :boolean, default: false
+  attr :stepping, :boolean, default: false
+  attr :step_result, :any, default: nil
+  attr :stream_text, :any, default: nil
+  attr :agent_tools, :map, default: nil
+  attr :expanded, :boolean, default: false
+  attr :group, :string, default: nil
+
+  # ── Render ────────────────────────────────────────────────────────────
+
+  def agent_card(assigns) do
+    ~H"""
+    <div
+      class={"neo-panel p-4 transition-all duration-300 agent-card-enter relative " <>
+      if(@selected, do: "neo-panel-selected", else: "hover:border-[#00ffff]/50") <>
+      " " <> status_glow(@agent.status) <>
+      if(@stepping, do: " animate-pulse border-[#ffaa00]/50", else: "")}
+      data-agent-id={@agent.id}
+    >
+      <!-- Processing / Streaming Overlay -->
+      <%= if @stepping do %>
+        <div class="absolute top-2 right-12 flex items-center gap-2">
+          <span class="tech-spinner"></span>
+          <% agent_streaming? = !@step_result and is_binary(@stream_text) and @stream_text != "" %>
+          <span class={"text-[10px] font-mono " <>
+          if(agent_streaming?,
+            do: "text-[#00ffff]",
+            else: "text-[#ffaa00]")}>
+            {if agent_streaming?,
+                do: "STREAMING",
+                else: "PROCESSING"}
+          </span>
+        </div>
+      <% end %>
+      <!-- Card Header -->
+      <div class="flex justify-between items-start mb-3">
+        <div
+          class="flex-1 min-w-0 cursor-pointer"
+          phx-click="select_agent"
+          phx-value-id={@agent.id}
+        >
+          <div class="flex items-center gap-2 mb-1">
+            <h3 class="font-bold text-lg text-gray-100 truncate">{@agent.name}</h3>
+            <span class={"status-indicator w-2 h-2 rounded-full " <> status_color(@agent.status)}>
+            </span>
+            <!-- Connection Port (wire attachment point) -->
+            <span class={"connection-port w-3 h-3 rounded-full border-2 transition-colors " <>
+            if(length(@agent.connections) > 0,
+              do: "bg-[#ff66aa]/30 border-[#ff66aa]",
+              else: "bg-transparent border-gray-600")}>
+            </span>
+            <!-- Group Badge -->
+            <%= if @group do %>
+              <span class="px-1.5 py-0.5 bg-[#aa66ff]/20 text-[#aa66ff] text-xs font-mono border border-[#aa66ff]/30">
+                {@group}
+              </span>
+            <% end %>
+          </div>
+          <p class="text-xs font-mono text-[#00ffff]/70 truncate">{@agent.model}</p>
+        </div>
+        <button
+          phx-click="remove_agent"
+          phx-value-id={@agent.id}
+          aria-label={"Remove agent #{@agent.name}"}
+          class="w-8 h-8 flex items-center justify-center text-gray-600 hover:text-[#ff4444] hover:bg-[#ff4444]/10 border border-transparent hover:border-[#ff4444] transition-all touch-target"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="square" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Technical Details -->
+      <div class="mb-3 p-2 bg-[#0a0a0f] border border-[#2a2a35]">
+        <div class="grid grid-cols-2 gap-2 text-xs font-mono">
+          <div>
+            <span class="text-gray-400">ID:</span>
+            <span class="text-gray-400 ml-1">{truncate_id(@agent.id)}</span>
+          </div>
+          <div>
+            <span class="text-gray-400">STATUS:</span>
+            <span class={"ml-1 " <>
+            case @agent.status do
+              :idle -> "text-[#00ff88]"
+              :thinking -> "text-[#ffaa00]"
+              :responding -> "text-[#00ffff]"
+              :error -> "text-[#ff4444]"
+              _ -> "text-gray-500"
+            end}>
+              {status_label(@agent.status)}
+            </span>
+          </div>
+          <div>
+            <span class="text-gray-400">TEMP:</span>
+            <span class="text-gray-400 ml-1">{@agent.temperature}</span>
+          </div>
+          <div>
+            <span class="text-gray-400">MSGS:</span>
+            <span class="text-gray-400 ml-1">{length(@agent.messages || [])}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Last Response Preview / Streaming Output -->
+      <div class="min-h-[60px]">
+        <%= if is_binary(@stream_text) and @stream_text != "" and !@step_result do %>
+          <!-- Streaming in progress -->
+          <div
+            id={"stream-#{@agent.id}"}
+            phx-hook="AutoScroll"
+            class="text-sm text-gray-300 max-h-32 overflow-y-auto neo-scrollbar"
+          >
+            <span class="text-[#00ffff] font-mono text-xs">&gt;</span>
+            <span class="whitespace-pre-wrap">{@stream_text}</span>
+            <span class="inline-block w-2 h-4 bg-[#00ffff] ml-0.5 animate-pulse"></span>
+          </div>
+        <% else %>
+          <%= unless @agent.last_response || @step_result do %>
+            <div class="text-sm text-gray-400 italic font-mono">
+              // Awaiting input...
+            </div>
+          <% end %>
+        <% end %>
+      </div>
+
+      <!-- Tool Usage Badges -->
+      <%= if @agent_tools && map_size(@agent_tools) > 0 do %>
+        <div class="flex flex-wrap gap-1.5 mt-2">
+          <span
+            :for={{tool_name, count} <- Enum.sort_by(@agent_tools, fn {_, c} -> -c end)}
+            :key={tool_name}
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#1a1a2e] border border-[#ff88ff]/30 text-[#ff88ff]"
+          >
+              <span class="opacity-60">fn</span>
+              {tool_name}
+              <%= if count > 1 do %>
+                <span class="text-[#ff88ff]/60">&times;{count}</span>
+              <% end %>
+          </span>
+        </div>
+      <% end %>
+
+      <!-- Step Result -->
+      <%= if @step_result do %>
+        <div class="mt-3 bg-[#0a0a0f] border-l-2 cascade-reveal">
+          <%= case @step_result do %>
+            <% {:ok, resp} -> %>
+              <div class="border-[#00ff88]">
+                <button
+                  phx-click="toggle_output"
+                  phx-value-id={@agent.id}
+                  class="w-full p-3 text-left hover:bg-[#111118] transition-colors"
+                >
+                  <div class="flex items-center justify-between">
+                    <div class="text-xs font-mono text-[#00ff88]">
+                      <span class={"transform inline-block transition-transform " <> if @expanded, do: "rotate-90", else: ""}>
+                        ▶
+                      </span>
+                      OUTPUT
+                    </div>
+                    <span class="text-[10px] text-gray-400 font-mono">
+                      {String.length(resp)} chars
+                    </span>
+                  </div>
+                </button>
+                <div class={"px-3 pb-3 text-sm text-gray-300 prose prose-invert prose-sm max-w-none " <> if @expanded, do: "max-h-[500px] overflow-y-auto", else: "max-h-24 overflow-hidden"}>
+                  <%= if @expanded do %>
+                    {Markdown.render(resp)}
+                  <% else %>
+                    {Markdown.render_truncated(resp, 400)}
+                  <% end %>
+                </div>
+              </div>
+            <% {:error, err} -> %>
+              <div class="border-[#ff4444] p-3">
+                <div class="text-xs font-mono text-[#ff4444] mb-1">ERROR:</div>
+                <span class="text-sm text-[#ff4444]">{inspect(err)}</span>
+              </div>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+    """
+  end
+
+  # ── Helpers ───────────────────────────────────────────────────────────
+
+  defp status_color(:idle), do: "bg-[#00ff88]"
+  defp status_color(:thinking), do: "bg-[#ffaa00] led-blink"
+  defp status_color(:responding), do: "bg-[#00ffff]"
+  defp status_color(:error), do: "bg-[#ff4444]"
+  defp status_color(_), do: "bg-gray-500"
+
+  defp status_glow(:idle), do: "glow-pulse-green"
+  defp status_glow(:thinking), do: "glow-pulse-amber"
+  defp status_glow(:responding), do: "glow-pulse-cyan"
+  defp status_glow(:error), do: "glow-pulse-red"
+  defp status_glow(_), do: ""
+
+  defp status_label(:idle), do: "IDLE"
+  defp status_label(:thinking), do: "PROCESSING"
+  defp status_label(:responding), do: "TRANSMITTING"
+  defp status_label(:error), do: "ERROR"
+  defp status_label(_), do: "UNKNOWN"
+
+  defp truncate_id(id) when is_binary(id), do: String.slice(id, 0..7)
+  defp truncate_id(_), do: "--------"
+end

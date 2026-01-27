@@ -3,7 +3,11 @@ defmodule LilbotsWeb.DashboardLive do
 
   alias Lilbots.{Agent, AgentSupervisor, CostTracker, Fleet, Presets}
   alias LilbotsWeb.Helpers.Markdown
+  import LilbotsWeb.Components.AgentCard
+  import LilbotsWeb.Components.AgentConfigPanel
   import LilbotsWeb.Components.CostDisplay
+  import LilbotsWeb.Components.NewAgentModal
+  import LilbotsWeb.Components.TutorialModal
   import LilbotsWeb.Components.Wire
 
   @max_agents 10
@@ -722,23 +726,6 @@ defmodule LilbotsWeb.DashboardLive do
     ArgumentError -> nil
   end
 
-  defp status_color(:idle), do: "bg-[#00ff88]"
-  defp status_color(:thinking), do: "bg-[#ffaa00] led-blink"
-  defp status_color(:responding), do: "bg-[#00ffff]"
-  defp status_color(:error), do: "bg-[#ff4444]"
-  defp status_color(_), do: "bg-gray-500"
-
-  defp status_glow(:idle), do: "glow-pulse-green"
-  defp status_glow(:thinking), do: "glow-pulse-amber"
-  defp status_glow(:responding), do: "glow-pulse-cyan"
-  defp status_glow(:error), do: "glow-pulse-red"
-  defp status_glow(_), do: ""
-
-  defp status_label(:idle), do: "IDLE"
-  defp status_label(:thinking), do: "PROCESSING"
-  defp status_label(:responding), do: "TRANSMITTING"
-  defp status_label(:error), do: "ERROR"
-  defp status_label(_), do: "UNKNOWN"
 
   defp truncate_id(id) when is_binary(id) do
     String.slice(id, 0..7)
