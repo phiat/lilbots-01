@@ -5,7 +5,7 @@ defmodule Lilbots.Application do
 
   use Application
 
-  alias Lilbots.Tools.{CodenamesBoard, ForbiddenWords, Memory, Score, TicTacToeBoard, Timer, WordTracker}
+  alias Lilbots.Tools.{ForbiddenWords, Memory, Timer}
 
   @impl true
   def start(_type, _args) do
@@ -23,6 +23,8 @@ defmodule Lilbots.Application do
         {Registry, keys: :unique, name: Lilbots.AgentRegistry},
         # MetaPreset session registry
         {Registry, keys: :unique, name: Lilbots.MetaPresetRegistry},
+        # ETS table owner for tool modules (must start before agents)
+        {Lilbots.Tools.TableOwner, []},
         # Task supervisor for agent async work (prevents orphaned tasks)
         {Task.Supervisor, name: Lilbots.TaskSupervisor},
         # Dynamic supervisor for agents
@@ -38,14 +40,10 @@ defmodule Lilbots.Application do
     opts = [strategy: :one_for_one, name: Lilbots.Supervisor]
     result = Supervisor.start_link(children, opts)
 
-    # Initialize ETS tables for tool use
+    # Initialize ETS tables for tools not managed by TableOwner
     Memory.init()
     Timer.init()
-    Score.init()
     ForbiddenWords.init()
-    WordTracker.init()
-    CodenamesBoard.init()
-    TicTacToeBoard.init()
 
     # Spawn 4 default agents on startup
     spawn_default_agents()

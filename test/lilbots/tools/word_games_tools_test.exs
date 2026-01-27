@@ -87,7 +87,6 @@ defmodule Lilbots.Tools.WordGamesToolsTest do
 
   describe "WordTracker tool" do
     setup do
-      WordTracker.init()
       session_id = "chain_test_#{:rand.uniform(10000)}"
       WordTracker.clear_session(session_id)
       {:ok, session_id: session_id}
@@ -250,7 +249,6 @@ defmodule Lilbots.Tools.WordGamesToolsTest do
 
   describe "CodenamesBoard tool" do
     setup do
-      CodenamesBoard.init()
       session_id = "codenames_test_#{:rand.uniform(10000)}"
       CodenamesBoard.clear_session(session_id)
       {:ok, session_id: session_id}
@@ -388,7 +386,6 @@ defmodule Lilbots.Tools.WordGamesToolsTest do
 
   describe "TicTacToeBoard tool" do
     setup do
-      TicTacToeBoard.init()
       session_id = "ttt_test_#{:rand.uniform(10000)}"
       TicTacToeBoard.clear_session(session_id)
       {:ok, session_id: session_id}

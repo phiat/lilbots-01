@@ -39,7 +39,6 @@ defmodule Mix.Tasks.Trivia do
     log(log_file, "")
 
     # Reset game state
-    Score.init()
     Timer.init()
     Score.reset_game("trivia")
 

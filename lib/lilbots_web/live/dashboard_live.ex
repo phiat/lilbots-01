@@ -11,6 +11,7 @@ defmodule LilbotsWeb.DashboardLive do
   import LilbotsWeb.Components.Wire
 
   @max_agents 10
+  @max_token_buffer 10_000
   @build_timestamp NaiveDateTime.utc_now()
                    |> NaiveDateTime.truncate(:second)
                    |> NaiveDateTime.to_string()
@@ -591,6 +592,7 @@ defmodule LilbotsWeb.DashboardLive do
   def handle_info({:agent_token, agent_id, token}, socket) do
     # Buffer tokens instead of re-rendering per token
     token_buffer = Map.update(socket.assigns.token_buffer, agent_id, token, &(&1 <> token))
+    new_buffer = Map.get(token_buffer, agent_id, "")
 
     # Schedule a flush if one isn't already pending
     socket =
@@ -599,6 +601,15 @@ defmodule LilbotsWeb.DashboardLive do
       else
         Process.send_after(self(), :flush_tokens, 50)
         assign(socket, token_buffer: token_buffer, flush_pending: true)
+      end
+
+    # If buffer exceeds max, force an immediate flush
+    socket =
+      if byte_size(new_buffer) > @max_token_buffer do
+        send(self(), :flush_tokens)
+        socket
+      else
+        socket
       end
 
     {:noreply, socket}

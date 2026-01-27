@@ -283,7 +283,6 @@ defmodule Lilbots.Tools.ToolsTest do
 
   describe "Score tools" do
     setup do
-      Score.init()
       game_id = "score_test_#{:rand.uniform(10000)}"
       {:ok, game_id: game_id}
     end
@@ -374,7 +373,6 @@ defmodule Lilbots.Tools.ToolsTest do
 
   describe "Vote tools" do
     setup do
-      Vote.init()
       session_id = "vote_test_#{:rand.uniform(10000)}"
       {:ok, session_id: session_id}
     end

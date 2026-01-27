@@ -27,17 +27,6 @@ defmodule Lilbots.Tools.CodenamesBoard do
   end
 
   @doc """
-  Initialize the ETS table for Codenames boards.
-  """
-  def init do
-    if :ets.whereis(@table) == :undefined do
-      :ets.new(@table, [:named_table, :public, :set])
-    end
-
-    :ok
-  end
-
-  @doc """
   Returns the generate_board tool definition.
   """
   def generate_definition do
@@ -103,7 +92,6 @@ defmodule Lilbots.Tools.CodenamesBoard do
   end
 
   def execute_generate(args) do
-    init()
 
     session_id = Map.get(args, "_session_id", "default")
     key = {session_id, :board}
@@ -165,7 +153,6 @@ defmodule Lilbots.Tools.CodenamesBoard do
   end
 
   def execute_reveal(%{"word" => word} = args) when is_binary(word) do
-    init()
 
     session_id = Map.get(args, "_session_id", "default")
     key = {session_id, :board}
@@ -260,7 +247,6 @@ defmodule Lilbots.Tools.CodenamesBoard do
 
   def execute_view(%{"view_type" => view_type} = args)
       when view_type in ["spymaster", "guesser"] do
-    init()
 
     session_id = Map.get(args, "_session_id", "default")
     key = {session_id, :board}
@@ -327,7 +313,6 @@ defmodule Lilbots.Tools.CodenamesBoard do
   Get the current board state for a session.
   """
   def get_board(session_id) do
-    init()
 
     key = {session_id, :board}
 
@@ -341,7 +326,6 @@ defmodule Lilbots.Tools.CodenamesBoard do
   Clear board for a session.
   """
   def clear_session(session_id) do
-    init()
 
     key = {session_id, :board}
     :ets.delete(@table, key)

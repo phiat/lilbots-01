@@ -23,14 +23,6 @@ defmodule Lilbots.Tools.TicTacToeBoard do
     [2, 4, 6]
   ]
 
-  def init do
-    if :ets.whereis(@table) == :undefined do
-      :ets.new(@table, [:named_table, :public, :set])
-    end
-
-    :ok
-  end
-
   def generate_definition do
     Tool.new(%{
       id: :generate_ttt_board,
@@ -81,7 +73,6 @@ defmodule Lilbots.Tools.TicTacToeBoard do
   end
 
   def execute_generate(args) do
-    init()
 
     session_id = Map.get(args, "_session_id", "default")
     key = {session_id, :ttt}
@@ -101,7 +92,6 @@ defmodule Lilbots.Tools.TicTacToeBoard do
   end
 
   def execute_move(%{"position" => pos} = args) when is_integer(pos) do
-    init()
 
     session_id = Map.get(args, "_session_id", "default")
     key = {session_id, :ttt}
@@ -125,7 +115,6 @@ defmodule Lilbots.Tools.TicTacToeBoard do
   def execute_move(_), do: {:error, "Missing required parameter: position (1-9)"}
 
   def execute_view(args) do
-    init()
 
     session_id = Map.get(args, "_session_id", "default")
     key = {session_id, :ttt}
@@ -240,7 +229,6 @@ defmodule Lilbots.Tools.TicTacToeBoard do
   defp status_message(_), do: ""
 
   def get_board(session_id) do
-    init()
 
     key = {session_id, :ttt}
 
@@ -251,7 +239,6 @@ defmodule Lilbots.Tools.TicTacToeBoard do
   end
 
   def clear_session(session_id) do
-    init()
 
     key = {session_id, :ttt}
     :ets.delete(@table, key)

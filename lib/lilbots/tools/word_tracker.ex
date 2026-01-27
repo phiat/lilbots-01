@@ -9,17 +9,6 @@ defmodule Lilbots.Tools.WordTracker do
   @table :lilbots_word_tracker
 
   @doc """
-  Initialize the ETS table for word tracking.
-  """
-  def init do
-    if :ets.whereis(@table) == :undefined do
-      :ets.new(@table, [:named_table, :public, :set])
-    end
-
-    :ok
-  end
-
-  @doc """
   Returns the track_word tool definition.
   Used by players to add a word to the chain.
   """
@@ -62,7 +51,6 @@ defmodule Lilbots.Tools.WordTracker do
   end
 
   def execute_add(%{"word" => word} = args) when is_binary(word) do
-    init()
 
     session_id = Map.get(args, "_session_id", "default")
     player = Map.get(args, "_agent_id", "unknown")
@@ -126,7 +114,6 @@ defmodule Lilbots.Tools.WordTracker do
   end
 
   def execute_list(args) do
-    init()
 
     session_id = Map.get(args, "_session_id", "default")
     key = {session_id, :words}
@@ -159,7 +146,6 @@ defmodule Lilbots.Tools.WordTracker do
   Get the last word in the chain for a session.
   """
   def get_last_word(session_id) do
-    init()
 
     key = {session_id, :words}
 
@@ -177,7 +163,6 @@ defmodule Lilbots.Tools.WordTracker do
   Get the chain length for a session.
   """
   def chain_length(session_id) do
-    init()
 
     key = {session_id, :words}
 
@@ -191,7 +176,6 @@ defmodule Lilbots.Tools.WordTracker do
   Clear words for a session.
   """
   def clear_session(session_id) do
-    init()
 
     key = {session_id, :words}
     :ets.delete(@table, key)

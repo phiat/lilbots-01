@@ -9,17 +9,6 @@ defmodule Lilbots.Tools.Score do
   @table :lilbots_scores
 
   @doc """
-  Initialize the scores ETS table.
-  """
-  def init do
-    if :ets.whereis(@table) == :undefined do
-      :ets.new(@table, [:named_table, :public, :set])
-    end
-
-    :ok
-  end
-
-  @doc """
   Returns the add_score tool definition.
   """
   def add_definition do
@@ -100,8 +89,6 @@ defmodule Lilbots.Tools.Score do
 
   def execute_add(%{"player" => player, "points" => points} = args)
       when is_binary(player) and is_integer(points) do
-    init()
-
     game_id = Map.get(args, "game_id", "default")
     key = {game_id, player}
 
@@ -127,8 +114,6 @@ defmodule Lilbots.Tools.Score do
   def execute_add(_), do: {:error, "Missing required parameters: player, points"}
 
   def execute_get(%{"player" => player} = args) when is_binary(player) do
-    init()
-
     game_id = Map.get(args, "game_id", "default")
     key = {game_id, player}
 
@@ -141,8 +126,6 @@ defmodule Lilbots.Tools.Score do
   def execute_get(_), do: {:error, "Missing required parameter: player"}
 
   def execute_leaderboard(args) do
-    init()
-
     game_id = Map.get(args, "game_id", "default")
 
     # Get all scores for this game
@@ -170,8 +153,6 @@ defmodule Lilbots.Tools.Score do
   Reset all scores for a game.
   """
   def reset_game(game_id \\ "default") do
-    init()
-
     :ets.tab2list(@table)
     |> Enum.filter(fn {{gid, _}, _} -> gid == game_id end)
     |> Enum.each(fn {key, _} -> :ets.delete(@table, key) end)
@@ -183,7 +164,6 @@ defmodule Lilbots.Tools.Score do
   Clear all scores.
   """
   def clear_all do
-    init()
     :ets.delete_all_objects(@table)
     :ok
   end

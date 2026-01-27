@@ -11,17 +11,6 @@ defmodule Lilbots.Tools.Vote do
   @table :lilbots_votes
 
   @doc """
-  Initialize the ETS table for votes.
-  """
-  def init do
-    if :ets.whereis(@table) == :undefined do
-      :ets.new(@table, [:named_table, :public, :set])
-    end
-
-    :ok
-  end
-
-  @doc """
   Tool definition for creating a poll.
   """
   def create_definition do
@@ -109,7 +98,6 @@ defmodule Lilbots.Tools.Vote do
   """
   def execute_create(%{"question" => question, "options" => options} = args)
       when is_list(options) and length(options) >= 2 do
-    init()
 
     session_id = Map.get(args, "_session_id", "default")
     poll_id = generate_poll_id()
@@ -153,7 +141,6 @@ defmodule Lilbots.Tools.Vote do
   Execute cast vote - records a vote for a poll.
   """
   def execute_vote(%{"poll_id" => poll_id, "choice" => choice} = args) do
-    init()
 
     session_id = Map.get(args, "_session_id", "default")
     voter_id = Map.get(args, "_agent_id") || Map.get(args, "_role_id", "anonymous")
@@ -193,7 +180,6 @@ defmodule Lilbots.Tools.Vote do
   Execute get results - returns current poll results.
   """
   def execute_results(%{"poll_id" => poll_id} = args) do
-    init()
 
     session_id = Map.get(args, "_session_id", "default")
     full_id = {session_id, poll_id}
@@ -212,7 +198,6 @@ defmodule Lilbots.Tools.Vote do
   Close a poll to prevent further voting.
   """
   def close_poll(session_id \\ "default", poll_id) do
-    init()
     full_id = {session_id, poll_id}
 
     case :ets.lookup(@table, full_id) do
@@ -230,7 +215,6 @@ defmodule Lilbots.Tools.Vote do
   Clear all polls for a session.
   """
   def clear_session(session_id) do
-    init()
 
     :ets.tab2list(@table)
     |> Enum.filter(fn {{sid, _}, _} -> sid == session_id end)
@@ -243,7 +227,6 @@ defmodule Lilbots.Tools.Vote do
   Clear all polls (for testing).
   """
   def clear_all do
-    init()
     :ets.delete_all_objects(@table)
     :ok
   end
