@@ -23,15 +23,26 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
         <h2 class="text-sm font-mono text-[#00ffff] uppercase tracking-wider flex items-center gap-2">
           <span class="w-2 h-2 bg-[#00ffff]"></span> UNIT CONFIG
         </h2>
-        <button
-          phx-click="deselect_agent"
-          aria-label="Close agent configuration panel"
-          class="w-6 h-6 flex items-center justify-center text-gray-500 hover:text-white transition-colors"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="square" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            phx-click="apply_to_all"
+            phx-value-field="all"
+            title="Apply all config to every agent"
+            class="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider text-[#ffaa00] border border-[#ffaa00]/30 hover:bg-[#ffaa00]/10 transition-colors"
+          >
+            apply all &gt;&gt;
+          </button>
+          <button
+            phx-click="deselect_agent"
+            aria-label="Close agent configuration panel"
+            class="w-6 h-6 flex items-center justify-center text-gray-500 hover:text-white transition-colors"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="square" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
       </div>
 
       <!-- Agent ID Display -->
@@ -82,8 +93,9 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
             />
           </div>
           <div>
-            <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
+            <label class="flex items-center text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
               Model
+              <.apply_to_all_btn field="model" />
             </label>
             <select
               name="agent[model]"
@@ -101,8 +113,9 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
           </div>
           <!-- Group Selector -->
           <div>
-            <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
+            <label class="flex items-center text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
               Group
+              <.apply_to_all_btn field="group" />
             </label>
             <form phx-change="assign_agent_group">
               <input type="hidden" name="agent-id" value={@agent.id} />
@@ -131,8 +144,9 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
             </p>
           </div>
           <div>
-            <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
+            <label class="flex items-center text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
               System Directive
+              <.apply_to_all_btn field="system_prompt" />
             </label>
             <textarea
               name="agent[system_prompt]"
@@ -141,8 +155,9 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
             ><%= @agent.system_prompt %></textarea>
           </div>
           <div>
-            <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
+            <label class="flex items-center text-xs font-mono text-gray-400 uppercase tracking-wider mb-2">
               Entropy: <span class="text-[#ffaa00]">{@agent.temperature}</span>
+              <.apply_to_all_btn field="temperature" />
             </label>
             <input
               type="range"
@@ -156,8 +171,9 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
           </div>
           <!-- Tool Toggles -->
           <div class="border-t border-[#2a2a35] pt-4 space-y-3">
-            <label class="block text-xs font-mono text-gray-400 uppercase tracking-wider">
+            <label class="flex items-center text-xs font-mono text-gray-400 uppercase tracking-wider">
               Tool Config
+              <.apply_to_all_btn field="tool_config" />
             </label>
             <label class="flex items-center gap-3 cursor-pointer group">
               <input
@@ -339,6 +355,28 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
   end
 
   # ── Helpers ───────────────────────────────────────────────────────────
+
+  attr :field, :string, required: true
+
+  defp apply_to_all_btn(assigns) do
+    ~H"""
+    <button
+      type="button"
+      phx-click="apply_to_all"
+      phx-value-field={@field}
+      title="Apply to all agents"
+      class="ml-1 w-5 h-5 inline-flex items-center justify-center text-gray-500 hover:text-[#ffaa00] transition-colors"
+    >
+      <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path
+          stroke-linecap="round"
+          stroke-width="2"
+          d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0"
+        />
+      </svg>
+    </button>
+    """
+  end
 
   defp status_color(:idle), do: "bg-[#00ff88]"
   defp status_color(:thinking), do: "bg-[#ffaa00] led-blink"
