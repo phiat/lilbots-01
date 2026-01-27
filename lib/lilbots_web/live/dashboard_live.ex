@@ -619,7 +619,10 @@ defmodule LilbotsWeb.DashboardLive do
   end
 
   def handle_info({:agent_stream_done, agent_id, full_text, metrics}, socket) do
-    # Move from streaming to final results
+    # Move from streaming to final results.
+    # Don't delete from streaming_responses here — the template hides streaming
+    # when step_results exists, and maybe_finalize_streaming clears it in bulk.
+    # This avoids a race where buffered tokens haven't flushed yet.
     step_results = Map.put(socket.assigns.step_results, agent_id, {:ok, full_text})
     step_timings = Map.put(socket.assigns.step_timings, agent_id, metrics.duration_ms)
     stream_complete = MapSet.put(socket.assigns.stream_complete, agent_id)
@@ -632,9 +635,7 @@ defmodule LilbotsWeb.DashboardLive do
         do: Map.put(socket.assigns.tools_used, agent_id, agent_tools),
         else: socket.assigns.tools_used
 
-    # Remove from streaming_responses
-    streaming = Map.delete(socket.assigns.streaming_responses, agent_id)
-    # Clear any buffered tokens for this agent
+    # Stop buffering tokens for this agent (no more will arrive)
     buffer = Map.delete(socket.assigns.token_buffer, agent_id)
 
     socket =
@@ -642,7 +643,6 @@ defmodule LilbotsWeb.DashboardLive do
         step_results: step_results,
         step_timings: step_timings,
         stream_complete: stream_complete,
-        streaming_responses: streaming,
         token_buffer: buffer,
         tools_used: tools_used
       )
@@ -653,14 +653,12 @@ defmodule LilbotsWeb.DashboardLive do
   def handle_info({:agent_stream_error, agent_id, reason}, socket) do
     step_results = Map.put(socket.assigns.step_results, agent_id, {:error, reason})
     stream_complete = MapSet.put(socket.assigns.stream_complete, agent_id)
-    streaming = Map.delete(socket.assigns.streaming_responses, agent_id)
     buffer = Map.delete(socket.assigns.token_buffer, agent_id)
 
     socket =
       assign(socket,
         step_results: step_results,
         stream_complete: stream_complete,
-        streaming_responses: streaming,
         token_buffer: buffer
       )
 
@@ -1102,12 +1100,14 @@ defmodule LilbotsWeb.DashboardLive do
                     <%= if @stepping do %>
                       <div class="absolute top-2 right-12 flex items-center gap-2">
                         <span class="tech-spinner"></span>
+                        <% agent_streaming? = !@step_results[agent.id] and
+                             Map.has_key?(@streaming_responses, agent.id) and
+                             @streaming_responses[agent.id] != "" %>
                         <span class={"text-[10px] font-mono " <>
-                        if(Map.has_key?(@streaming_responses, agent.id) and @streaming_responses[agent.id] != "",
+                        if(agent_streaming?,
                           do: "text-[#00ffff]",
                           else: "text-[#ffaa00]")}>
-                          {if Map.has_key?(@streaming_responses, agent.id) and
-                                @streaming_responses[agent.id] != "",
+                          {if agent_streaming?,
                               do: "STREAMING",
                               else: "PROCESSING"}
                         </span>
@@ -1184,7 +1184,8 @@ defmodule LilbotsWeb.DashboardLive do
                     
     <!-- Last Response Preview / Streaming Output -->
                     <div class="min-h-[60px]">
-                      <%= if (stream_text = @streaming_responses[agent.id]) && stream_text != "" do %>
+                      <% stream_text = !@step_results[agent.id] && @streaming_responses[agent.id] %>
+                      <%= if stream_text && stream_text != "" do %>
                         <!-- Streaming in progress -->
                         <div
                           id={"stream-#{agent.id}"}
@@ -1734,7 +1735,7 @@ defmodule LilbotsWeb.DashboardLive do
                 <%= if @stepping do %>
                   <% done_count = MapSet.size(@stream_complete) %>
                   <% total_count = length(@agents) %>
-                  <% streaming_count = map_size(@streaming_responses) %>
+                  <% streaming_count = @streaming_responses |> Map.drop(Map.keys(@step_results)) |> map_size() %>
                   <div class={"mb-3 p-2 border flex items-center gap-2 " <>
                     if(streaming_count > 0,
                       do: "bg-[#00ffff]/10 border-[#00ffff]/30",
