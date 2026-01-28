@@ -1,0 +1,12 @@
+#!/usr/bin/env sh
+# Pre-commit hook: block commits with unformatted Elixir code
+#
+# Install: make hooks
+
+if ! mix format --check-formatted 2>/dev/null; then
+    echo ""
+    echo "ERROR: Unformatted Elixir files detected."
+    echo "Run 'mix format' or 'make format' and re-stage."
+    echo ""
+    exit 1
+fi

@@ -998,40 +998,42 @@ defmodule Lilbots.Presets do
   # ===========================================================================
 
   @all_presets [
-    # Historical
-    @socrates,
-    @nietzsche,
-    @confucius,
-    @leonardo,
-    @einstein,
-    @cleopatra,
-    # Fictional
-    @sherlock,
-    @gandalf,
-    @robot,
-    @pirate,
-    @detective,
-    @witch,
-    # Professional
-    @teacher,
-    @critic,
-    @coach,
-    @lawyer,
-    @mentor,
-    @scientist,
-    # Personality
-    @optimist,
-    @skeptic,
-    @dreamer,
-    @analyst,
-    @philosopher,
-    # Fun
-    @surfer,
-    @victorian,
-    @conspiracy,
-    @bard,
-    @cat
-  ]
+                 # Historical
+                 @socrates,
+                 @nietzsche,
+                 @confucius,
+                 @leonardo,
+                 @einstein,
+                 @cleopatra,
+                 # Fictional
+                 @sherlock,
+                 @gandalf,
+                 @robot,
+                 @pirate,
+                 @detective,
+                 @witch,
+                 # Professional
+                 @teacher,
+                 @critic,
+                 @coach,
+                 @lawyer,
+                 @mentor,
+                 @scientist,
+                 # Personality
+                 @optimist,
+                 @skeptic,
+                 @dreamer,
+                 @analyst,
+                 @philosopher,
+                 # Fun
+                 @surfer,
+                 @victorian,
+                 @conspiracy,
+                 @bard,
+                 @cat
+               ] ++
+                 Lilbots.PresetsBatch1.all() ++
+                 Lilbots.PresetsBatch2.all()
 
   @presets_by_id Map.new(@all_presets, fn p -> {p.id, p} end)
   @presets_by_category Enum.group_by(@all_presets, & &1.category)

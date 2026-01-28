@@ -125,7 +125,9 @@ defmodule LilbotsWeb.Components.AgentCard do
             class="text-sm text-gray-300 max-h-32 overflow-y-auto neo-scrollbar"
           >
             <span class="text-[#00ffff] font-mono text-xs">&gt;</span>
-            <span class="whitespace-pre-wrap">{@stream_text}</span>
+            <div class="inline prose prose-invert prose-sm max-w-none">
+              {Markdown.render(@stream_text)}
+            </div>
             <span class="inline-block w-2 h-4 bg-[#00ffff] ml-0.5 animate-pulse"></span>
           </div>
         <% else %>
