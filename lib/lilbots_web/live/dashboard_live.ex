@@ -221,6 +221,32 @@ defmodule LilbotsWeb.DashboardLive do
     end
   end
 
+  def handle_event("clone_agent", %{"id" => id}, socket) do
+    if length(socket.assigns.agents) < @max_agents do
+      case Agent.get_state(id) do
+        {:error, _} ->
+          {:noreply, put_flash(socket, :error, "Agent not found")}
+
+        state ->
+          config = %{
+            model: state.model,
+            system_prompt: state.system_prompt,
+            temperature: state.temperature,
+            tools_enabled: state.tools_enabled,
+            tools: state.tools,
+            web_search_enabled: state.web_search_enabled,
+            web_search_max_uses: state.web_search_max_uses,
+            message_window: state.message_window
+          }
+
+          {:ok, _pid, new_id} = AgentSupervisor.spawn_agent(config)
+          {:noreply, assign(socket, :selected_agent, new_id)}
+      end
+    else
+      {:noreply, put_flash(socket, :error, "Maximum #{@max_agents} agents allowed")}
+    end
+  end
+
   def handle_event("remove_agent", %{"id" => id}, socket) do
     require Logger
     agent_ids = Enum.map(socket.assigns.agents, & &1.id)

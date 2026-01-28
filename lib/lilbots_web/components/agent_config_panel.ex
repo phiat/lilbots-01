@@ -224,6 +224,14 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
           </div>
           <button
             type="button"
+            phx-click="clone_agent"
+            phx-value-id={@agent.id}
+            class="w-full text-left text-xs font-mono text-gray-500 hover:text-[#00ffff] transition-colors py-2 border-t border-[#2a2a35]"
+          >
+            [+] CLONE UNIT
+          </button>
+          <button
+            type="button"
             phx-click="clear_history"
             phx-value-id={@agent.id}
             class="w-full text-left text-xs font-mono text-gray-500 hover:text-[#ff4444] transition-colors py-2 border-t border-[#2a2a35]"
