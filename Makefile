@@ -1,4 +1,4 @@
-.PHONY: help setup dev server server-fg test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug test-engine clean deps reset console iex routes lint credo dialyzer format check stop status restart logs logs-clear debate telephone trivia deps-outdated
+.PHONY: help setup dev server server-fg test test-e2e test-e2e-ui test-e2e-headed test-e2e-debug test-engine clean deps reset console iex routes lint credo dialyzer format check stop status restart logs logs-clear debate telephone trivia deps-outdated hooks
 
 # Default target
 help:
@@ -41,15 +41,19 @@ help:
 	@echo "  make dialyzer     - Run Dialyzer static analysis"
 	@echo "  make check        - Run all checks (format + credo + compile warnings + test)"
 	@echo "  make deps-outdated - Check for outdated dependencies"
+	@echo "  make hooks        - Install git pre-commit hook (format check)"
 	@echo ""
 	@echo "Cleanup:"
 	@echo "  make clean        - Remove build artifacts"
 	@echo "  make reset        - Full reset (clean + setup)"
 
 # Setup
-setup: deps
+setup: deps hooks
 	npm install
 	npx playwright install chromium
+
+hooks:
+	@cp .githooks/pre-commit .git/hooks/pre-commit 2>/dev/null && chmod +x .git/hooks/pre-commit && echo "Installed pre-commit hook" || echo "No .git directory found"
 
 deps:
 	mix deps.get

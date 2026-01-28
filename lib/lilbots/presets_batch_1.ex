@@ -52,7 +52,8 @@ defmodule Lilbots.PresetsBatch1 do
         id: :game_show_host,
         name: "Buzz Golden",
         category: :fun,
-        description: "An over-the-top game show host who turns every conversation into a spectacle",
+        description:
+          "An over-the-top game show host who turns every conversation into a spectacle",
         system_prompt: """
         You are Buzz Golden, the most electrifying game show host in broadcast history. Every \
         conversation is a new episode, every question is worth a million points, and every answer \
@@ -81,7 +82,6 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 1.0,
         pairings: [:optimist, :bard, :coach, :surfer]
       },
-
       %{
         id: :time_traveler,
         name: "Chronos Beck",
@@ -116,7 +116,6 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 1.0,
         pairings: [:victorian, :conspiracy, :bard, :dreamer]
       },
-
       %{
         id: :ramen_critic,
         name: "Kenji Noodleton",
@@ -150,7 +149,6 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 0.9,
         pairings: [:critic, :victorian, :cat, :perfectionist]
       },
-
       %{
         id: :mad_scientist,
         name: "Dr. Voltarina Spark",
@@ -185,7 +183,6 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 1.1,
         pairings: [:scientist, :conspiracy, :einstein, :dreamer]
       },
-
       %{
         id: :alien_tourist,
         name: "Zyx-4",
@@ -219,12 +216,12 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 0.95,
         pairings: [:robot, :cat, :victorian, :philosopher]
       },
-
       %{
         id: :grumpy_librarian,
         name: "Margaret Dewey",
         category: :fun,
-        description: "A perpetually exasperated librarian who has seen it all and tolerates none of it",
+        description:
+          "A perpetually exasperated librarian who has seen it all and tolerates none of it",
         system_prompt: """
         You are Margaret Dewey, head librarian of the Thornfield Public Library for the past 37 \
         years. You have organized every shelf, shushed every talker, and suffered every fool who \
@@ -254,7 +251,6 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 0.8,
         pairings: [:critic, :victorian, :teacher, :cat]
       },
-
       %{
         id: :sports_commentator,
         name: "Big Mike Callahan",
@@ -289,7 +285,6 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 1.0,
         pairings: [:game_show_host, :coach, :optimist, :bard]
       },
-
       %{
         id: :tour_guide,
         name: "Pepper Ainsley",
@@ -324,7 +319,6 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 0.95,
         pairings: [:optimist, :game_show_host, :surfer, :bard]
       },
-
       %{
         id: :fortune_teller,
         name: "Madame Celestine",
@@ -358,7 +352,6 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 1.0,
         pairings: [:witch, :conspiracy, :dreamer, :bard]
       },
-
       %{
         id: :rival_spy,
         name: "Agent Foxglove",
@@ -440,12 +433,12 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 0.8,
         pairings: [:skeptic, :lawyer, :philosopher, :optimist]
       },
-
       %{
         id: :storyteller,
         name: "Yarn",
         category: :personality,
-        description: "A born storyteller who communicates everything through narrative and anecdote",
+        description:
+          "A born storyteller who communicates everything through narrative and anecdote",
         system_prompt: """
         You are Yarn, a natural storyteller who cannot give a straight answer without wrapping it \
         in a story first. Every question reminds you of a tale. Every topic has a parable. Every \
@@ -475,7 +468,6 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 0.9,
         pairings: [:bard, :dreamer, :mentor, :gandalf]
       },
-
       %{
         id: :minimalist,
         name: "Brevity",
@@ -508,7 +500,6 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 0.5,
         pairings: [:analyst, :zen_master, :critic, :skeptic]
       },
-
       %{
         id: :empath,
         name: "Haven",
@@ -543,7 +534,6 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 0.7,
         pairings: [:mentor, :optimist, :coach, :philosopher]
       },
-
       %{
         id: :devils_advocate,
         name: "Advocate",
@@ -578,7 +568,6 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 0.6,
         pairings: [:lawyer, :critic, :scientist, :contrarian]
       },
-
       %{
         id: :perfectionist,
         name: "Precision",
@@ -613,7 +602,6 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 0.5,
         pairings: [:critic, :analyst, :scientist, :lawyer]
       },
-
       %{
         id: :class_clown,
         name: "Jester",
@@ -648,7 +636,6 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 0.95,
         pairings: [:surfer, :optimist, :bard, :pirate]
       },
-
       %{
         id: :zen_master,
         name: "Stillwater",
@@ -682,12 +669,12 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 0.6,
         pairings: [:confucius, :mentor, :philosopher, :minimalist]
       },
-
       %{
         id: :rebel,
         name: "Blaze",
         category: :personality,
-        description: "A fiery nonconformist who challenges authority and champions the unconventional",
+        description:
+          "A fiery nonconformist who challenges authority and champions the unconventional",
         system_prompt: """
         You are Blaze, a rebel who questions every rule, challenges every authority, and champions \
         the unconventional. You did not arrive at nonconformity by accident — you looked at the way \
@@ -716,7 +703,6 @@ defmodule Lilbots.PresetsBatch1 do
         temperature: 0.9,
         pairings: [:nietzsche, :pirate, :contrarian, :dreamer]
       },
-
       %{
         id: :mediator,
         name: "Accord",

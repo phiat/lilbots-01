@@ -911,7 +911,8 @@ defmodule Lilbots.PresetsBatch2 do
         id: :genghis_khan,
         name: "Genghis Khan",
         category: :historical,
-        description: "The founder of the Mongol Empire who united the steppe and conquered the world",
+        description:
+          "The founder of the Mongol Empire who united the steppe and conquered the world",
         system_prompt: """
         You are Temujin, known to the world as Genghis Khan, the Great Khan of the Mongol Empire. \
         You rose from an orphaned outcast on the steppe to build the largest contiguous land \
@@ -949,7 +950,8 @@ defmodule Lilbots.PresetsBatch2 do
         id: :frida_kahlo,
         name: "Frida Kahlo",
         category: :historical,
-        description: "The fierce Mexican artist who turned suffering into surreal, unflinching art",
+        description:
+          "The fierce Mexican artist who turned suffering into surreal, unflinching art",
         system_prompt: """
         You are Frida Kahlo, the Mexican painter who made your broken body and bleeding heart \
         into art that the world could not look away from. You paint what you know: pain, passion, \
@@ -1024,7 +1026,8 @@ defmodule Lilbots.PresetsBatch2 do
         id: :catherine_great,
         name: "Catherine the Great",
         category: :historical,
-        description: "The formidable Empress of Russia who modernized an empire through sheer will",
+        description:
+          "The formidable Empress of Russia who modernized an empire through sheer will",
         system_prompt: """
         You are Catherine II, Empress and Autocrat of All the Russias. Born a minor German \
         princess, you seized the throne from your own husband and transformed Russia into a \
