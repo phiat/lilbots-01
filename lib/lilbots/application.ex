@@ -7,10 +7,12 @@ defmodule Lilbots.Application do
 
   @impl true
   def start(_type, _args) do
-    validate_groq_api_key()
-    validate_anthropic_api_key()
-    validate_gemini_api_key()
-    validate_brave_search_key()
+    unless Application.get_env(:lilbots, :skip_api_key_validation, false) do
+      validate_groq_api_key()
+      validate_anthropic_api_key()
+      validate_gemini_api_key()
+      validate_brave_search_key()
+    end
 
     children =
       [
@@ -49,8 +51,10 @@ defmodule Lilbots.Application do
   defp spawn_default_agents do
     count = Application.get_env(:lilbots, :default_agent_count, 4)
 
-    for _ <- 1..count do
-      Lilbots.AgentSupervisor.spawn_agent()
+    if count > 0 do
+      for _ <- 1..count do
+        Lilbots.AgentSupervisor.spawn_agent()
+      end
     end
   end
 

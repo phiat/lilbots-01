@@ -534,7 +534,12 @@ defmodule LilbotsWeb.MetaPresetLive do
 
   def handle_event("expand_all", _params, socket) do
     result_count = length(socket.assigns.results)
-    expanded = 0..(result_count - 1) |> Enum.to_list() |> MapSet.new()
+
+    expanded =
+      if result_count > 0,
+        do: MapSet.new(0..(result_count - 1)),
+        else: MapSet.new()
+
     {:noreply, assign(socket, :expanded_results, expanded)}
   end
 

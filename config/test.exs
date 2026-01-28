@@ -23,6 +23,9 @@ config :phoenix_live_view,
 # Don't spawn default agents during tests — tests create their own
 config :lilbots, :default_agent_count, 0
 
+# Skip API key validation warnings in test env
+config :lilbots, :skip_api_key_validation, true
+
 # Sort query params output of verified routes for robust url comparisons
 config :phoenix,
   sort_verified_routes_query_params: true
