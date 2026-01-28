@@ -88,6 +88,27 @@ defmodule LilbotsWeb.DashboardLiveTest do
     end
   end
 
+  describe "clone_agent" do
+    test "cloning creates new agent and selects it", %{conn: conn} do
+      create_test_agent("clone_src", name: "Original")
+      {:ok, view, _html} = live(conn, "/")
+
+      # Select the agent to open config panel
+      view |> element("[phx-click=select_agent][phx-value-id=clone_src]") |> render_click()
+      assert render(view) =~ "UNIT CONFIG"
+
+      # Clone the agent
+      view |> element("[phx-click=clone_agent][phx-value-id=clone_src]") |> render_click()
+      Process.sleep(50)
+
+      html = render(view)
+      # Should now have 2 agent cards
+      assert length(Regex.scan(~r/data-agent-id/, html)) == 2
+      # Config panel should still be open (auto-selected the clone)
+      assert html =~ "UNIT CONFIG"
+    end
+  end
+
   describe "clear_all" do
     test "all agents removed", %{conn: conn} do
       create_test_agent("ca_1", name: "One")

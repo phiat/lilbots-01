@@ -24,8 +24,12 @@ defmodule LilbotsWeb.Router do
     live "/meta", MetaPresetLive, :index
   end
 
-  # Other scopes may use custom stacks.
-  # scope "/api", LilbotsWeb do
-  #   pipe_through :api
-  # end
+  if Mix.env() in [:dev] do
+    import Phoenix.LiveDashboard.Router
+
+    scope "/dev" do
+      pipe_through :browser
+      live_dashboard "/dashboard", metrics: LilbotsWeb.Telemetry
+    end
+  end
 end
