@@ -424,6 +424,62 @@ defmodule LilbotsWeb.DashboardLive do
     end
   end
 
+  # Randomize selected agent's config (preset + model + temp)
+  def handle_event("randomize_agent", _params, socket) do
+    agent_id = socket.assigns.selected_agent
+
+    if agent_id do
+      preset = Presets.random()
+      model = Enum.random(Agent.models())
+      temp = Float.round(0.5 + :rand.uniform() * 0.6, 2)
+
+      Agent.update_config(agent_id, %{
+        system_prompt: preset.system_prompt,
+        temperature: temp,
+        model: model
+      })
+
+      {:noreply, socket}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  # Shuffle all agents' configs
+  def handle_event("shuffle_all", %{"field" => field}, socket) do
+    for agent <- socket.assigns.agents do
+      case field do
+        "presets" ->
+          preset = Presets.random()
+          Agent.update_config(agent.id, %{system_prompt: preset.system_prompt})
+
+        "models" ->
+          model = Enum.random(Agent.models())
+          Agent.update_config(agent.id, %{model: model})
+
+        "temps" ->
+          temp = Float.round(0.5 + :rand.uniform() * 0.6, 2)
+          Agent.update_config(agent.id, %{temperature: temp})
+
+        "all" ->
+          preset = Presets.random()
+          model = Enum.random(Agent.models())
+          temp = Float.round(0.5 + :rand.uniform() * 0.6, 2)
+
+          Agent.update_config(agent.id, %{
+            system_prompt: preset.system_prompt,
+            model: model,
+            temperature: temp
+          })
+
+        _ ->
+          :ok
+      end
+    end
+
+    {:noreply, socket}
+  end
+
   # Agent connection events
   def handle_event("connect_agents", %{"target" => target_id}, socket) do
     selected_id = socket.assigns.selected_agent

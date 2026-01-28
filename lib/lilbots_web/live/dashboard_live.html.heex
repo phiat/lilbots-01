@@ -120,6 +120,47 @@
         >
           [+] CONFIG NEW
         </button>
+        <div class="relative group">
+          <button
+            class="neo-btn px-4 py-2 bg-[#ff66aa]/10 text-[#ff66aa] border-[#ff66aa] font-mono text-sm uppercase tracking-wider rounded-none touch-target disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={@agents == []}
+          >
+            [~] SHUFFLE
+          </button>
+          <div class="absolute top-full left-0 mt-1 hidden group-hover:block group-focus-within:block z-50">
+            <div class="neo-panel p-1 min-w-[140px] border border-[#ff66aa]/30">
+              <button
+                phx-click="shuffle_all"
+                phx-value-field="presets"
+                class="w-full text-left px-3 py-1.5 text-xs font-mono text-gray-300 hover:bg-[#ff66aa]/20 hover:text-[#ff66aa]"
+              >
+                Presets
+              </button>
+              <button
+                phx-click="shuffle_all"
+                phx-value-field="models"
+                class="w-full text-left px-3 py-1.5 text-xs font-mono text-gray-300 hover:bg-[#ff66aa]/20 hover:text-[#ff66aa]"
+              >
+                Models
+              </button>
+              <button
+                phx-click="shuffle_all"
+                phx-value-field="temps"
+                class="w-full text-left px-3 py-1.5 text-xs font-mono text-gray-300 hover:bg-[#ff66aa]/20 hover:text-[#ff66aa]"
+              >
+                Temperatures
+              </button>
+              <div class="border-t border-[#2a2a35] my-1"></div>
+              <button
+                phx-click="shuffle_all"
+                phx-value-field="all"
+                class="w-full text-left px-3 py-1.5 text-xs font-mono text-[#ff66aa] hover:bg-[#ff66aa]/20"
+              >
+                CHAOS MODE
+              </button>
+            </div>
+          </div>
+        </div>
         <a
           href="/meta"
           class="neo-btn px-4 py-2 bg-[#ff66aa]/10 text-[#ff66aa] border-[#ff66aa] font-mono text-sm uppercase tracking-wider rounded-none touch-target"
