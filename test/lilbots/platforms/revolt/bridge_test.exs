@@ -10,6 +10,8 @@ defmodule Lilbots.Platforms.Revolt.BridgeTest do
 
   use ExUnit.Case, async: false
 
+  @moduletag capture_log: true
+
   alias Lilbots.Platforms.Revolt.Bridge
 
   setup do
