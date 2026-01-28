@@ -27,6 +27,7 @@ defmodule LilbotsWeb.ConnCase do
       # Import conveniences for testing with connections
       import Plug.Conn
       import Phoenix.ConnTest
+      import Phoenix.LiveViewTest
       import LilbotsWeb.ConnCase
     end
   end

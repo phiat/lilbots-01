@@ -1,5 +1,7 @@
 # Lilbots
 
+[![CI](https://github.com/phiat/lilbots-01/actions/workflows/ci.yml/badge.svg)](https://github.com/phiat/lilbots-01/actions/workflows/ci.yml)
+
 ![Lilbots Dashboard](docs/dashboard.png)
 
 A multi-agent LLM orchestration platform built with Elixir and Phoenix LiveView. Spawn AI agents, wire them together, run structured games and debates, and watch them interact in real-time with streaming responses and cost tracking.
@@ -60,14 +62,17 @@ Structured multi-agent interaction patterns with game-specific tools and visual 
 | `web_search` | Search the web via Brave Search API |
 | `memory_save` / `memory_recall` | Persistent key-value memory per agent |
 | `calculator` | Safe mathematical expression evaluation |
-| `dice` / `coin_flip` / `pick_random` | Randomness tools (d20, 2d6+3, etc.) |
+| `dice` / `coin_flip` / `pick_random` / `shuffle` / `draw` | Randomness tools (d20, 2d6+3, etc.) |
 | `timer_start` / `timer_check` | Countdown timers for timed challenges |
 | `buzzer` | Buzz in for trivia/quiz games |
 | `add_score` / `get_score` / `leaderboard` | Scoring and rankings |
 | `rhyme_check` | Verify rhyming word pairs |
 | `track_word` / `list_used_words` | Word usage tracking for word games |
+| `set_forbidden` / `check_forbidden` | Forbidden word enforcement for Taboo |
 | `whisper` | Private messages between specific roles |
 | `create_poll` / `cast_vote` / `poll_results` | Multi-agent voting |
+| `codenames_generate` / `codenames_reveal` / `codenames_view` | Codenames board management |
+| `tictactoe_generate` / `tictactoe_move` / `tictactoe_view` | Tic-Tac-Toe board management |
 
 ## Architecture
 
@@ -119,6 +124,29 @@ make telephone     # Run CLI telephone game
 make trivia        # Run CLI trivia game
 ```
 
+## Testing
+
+378 tests across three layers:
+
+- **Unit/integration** (`test/`) — Agent, LLM providers, tools, meta preset engine, cost tracking
+- **LiveView** (`test/lilbots_web/live/`) — DashboardLive and MetaPresetLive event handlers
+- **E2E** (`e2e/`) — Playwright browser tests against a running server
+
+Test support modules:
+
+| Module | Purpose |
+|--------|---------|
+| `LiveCase` | LiveView test template with MockLLM setup and agent cleanup |
+| `EngineCase` | Meta preset engine tests with debate helpers and prompt validation |
+| `MockLLM` | In-process mock LLM with configurable response functions |
+
+```bash
+make test          # All tests
+make test-engine   # Meta preset engine tests only
+make test-e2e      # Playwright e2e tests (requires running server)
+make check         # Format + credo + compile warnings + test
+```
+
 ## Project Structure
 
 ```
@@ -165,7 +193,7 @@ lilbots/
 │           ├── dashboard_live.ex      # Main dashboard LiveView
 │           ├── dashboard_live.html.heex # Dashboard template
 │           └── meta_preset_live.ex    # Meta preset session UI
-├── test/                              # 344 tests
+├── test/                              # 378 tests
 ├── e2e/                               # Playwright e2e tests
 └── docs/                              # Architecture and design docs
 ```
