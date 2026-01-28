@@ -29,8 +29,10 @@ defmodule Lilbots.Platforms.Revolt.BridgeTest do
     baseline = Bridge.status().events_forwarded
 
     on_exit(fn ->
-      if GenServer.whereis(Bridge) do
-        Bridge.disable()
+      try do
+        if GenServer.whereis(Bridge), do: Bridge.disable()
+      catch
+        :exit, _ -> :ok
       end
     end)
 
