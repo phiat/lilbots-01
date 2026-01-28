@@ -10,7 +10,7 @@ defmodule LilbotsWeb.DashboardLive do
   import LilbotsWeb.Components.TutorialModal
   import LilbotsWeb.Components.Wire
 
-  @max_agents 10
+  @max_agents 12
   @max_token_buffer 10_000
   @build_timestamp NaiveDateTime.utc_now()
                    |> NaiveDateTime.truncate(:second)
