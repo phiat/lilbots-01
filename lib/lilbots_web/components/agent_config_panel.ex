@@ -245,17 +245,17 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
               :for={{msg, idx} <- Enum.with_index(@agent.messages || [])}
               :key={idx}
               class={"p-3 text-sm font-mono " <>
-                if msg["role"] == "user", do: "bg-[#1a1a25] border-l-2 border-[#00ffff]", else: "bg-[#0f0f18] border-l-2 border-[#00ff88]"}
+                if msg_role(msg) == "user", do: "bg-[#1a1a25] border-l-2 border-[#00ffff]", else: "bg-[#0f0f18] border-l-2 border-[#00ff88]"}
             >
               <div class="flex items-center justify-between mb-1">
                 <span class={"text-xs uppercase tracking-wider " <>
-                    if msg["role"] == "user", do: "text-[#00ffff]", else: "text-[#00ff88]"}>
-                  {if msg["role"] == "user", do: "> INPUT", else: "< OUTPUT"}
+                    if msg_role(msg) == "user", do: "text-[#00ffff]", else: "text-[#00ff88]"}>
+                  {if msg_role(msg) == "user", do: "> INPUT", else: "< OUTPUT"}
                 </span>
                 <button
                   id={"copy-msg-#{@agent.id}-#{idx}"}
                   phx-hook="CopyToClipboard"
-                  data-content={msg["content"]}
+                  data-content={msg_content(msg)}
                   class="text-xs text-gray-500 hover:text-[#aa66ff] transition-colors"
                   aria-label="Copy message"
                 >
@@ -263,7 +263,7 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
                 </button>
               </div>
               <div class="text-gray-300 break-words prose prose-invert prose-sm max-w-none">
-                {Markdown.render(msg["content"])}
+                {Markdown.render(msg_content(msg))}
               </div>
             </div>
           </div>
@@ -351,6 +351,9 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
   end
 
   # ── Helpers ───────────────────────────────────────────────────────────
+
+  defp msg_role(msg), do: msg[:role] || msg["role"]
+  defp msg_content(msg), do: msg[:content] || msg["content"]
 
   attr :field, :string, required: true
 

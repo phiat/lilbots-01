@@ -116,7 +116,7 @@ defmodule LilbotsWeb.Components.AgentCard do
       </div>
       
     <!-- Last Response Preview / Streaming Output -->
-      <div class="min-h-[60px]">
+      <div class={if @step_result, do: "", else: "min-h-[60px]"}>
         <%= if is_binary(@stream_text) and @stream_text != "" and !@step_result do %>
           <!-- Streaming in progress -->
           <div
@@ -159,7 +159,7 @@ defmodule LilbotsWeb.Components.AgentCard do
         <div class="mt-3 bg-[#0a0a0f] border-l-2 cascade-reveal">
           <%= case @step_result do %>
             <% {:ok, resp} -> %>
-              <div class="border-[#00ff88]">
+              <div class="border-[#00ff88] relative">
                 <button
                   phx-click="toggle_output"
                   phx-value-id={@agent.id}
@@ -176,6 +176,15 @@ defmodule LilbotsWeb.Components.AgentCard do
                       {String.length(resp)} chars
                     </span>
                   </div>
+                </button>
+                <button
+                  id={"copy-output-#{@agent.id}"}
+                  phx-hook="CopyToClipboard"
+                  data-content={resp}
+                  class="absolute top-3 right-3 text-[10px] font-mono text-gray-500 hover:text-[#aa66ff] transition-colors"
+                  aria-label="Copy output"
+                >
+                  [COPY]
                 </button>
                 <div class={"px-3 pb-3 text-sm text-gray-300 prose prose-invert prose-sm max-w-none " <> if @expanded, do: "max-h-[500px] overflow-y-auto", else: "max-h-24 overflow-hidden"}>
                   <%= if @expanded do %>

@@ -212,6 +212,7 @@ defmodule Lilbots.Tools.ToolsTest do
       assert String.contains?(result.content, "Error")
     end
 
+    @tag capture_log: true
     test "returns timeout error for slow tools" do
       # Register a slow tool
       slow_tool =
@@ -246,6 +247,7 @@ defmodule Lilbots.Tools.ToolsTest do
       Registry.unregister(:slow_test_tool)
     end
 
+    @tag capture_log: true
     test "returns crash error for tools that raise" do
       crashing_tool =
         Tool.new(%{
