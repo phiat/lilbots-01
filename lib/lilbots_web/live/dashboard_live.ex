@@ -620,6 +620,11 @@ defmodule LilbotsWeb.DashboardLive do
     {:noreply, reload_agents(socket)}
   end
 
+  # Cost event from chat_sync (meta presets) - just reload agents to show new response
+  def handle_info({:cost_event, _agent_id, _metrics}, socket) do
+    {:noreply, reload_agents(socket)}
+  end
+
   # Cost tracking updates
   def handle_info({:cost_updated, summary}, socket) do
     {:noreply,

@@ -687,8 +687,27 @@ defmodule LilbotsWeb.MetaPresetLive do
     {:noreply, assign(socket, :agents, load_agents())}
   end
 
+  # Refresh agent display when status/response changes
+  def handle_info({:agent_updated, _}, socket) do
+    {:noreply, assign(socket, :agents, load_agents())}
+  end
+
+  def handle_info({:agent_responded, _}, socket) do
+    {:noreply, assign(socket, :agents, load_agents())}
+  end
+
   def handle_info({:cost_updated, summary}, socket) do
     {:noreply, assign(socket, :global_cost, summary)}
+  end
+
+  # Real-time agent response from Engine (broadcast after each agent completes)
+  def handle_info({:agent_response, response}, socket) do
+    # Append to results immediately so UI updates in real-time
+    # Also refresh agents to show updated last_response
+    {:noreply,
+     socket
+     |> assign(:results, socket.assigns.results ++ [response])
+     |> assign(:agents, load_agents())}
   end
 
   def handle_info(_, socket), do: {:noreply, socket}
