@@ -23,17 +23,26 @@ defmodule LilbotsWeb.MetaPresetLive do
     agents = load_agents()
     presets = Registry.all()
 
+    # Try to restore from an active session (check if any agent has session_id set)
+    {session_id, session_state, results, selected_preset, role_assignments, topic} =
+      restore_active_session(agents, presets)
+
+    # Subscribe to game topic if session is active
+    if connected?(socket) && session_id do
+      Phoenix.PubSub.subscribe(Lilbots.PubSub, "game:#{session_id}")
+    end
+
     {:ok,
      socket
      |> assign(:agents, agents)
      |> assign(:presets, presets)
-     |> assign(:selected_preset, nil)
-     |> assign(:role_assignments, %{})
-     |> assign(:session_id, nil)
-     |> assign(:session_state, nil)
-     |> assign(:topic, "")
+     |> assign(:selected_preset, selected_preset)
+     |> assign(:role_assignments, role_assignments)
+     |> assign(:session_id, session_id)
+     |> assign(:session_state, session_state)
+     |> assign(:topic, topic)
      |> assign(:run_task, nil)
-     |> assign(:results, [])
+     |> assign(:results, results)
      |> assign(:wire_positions, %{})
      |> assign(:expanded_results, MapSet.new())
      |> assign(:run_timeout_ref, nil)
@@ -879,5 +888,43 @@ defmodule LilbotsWeb.MetaPresetLive do
 
     # Return agents not already assigned
     Enum.reject(agents, fn agent -> MapSet.member?(assigned_ids, agent.id) end)
+  end
+
+  # Restore state from an active Engine session if one exists
+  defp restore_active_session(agents, presets) do
+    # Find an agent with an active session_id
+    case Enum.find(agents, & &1.session_id) do
+      nil ->
+        {nil, nil, [], nil, %{}, ""}
+
+      agent_with_session ->
+        session_id = agent_with_session.session_id
+
+        try do
+          state = Engine.get_state(session_id)
+
+          # Find the preset
+          selected_preset =
+            Enum.find(presets, &(&1.id == state.meta_preset.id))
+
+          # Rebuild role_assignments from agents
+          role_assignments =
+            agents
+            |> Enum.filter(&(&1.session_id == session_id))
+            |> Enum.reduce(%{}, fn agent, acc ->
+              if agent.current_role do
+                Map.update(acc, agent.current_role, [agent.id], &[agent.id | &1])
+              else
+                acc
+              end
+            end)
+
+          {session_id, state, state.results, selected_preset, role_assignments, state.topic || ""}
+        catch
+          :exit, _ ->
+            # Engine no longer exists, clear roles from agents
+            {nil, nil, [], nil, %{}, ""}
+        end
+    end
   end
 end
