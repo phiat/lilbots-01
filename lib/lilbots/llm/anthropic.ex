@@ -267,13 +267,39 @@ defmodule Lilbots.LLM.Anthropic do
 
   # ── Tool calling loop ──────────────────────────────────────────────────
 
+  # Entry point - start with empty tool_results history
   defp chat_with_tools(body, model, round, tool_context, tools_used)
+       when round < @max_tool_rounds do
+    do_chat_with_tools(body, model, round, tool_context, tools_used, [])
+  end
+
+  defp chat_with_tools(_body, _model, round, _tool_context, _tools_used) do
+    Logger.warning("Max tool rounds (#{round}) reached")
+    {:error, "Max tool calling rounds exceeded"}
+  end
+
+  # Internal function with tool_results tracking for consecutive failure detection
+  defp do_chat_with_tools(body, model, round, tool_context, tools_used, tool_results)
        when round < @max_tool_rounds do
     # Filter web_search from tools if usage limit reached
     body =
       if Lilbots.LLM.Behaviour.web_search_limit_reached?(tool_context, tools_used),
         do: filter_web_search_anthropic(body),
         else: body
+
+    # Filter out tools that have failed consecutively
+    tools_to_disable = Lilbots.LLM.Behaviour.tools_to_disable(tool_results)
+
+    body =
+      if tools_to_disable != [] do
+        Logger.warning(
+          "Disabling tools due to consecutive failures: #{inspect(tools_to_disable)}"
+        )
+
+        filter_tools_anthropic(body, tools_to_disable)
+      else
+        body
+      end
 
     start_time = System.monotonic_time(:millisecond)
 
@@ -289,7 +315,8 @@ defmodule Lilbots.LLM.Anthropic do
           start_time,
           round,
           tool_context,
-          tools_used
+          tools_used,
+          tool_results
         )
 
       {:ok, %{status: status, body: response_body}} ->
@@ -303,7 +330,7 @@ defmodule Lilbots.LLM.Anthropic do
     end
   end
 
-  defp chat_with_tools(_body, _model, round, _tool_context, _tools_used) do
+  defp do_chat_with_tools(_body, _model, round, _tool_context, _tools_used, _results) do
     Logger.warning("Max tool rounds (#{round}) reached")
     {:error, "Max tool calling rounds exceeded"}
   end
@@ -315,7 +342,8 @@ defmodule Lilbots.LLM.Anthropic do
          start_time,
          round,
          tool_context,
-         tools_used
+         tools_used,
+         tool_results
        ) do
     content = Map.get(response_body, "content", [])
     tool_use_blocks = Enum.filter(content, &(&1["type"] == "tool_use"))
@@ -328,7 +356,8 @@ defmodule Lilbots.LLM.Anthropic do
         model,
         round,
         tool_context,
-        tools_used
+        tools_used,
+        tool_results
       )
     else
       build_final_response(response_body, content, model, start_time, round, tools_used)
@@ -342,16 +371,21 @@ defmodule Lilbots.LLM.Anthropic do
          model,
          round,
          tool_context,
-         tools_used
+         tools_used,
+         prev_tool_results
        ) do
     Logger.info("Anthropic tool calls requested: #{length(tool_use_blocks)}")
 
     called = Enum.map(tool_use_blocks, & &1["name"])
     openai_calls = Enum.map(tool_use_blocks, &tool_use_to_openai_call/1)
-    tool_results = Executor.execute_tool_calls(openai_calls, tool_context)
+    exec_results = Executor.execute_tool_calls(openai_calls, tool_context)
+
+    # Track tool success/failure for consecutive failure detection
+    new_statuses = Lilbots.LLM.Behaviour.extract_tool_statuses(called, exec_results)
+    all_tool_results = prev_tool_results ++ new_statuses
 
     tool_result_blocks =
-      Enum.zip(tool_use_blocks, tool_results)
+      Enum.zip(tool_use_blocks, exec_results)
       |> Enum.map(fn {tool_use, result} ->
         %{
           "type" => "tool_result",
@@ -366,7 +400,15 @@ defmodule Lilbots.LLM.Anthropic do
         [%{"role" => "user", "content" => tool_result_blocks}]
 
     new_body = Map.put(body, :messages, new_messages)
-    chat_with_tools(new_body, model, round + 1, tool_context, tools_used ++ called)
+
+    do_chat_with_tools(
+      new_body,
+      model,
+      round + 1,
+      tool_context,
+      tools_used ++ called,
+      all_tool_results
+    )
   end
 
   defp build_final_response(response_body, content, model, start_time, round, tools_used) do
@@ -534,9 +576,14 @@ defmodule Lilbots.LLM.Anthropic do
 
   # Remove web_search from Anthropic tool declarations
   defp filter_web_search_anthropic(body) do
+    filter_tools_anthropic(body, ["web_search"])
+  end
+
+  # Remove specified tools from Anthropic tool declarations
+  defp filter_tools_anthropic(body, tools_to_remove) when is_list(tools_to_remove) do
     case body[:tools] do
       tools when is_list(tools) ->
-        filtered = Enum.reject(tools, fn t -> t["name"] == "web_search" end)
+        filtered = Enum.reject(tools, fn t -> t["name"] in tools_to_remove end)
         if filtered == [], do: Map.delete(body, :tools), else: Map.put(body, :tools, filtered)
 
       _ ->

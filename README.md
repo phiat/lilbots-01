@@ -8,14 +8,15 @@ A multi-agent LLM orchestration platform built with Elixir and Phoenix LiveView.
 
 ## Features
 
-- **Agent Grid**: Spawn up to 10 concurrent agents, each with independent model, personality, and temperature
+- **Agent Grid**: Spawn up to 12 concurrent agents, each with independent model, personality, and temperature
 - **Real-time Streaming**: Token-by-token response rendering via SSE with 50ms batched UI updates
 - **Agent Wiring**: SVG cable visualization connecting agents with topology-based message routing (broadcast, chain, ring, star)
-- **31 Personality Presets**: Historical figures, fictional characters, professionals, personality types, and fun personas
+- **78 Personality Presets**: Historical figures, fictional characters, professionals, personality types, and fun personas across 5 categories
 - **11 Meta Presets**: Structured multi-agent interaction patterns with game boards, scoring, and tools
 - **30 Agent Tools**: Web search (Brave), memory, calculator, dice, randomness, timers, buzzers, scoring, voting, whisper, word tracking, rhyme checking, forbidden words, codenames board, tic-tac-toe board
 - **Cost Tracking**: Real-time LLM cost display with per-model pricing, sparkline graphs, and per-agent breakdowns
 - **Fleet Configuration**: Group agents, apply shared prompts, coordinate broadcast responses
+- **Shuffle Controls**: Randomize presets, models, or temperatures fleet-wide with category filters ($, $$, provider)
 - **20 LLM Models**: Groq (gpt-oss, llama, compound, qwen), 9 Anthropic Claude models, and 4 Google Gemini models (2.5 Pro, 2.5 Flash, 2.0 Flash, 2.0 Flash Lite)
 - **Platform Bridge**: Revolt chat integration for running agents in external chat channels
 - **CLI Games**: Run debates, telephone, and trivia directly from the terminal
@@ -126,7 +127,7 @@ make trivia        # Run CLI trivia game
 
 ## Testing
 
-378 tests across three layers:
+396 tests across three layers:
 
 - **Unit/integration** (`test/`) — Agent, LLM providers, tools, meta preset engine, cost tracking
 - **LiveView** (`test/lilbots_web/live/`) — DashboardLive and MetaPresetLive event handlers
@@ -167,7 +168,7 @@ lilbots/
 │   │   │   └── sse_parser_gemini.ex  # SSE parser (Gemini format)
 │   │   ├── names.ex                  # Random name generator
 │   │   ├── orchestrator.ex           # Multi-agent coordination
-│   │   ├── presets.ex                # 31 agent personality presets
+│   │   ├── presets.ex                # 78 agent personality presets
 │   │   ├── meta_presets/
 │   │   │   ├── engine.ex             # Session state machine
 │   │   │   ├── meta_preset.ex        # Preset struct
@@ -193,7 +194,7 @@ lilbots/
 │           ├── dashboard_live.ex      # Main dashboard LiveView
 │           ├── dashboard_live.html.heex # Dashboard template
 │           └── meta_preset_live.ex    # Meta preset session UI
-├── test/                              # 378 tests
+├── test/                              # 396 tests
 ├── e2e/                               # Playwright e2e tests
 └── docs/                              # Architecture and design docs
 ```
@@ -212,6 +213,8 @@ cp env.example .env
 ```
 
 See `env.example` for all available environment variables including Anthropic, Gemini, Brave Search, and Revolt bridge configuration.
+
+See [docs/model-pricing.md](docs/model-pricing.md) for per-model token pricing and tier categories.
 
 ## License
 

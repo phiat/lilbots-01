@@ -26,11 +26,11 @@ defmodule LilbotsWeb.Components.AgentCard do
       class={"neo-panel p-4 transition-all duration-300 agent-card-enter relative " <>
       if(@selected, do: "neo-panel-selected", else: "hover:border-[#00ffff]/50") <>
       " " <> status_glow(@agent.status) <>
-      if(@stepping, do: " animate-pulse border-[#ffaa00]/50", else: "")}
+      if(@stepping and is_nil(@step_result), do: " animate-pulse border-[#ffaa00]/50", else: "")}
       data-agent-id={@agent.id}
     >
-      <!-- Processing / Streaming Overlay -->
-      <%= if @stepping do %>
+      <!-- Processing / Streaming Overlay - only show while this agent is still processing -->
+      <%= if @stepping and is_nil(@step_result) do %>
         <div class="absolute top-2 right-12 flex items-center gap-2">
           <span class="tech-spinner"></span>
           <% agent_streaming? = !@step_result and is_binary(@stream_text) and @stream_text != "" %>

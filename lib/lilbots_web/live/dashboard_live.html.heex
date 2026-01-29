@@ -127,8 +127,8 @@
           >
             [~] SHUFFLE
           </button>
-          <div class="absolute top-full left-0 mt-1 hidden group-hover:block group-focus-within:block z-50">
-            <div class="neo-panel p-1 min-w-[140px] border border-[#ff66aa]/30">
+          <div class="absolute top-full left-0 pt-1 hidden group-hover:block group-focus-within:block z-50">
+            <div class="neo-panel p-1 min-w-[160px] border border-[#ff66aa]/30 bg-[#0a0a0f]">
               <button
                 phx-click="shuffle_all"
                 phx-value-field="presets"
@@ -149,6 +149,45 @@
                 class="w-full text-left px-3 py-1.5 text-xs font-mono text-gray-300 hover:bg-[#ff66aa]/20 hover:text-[#ff66aa]"
               >
                 Temperatures
+              </button>
+              <div class="border-t border-[#2a2a35] my-1"></div>
+              <div class="px-3 py-1 text-xs font-mono text-gray-500 uppercase">
+                By Category
+              </div>
+              <button
+                phx-click="shuffle_all"
+                phx-value-field="models_cheap"
+                class="w-full text-left px-3 py-1.5 text-xs font-mono text-gray-300 hover:bg-[#ff66aa]/20 hover:text-[#ff66aa]"
+              >
+                $ Cheap
+              </button>
+              <button
+                phx-click="shuffle_all"
+                phx-value-field="models_premium"
+                class="w-full text-left px-3 py-1.5 text-xs font-mono text-gray-300 hover:bg-[#ff66aa]/20 hover:text-[#ff66aa]"
+              >
+                $$ Premium
+              </button>
+              <button
+                phx-click="shuffle_all"
+                phx-value-field="models_groq"
+                class="w-full text-left px-3 py-1.5 text-xs font-mono text-gray-300 hover:bg-[#ff66aa]/20 hover:text-[#ff66aa]"
+              >
+                Groq
+              </button>
+              <button
+                phx-click="shuffle_all"
+                phx-value-field="models_gemini"
+                class="w-full text-left px-3 py-1.5 text-xs font-mono text-gray-300 hover:bg-[#ff66aa]/20 hover:text-[#ff66aa]"
+              >
+                Gemini
+              </button>
+              <button
+                phx-click="shuffle_all"
+                phx-value-field="models_anthropic"
+                class="w-full text-left px-3 py-1.5 text-xs font-mono text-gray-300 hover:bg-[#ff66aa]/20 hover:text-[#ff66aa]"
+              >
+                Anthropic
               </button>
               <div class="border-t border-[#2a2a35] my-1"></div>
               <button
