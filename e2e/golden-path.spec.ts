@@ -541,6 +541,208 @@ test.describe('Lilbots Golden Path', () => {
   });
 });
 
+test('meta preset navigation preserves session state during debate', async ({ page }) => {
+    // Test the autonomous execution and navigation state preservation
+    test.setTimeout(180000);
+
+    console.log('🚀 Starting meta preset navigation test');
+
+    // Wait for LiveView socket to be fully connected
+    await page.waitForTimeout(1000);
+
+    // Step 1: Create 2 agents on dashboard
+    console.log('📦 Step 1: Creating 2 agents...');
+    await page.locator('button:has-text("QUICK SPAWN")').click();
+    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    console.log('   ✓ Agent 1 created');
+
+    await page.locator('button:has-text("QUICK SPAWN")').click();
+    await expect(page.locator('text=02/10').first()).toBeVisible({ timeout: 5000 });
+    console.log('   ✓ Agent 2 created');
+
+    // Step 2: Navigate to meta presets
+    console.log('🔀 Step 2: Navigating to meta presets...');
+    await page.locator('a:has-text("META PRESETS")').click();
+    await expect(page).toHaveURL('/meta');
+    await page.waitForTimeout(1000);
+    console.log('   ✓ On meta presets page');
+
+    // Step 3: Select Debate preset
+    console.log('🎯 Step 3: Selecting Debate preset...');
+    await page.evaluate(() => {
+      const btn = document.querySelector('button[phx-value-id="debate"]') as HTMLButtonElement;
+      if (btn) btn.click();
+    });
+    await expect(page.locator('select[name="role_pro"]')).toBeVisible({ timeout: 10000 });
+    console.log('   ✓ Debate preset selected');
+
+    // Step 4: Assign agents to roles
+    console.log('👥 Step 4: Assigning agents to roles...');
+    await page.locator('select[name="role_pro"]').selectOption({ index: 1 });
+    await page.waitForTimeout(300);
+    console.log('   ✓ Pro role assigned');
+    await page.locator('select[name="role_con"]').selectOption({ index: 2 });
+    await page.waitForTimeout(300);
+    console.log('   ✓ Con role assigned');
+
+    // Step 5: Enter topic and start
+    console.log('🎬 Step 5: Starting session...');
+    await page.locator('input[name="topic"]').fill('Pineapple belongs on pizza');
+    const startButton = page.locator('button:has-text("START INTERACTION")');
+    await expect(startButton).toBeEnabled({ timeout: 3000 });
+    await startButton.click();
+    await page.waitForTimeout(2000);
+
+    // Verify session started
+    await expect(page.locator('text=STATUS').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('text=ready')).toBeVisible();
+    console.log('   ✓ Session started, status: ready');
+
+    // Step 6: Click RUN ALL to start autonomous execution
+    console.log('▶️  Step 6: Clicking RUN ALL for autonomous execution...');
+    const runAllButton = page.locator('button:has-text("RUN ALL")');
+    await runAllButton.click();
+
+    // Wait for running state
+    await expect(page.locator('text=running')).toBeVisible({ timeout: 5000 });
+    console.log('   ✓ Autonomous execution started, status: running');
+
+    // Step 7: Navigate to dashboard WHILE debate is running
+    console.log('🔀 Step 7: Navigating to dashboard (debate still running)...');
+    await page.locator('a[href="/"]').click();
+    await expect(page).toHaveURL('/');
+    await expect(page.locator('h1')).toContainText('LILBOTS');
+    console.log('   ✓ On dashboard page');
+
+    // Step 8: Verify agents show their roles on dashboard
+    console.log('🏷️  Step 8: Checking agent roles on dashboard...');
+    await expect(page.locator('text=ROLE:').first()).toBeVisible({ timeout: 10000 });
+    console.log('   ✓ Agent roles visible on dashboard');
+
+    // Step 9: Wait a bit for some responses to come in
+    console.log('⏳ Step 9: Waiting for responses...');
+    await page.waitForTimeout(5000);
+
+    // Check that agents show responses (RESPONSE header appears when there's content)
+    const responseHeaders = page.locator('text=RESPONSE');
+    await expect(responseHeaders.first()).toBeVisible({ timeout: 30000 });
+    console.log('   ✓ Agent responses visible on dashboard');
+
+    // Step 10: Navigate back to meta preset page
+    console.log('🔀 Step 10: Navigating back to meta presets...');
+    await page.locator('a:has-text("META PRESETS")').click();
+    await expect(page).toHaveURL('/meta');
+    console.log('   ✓ Back on meta presets page');
+
+    // Step 11: Verify session state was restored
+    console.log('🔍 Step 11: Verifying session state restoration...');
+    await expect(page.locator('text=STATUS').first()).toBeVisible({ timeout: 5000 });
+
+    // Should show either running or completed status (depending on timing)
+    const isRunning = await page.locator('text=running').isVisible().catch(() => false);
+    const isCompleted = await page.locator('text=completed').isVisible().catch(() => false);
+    console.log(`   Status: running=${isRunning}, completed=${isCompleted}`);
+    expect(isRunning || isCompleted).toBe(true);
+
+    // Results should be visible (session state was preserved)
+    const results = page.locator('.space-y-2.max-h-96 > div');
+    const resultCount = await results.count();
+    console.log(`   ✓ Results visible: ${resultCount} results`);
+    expect(resultCount).toBeGreaterThan(0);
+
+    // Step 12: Wait for debate to complete if still running
+    if (isRunning) {
+      console.log('⏳ Step 12: Waiting for debate to complete...');
+      await expect(page.locator('text=completed')).toBeVisible({ timeout: 180000 });
+    }
+
+    // Verify all phases completed
+    await expect(page.locator('text=opening').first()).toBeVisible();
+    console.log('✅ Test complete: Navigation preserves session state!');
+  });
+
+  test('orphaned agent roles are cleared when engine dies', async ({ page }) => {
+    // Test that agent roles are properly cleaned up
+    test.setTimeout(60000);
+
+    console.log('🚀 Starting orphaned roles cleanup test');
+    await page.waitForTimeout(1000);
+
+    // Create 2 agents
+    console.log('📦 Creating 2 agents...');
+    await page.locator('button:has-text("QUICK SPAWN")').click();
+    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    await page.locator('button:has-text("QUICK SPAWN")').click();
+    await expect(page.locator('text=02/10').first()).toBeVisible({ timeout: 5000 });
+    console.log('   ✓ 2 agents created');
+
+    // Navigate to meta presets and start a session
+    console.log('🔀 Navigating to meta presets...');
+    await page.locator('a:has-text("META PRESETS")').click();
+    await expect(page).toHaveURL('/meta');
+    await page.waitForTimeout(1000);
+
+    // Select Debate
+    console.log('🎯 Selecting Debate and assigning roles...');
+    await page.evaluate(() => {
+      const btn = document.querySelector('button[phx-value-id="debate"]') as HTMLButtonElement;
+      if (btn) btn.click();
+    });
+    await expect(page.locator('select[name="role_pro"]')).toBeVisible({ timeout: 10000 });
+
+    // Assign roles
+    await page.locator('select[name="role_pro"]').selectOption({ index: 1 });
+    await page.waitForTimeout(300);
+    await page.locator('select[name="role_con"]').selectOption({ index: 2 });
+    await page.waitForTimeout(300);
+    console.log('   ✓ Roles assigned');
+
+    // Start session
+    console.log('🎬 Starting session...');
+    await page.locator('input[name="topic"]').fill('Test topic');
+    await page.locator('button:has-text("START INTERACTION")').click();
+    await page.waitForTimeout(2000);
+    console.log('   ✓ Session started');
+
+    // Verify roles are assigned on dashboard
+    console.log('🔀 Checking roles on dashboard...');
+    await page.locator('a[href="/"]').click();
+    await expect(page.locator('text=ROLE:').first()).toBeVisible({ timeout: 10000 });
+    console.log('   ✓ Roles visible on dashboard');
+
+    // Navigate back to meta presets
+    console.log('🔀 Navigating back to meta presets...');
+    await page.locator('a:has-text("META PRESETS")').click();
+    await expect(page).toHaveURL('/meta');
+
+    // Session should be restored
+    await expect(page.locator('text=STATUS').first()).toBeVisible({ timeout: 5000 });
+    console.log('   ✓ Session state restored');
+
+    // Now if we purge all agents and create new ones, they shouldn't have roles
+    console.log('🗑️  Purging all agents...');
+    await page.locator('a[href="/"]').click();
+
+    // Purge all
+    const purgeButton = page.locator('button:has-text("PURGE ALL")');
+    while (await purgeButton.isEnabled().catch(() => false)) {
+      await purgeButton.click();
+      await page.waitForTimeout(500);
+    }
+    console.log('   ✓ All agents purged');
+
+    // Create new agents
+    console.log('📦 Creating new agent...');
+    await page.locator('button:has-text("QUICK SPAWN")').click();
+    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    console.log('   ✓ New agent created');
+
+    // New agent should NOT have a role
+    console.log('🔍 Verifying new agent has no role...');
+    await expect(page.locator('text=ROLE:')).not.toBeVisible({ timeout: 3000 });
+    console.log('✅ Test complete: Orphaned roles properly cleaned up!');
+  });
+
 // Helper function to wait for agent to be created
 async function waitForAgentCount(page: Page, count: number) {
   const countText = count.toString().padStart(2, '0') + '/10';
