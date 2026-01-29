@@ -29,7 +29,7 @@ export default defineConfig({
 
   // Start a separate Phoenix server on port 4002 for isolated testing
   webServer: {
-    command: 'set -a && . ./.env && set +a && PORT=4002 mix phx.server',
+    command: 'set -a && . ./.env && set +a && PORT=4002 LILBOTS_AGENT_COUNT=0 mix phx.server',
     url: 'http://localhost:4002',
     reuseExistingServer: false, // Always start fresh server
     timeout: 180 * 1000, // 3 minutes for first compile
