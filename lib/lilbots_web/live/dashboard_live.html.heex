@@ -271,6 +271,7 @@
               agent_tools={@tools_used[agent.id]}
               expanded={MapSet.member?(@expanded_outputs, agent.id)}
               group={Fleet.get_agent_group(@fleet_config, agent.id)}
+              agent_cost={get_in(@global_cost, [:per_agent, agent.id, :total_cost]) || 0.0}
             />
             
 <!-- Empty State -->

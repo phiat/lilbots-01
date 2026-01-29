@@ -17,6 +17,7 @@ defmodule LilbotsWeb.Components.AgentCard do
   attr :agent_tools, :map, default: nil
   attr :expanded, :boolean, default: false
   attr :group, :string, default: nil
+  attr :agent_cost, :float, default: 0.0
 
   # ── Render ────────────────────────────────────────────────────────────
 
@@ -82,52 +83,52 @@ defmodule LilbotsWeb.Components.AgentCard do
       
     <!-- Technical Details -->
       <div class="mb-3 p-2 bg-[#0a0a0f] border border-[#2a2a35]">
-        <div class="grid grid-cols-3 gap-2 text-xs font-mono">
-          <div>
-            <span class="text-gray-400">ID:</span>
-            <span class="text-gray-400 ml-1">{truncate_id(@agent.id)}</span>
+        <div class="grid grid-cols-2 gap-y-1 gap-x-4 text-xs font-mono">
+          <div class="flex">
+            <span class="text-gray-400 w-14">ID:</span>
+            <span class="text-gray-400">{truncate_id(@agent.id)}</span>
           </div>
-          <div>
-            <span class="text-gray-400">STATUS:</span>
-            <span class={"ml-1 " <>
-            case @agent.status do
-              :idle -> "text-[#00ff88]"
-              :thinking -> "text-[#ffaa00]"
-              :responding -> "text-[#00ffff]"
-              :error -> "text-[#ff4444]"
-              _ -> "text-gray-500"
-            end}>
+          <div class="flex">
+            <span class="text-gray-400 w-14">STATUS:</span>
+            <span class={
+              case @agent.status do
+                :idle -> "text-[#00ff88]"
+                :thinking -> "text-[#ffaa00]"
+                :responding -> "text-[#00ffff]"
+                :error -> "text-[#ff4444]"
+                _ -> "text-gray-500"
+              end
+            }>
               {status_label(@agent.status)}
             </span>
           </div>
-          <div>
-            <span class="text-gray-400">TIME:</span>
-            <span class="text-[#ffaa00] ml-1">
-              {format_response_time(@agent.last_response_time_ms)}
-            </span>
+          <div class="flex">
+            <span class="text-gray-400 w-14">TEMP:</span>
+            <span class="text-gray-400">{@agent.temperature}</span>
           </div>
-          <div>
-            <span class="text-gray-400">TEMP:</span>
-            <span class="text-gray-400 ml-1">{@agent.temperature}</span>
-          </div>
-          <div>
-            <span class="text-gray-400">MSGS:</span>
-            <span class="text-gray-400 ml-1">{length(@agent.messages || [])}</span>
-          </div>
-          <div>
-            <span class="text-gray-400">TOOLS:</span>
-            <span class={
-              if @agent.tools_enabled, do: "text-[#00ff88] ml-1", else: "text-gray-500 ml-1"
-            }>
+          <div class="flex">
+            <span class="text-gray-400 w-14">TOOLS:</span>
+            <span class={if @agent.tools_enabled, do: "text-[#00ff88]", else: "text-gray-500"}>
               {if @agent.tools_enabled, do: "ON", else: "OFF"}
             </span>
-            <span class="text-gray-500 mx-0.5">/</span>
-            <span class="text-gray-400">WEB:</span>
-            <span class={
-              if @agent.web_search_enabled, do: "text-[#00ff88] ml-1", else: "text-gray-500 ml-1"
-            }>
+          </div>
+          <div class="flex">
+            <span class="text-gray-400 w-14">TIME:</span>
+            <span class="text-[#ffaa00]">{format_response_time(@agent.last_response_time_ms)}</span>
+          </div>
+          <div class="flex">
+            <span class="text-gray-400 w-14">WEB:</span>
+            <span class={if @agent.web_search_enabled, do: "text-[#00ff88]", else: "text-gray-500"}>
               {if @agent.web_search_enabled, do: "ON", else: "OFF"}
             </span>
+          </div>
+          <div class="flex">
+            <span class="text-gray-400 w-14">MSGS:</span>
+            <span class="text-gray-400">{length(@agent.messages || [])}</span>
+          </div>
+          <div class="flex">
+            <span class="text-gray-400 w-14">COST:</span>
+            <span class="text-[#00ffff]">{format_cost(@agent_cost)}</span>
           </div>
         </div>
       </div>
@@ -245,4 +246,7 @@ defmodule LilbotsWeb.Components.AgentCard do
   defp format_response_time(nil), do: "-"
   defp format_response_time(ms) when ms < 1000, do: "#{ms}ms"
   defp format_response_time(ms), do: "#{Float.round(ms / 1000, 1)}s"
+
+  defp format_cost(cost) when is_number(cost) and cost > 0, do: "$#{Float.round(cost, 4)}"
+  defp format_cost(_), do: "$0.00"
 end
