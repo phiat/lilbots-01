@@ -157,6 +157,9 @@ defmodule Lilbots.MetaPresets.Engine do
           started_at: DateTime.utc_now()
         }
 
+        # Set role on each agent in the session
+        set_agent_roles(role_assignments, session_id)
+
         Logger.info("MetaPreset session started: #{session_id} (#{preset.name})")
         {:ok, state}
 
@@ -212,6 +215,9 @@ defmodule Lilbots.MetaPresets.Engine do
     # Clean up ETS tables for this session
     session_id = state.id
     Logger.info("MetaPreset session terminating: #{session_id}")
+
+    # Clear roles from all agents in this session
+    clear_agent_roles(state.role_assignments)
 
     # Clean up whispers for this session
     Whisper.clear_session(session_id)
@@ -402,7 +408,16 @@ defmodule Lilbots.MetaPresets.Engine do
       metadata: %{phase_id: phase.id, turn: state.current_turn}
     )
 
-    build_response(role_id, agent_id, phase.id, state.current_turn, result)
+    response = build_response(role_id, agent_id, phase.id, state.current_turn, result)
+
+    # Broadcast immediately so dashboard/UI can show real-time updates
+    Phoenix.PubSub.broadcast(
+      Lilbots.PubSub,
+      "game:#{state.id}",
+      {:agent_response, response}
+    )
+
+    response
   end
 
   defp build_response(role_id, agent_id, phase_id, turn, {:ok, response, metrics}) do
@@ -575,5 +590,25 @@ defmodule Lilbots.MetaPresets.Engine do
 
   defp via_tuple(session_id) do
     {:via, Elixir.Registry, {Lilbots.MetaPresetRegistry, session_id}}
+  end
+
+  # Set role on each agent assigned to a role in the session
+  defp set_agent_roles(role_assignments, session_id) do
+    role_assignments
+    |> Enum.each(fn {role_id, agent_ids} ->
+      agent_ids
+      |> List.wrap()
+      |> Enum.each(fn agent_id ->
+        Agent.set_role(agent_id, role_id, session_id)
+      end)
+    end)
+  end
+
+  # Clear roles from all agents in the session
+  defp clear_agent_roles(role_assignments) do
+    role_assignments
+    |> Map.values()
+    |> List.flatten()
+    |> Enum.each(&Agent.clear_role/1)
   end
 end

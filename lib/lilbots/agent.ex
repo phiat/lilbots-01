@@ -32,7 +32,10 @@ defmodule Lilbots.Agent do
     web_search_enabled: true,
     web_search_max_uses: 5,
     # Streaming state
-    stream_ref: nil
+    stream_ref: nil,
+    # Meta preset session tracking
+    current_role: nil,
+    session_id: nil
   ]
 
   @type t :: %__MODULE__{}
@@ -257,6 +260,38 @@ defmodule Lilbots.Agent do
   end
 
   # ==========================================================================
+  # Meta Preset Session Role API
+  # ==========================================================================
+
+  @doc """
+  Set the agent's current role and session for a meta preset session.
+
+  This is called by the Engine when a session starts to track which role
+  each agent is playing.
+
+  ## Parameters
+  - agent_id: The agent's ID
+  - role: The role ID (e.g., :pro, :con, :host)
+  - session_id: The meta preset session ID
+  """
+  def set_role(agent_id, role, session_id) do
+    GenServer.call(via_tuple(agent_id), {:set_role, role, session_id})
+  catch
+    :exit, _ -> {:error, :not_found}
+  end
+
+  @doc """
+  Clear the agent's current role and session.
+
+  This is called by the Engine when a session ends or terminates.
+  """
+  def clear_role(agent_id) do
+    GenServer.call(via_tuple(agent_id), :clear_role)
+  catch
+    :exit, _ -> {:error, :not_found}
+  end
+
+  # ==========================================================================
   # GenServer Callbacks
   # ==========================================================================
 
@@ -353,6 +388,18 @@ defmodule Lilbots.Agent do
         topology_position: position
     }
 
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
+    {:reply, :ok, new_state}
+  end
+
+  def handle_call({:set_role, role, session_id}, _from, state) do
+    new_state = %{state | current_role: role, session_id: session_id}
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
+    {:reply, :ok, new_state}
+  end
+
+  def handle_call(:clear_role, _from, state) do
+    new_state = %{state | current_role: nil, session_id: nil}
     Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
     {:reply, :ok, new_state}
   end

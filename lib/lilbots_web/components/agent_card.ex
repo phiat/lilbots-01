@@ -130,6 +130,12 @@ defmodule LilbotsWeb.Components.AgentCard do
             <span class="text-gray-400 w-14">COST:</span>
             <span class="text-[#00ffff]">{format_cost(@agent_cost)}</span>
           </div>
+          <%= if @agent.current_role do %>
+            <div class="flex col-span-2 mt-1 pt-1 border-t border-[#2a2a35]">
+              <span class="text-gray-400 w-14">ROLE:</span>
+              <span class="text-[#aa66ff] font-bold">{format_role(@agent.current_role)}</span>
+            </div>
+          <% end %>
         </div>
       </div>
       
@@ -149,10 +155,21 @@ defmodule LilbotsWeb.Components.AgentCard do
             <span class="inline-block w-2 h-4 bg-[#00ffff] ml-0.5 animate-pulse"></span>
           </div>
         <% else %>
-          <%= unless @agent.last_response || @step_result do %>
-            <div class="text-sm text-gray-400 italic font-mono">
-              // Awaiting input...
-            </div>
+          <%= cond do %>
+            <% @step_result -> %>
+              <!-- Step result shown below -->
+            <% @agent.last_response -> %>
+              <!-- Show last response from meta preset or other sync calls -->
+              <div class="text-sm text-gray-300 max-h-24 overflow-hidden">
+                <span class="text-[#00ffff] font-mono text-xs">&gt;</span>
+                <div class="inline prose prose-invert prose-sm max-w-none">
+                  {Markdown.render_truncated(@agent.last_response, 300)}
+                </div>
+              </div>
+            <% true -> %>
+              <div class="text-sm text-gray-400 italic font-mono">
+                // Awaiting input...
+              </div>
           <% end %>
         <% end %>
       </div>
@@ -249,4 +266,8 @@ defmodule LilbotsWeb.Components.AgentCard do
 
   defp format_cost(cost) when is_number(cost) and cost > 0, do: "$#{Float.round(cost, 4)}"
   defp format_cost(_), do: "$0.00"
+
+  defp format_role(role) when is_atom(role), do: role |> Atom.to_string() |> String.upcase()
+  defp format_role(role) when is_binary(role), do: String.upcase(role)
+  defp format_role(_), do: "-"
 end

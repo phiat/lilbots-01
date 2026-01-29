@@ -53,9 +53,9 @@ defmodule LilbotsWeb.MetaPresetLive do
             <h1 class="text-2xl font-bold text-[#ff66aa]">META PRESETS</h1>
             <p class="text-sm text-gray-500 font-mono">Structured multi-agent interactions</p>
           </div>
-          <a href="/" class="neo-btn px-4 py-2 text-[#00ffff] border-[#00ffff]">
+          <.link navigate="/" class="neo-btn px-4 py-2 text-[#00ffff] border-[#00ffff]">
             &larr; DASHBOARD
-          </a>
+          </.link>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
