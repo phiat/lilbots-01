@@ -160,10 +160,39 @@ defmodule LilbotsWeb.Components.AgentCard do
               <!-- Step result shown below -->
             <% @agent.last_response -> %>
               <!-- Show last response from meta preset or other sync calls -->
-              <div class="text-sm text-gray-300 max-h-24 overflow-hidden">
-                <span class="text-[#00ffff] font-mono text-xs">&gt;</span>
-                <div class="inline prose prose-invert prose-sm max-w-none">
-                  {Markdown.render_truncated(@agent.last_response, 300)}
+              <div class="mt-2 bg-[#0a0a0f] border-l-2 border-[#00ffff]">
+                <div class="flex items-center justify-between p-2">
+                  <button
+                    phx-click="toggle_output"
+                    phx-value-id={@agent.id}
+                    class="flex items-center gap-1 text-left hover:bg-[#111118]/50 transition-colors text-xs font-mono text-[#00ffff]"
+                  >
+                    <span class={"transform inline-block transition-transform " <> if @expanded, do: "rotate-90", else: ""}>
+                      ▶
+                    </span>
+                    RESPONSE
+                  </button>
+                  <div class="flex items-center gap-3">
+                    <span class="text-[10px] text-gray-400 font-mono">
+                      {String.length(@agent.last_response)} chars
+                    </span>
+                    <button
+                      id={"copy-response-#{@agent.id}"}
+                      phx-hook="CopyToClipboard"
+                      data-content={@agent.last_response}
+                      class="text-[10px] font-mono text-gray-500 hover:text-[#aa66ff] transition-colors"
+                      aria-label="Copy response"
+                    >
+                      [COPY]
+                    </button>
+                  </div>
+                </div>
+                <div class={"px-2 pb-2 text-sm text-gray-300 prose prose-invert prose-sm max-w-none " <> if @expanded, do: "max-h-[500px] overflow-y-auto", else: "max-h-20 overflow-hidden"}>
+                  <%= if @expanded do %>
+                    {Markdown.render(@agent.last_response)}
+                  <% else %>
+                    {Markdown.render_truncated(@agent.last_response, 300)}
+                  <% end %>
                 </div>
               </div>
             <% true -> %>
