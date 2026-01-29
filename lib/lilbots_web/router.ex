@@ -20,8 +20,10 @@ defmodule LilbotsWeb.Router do
   scope "/", LilbotsWeb do
     pipe_through :browser
 
-    live "/", DashboardLive, :index
-    live "/meta", MetaPresetLive, :index
+    live_session :default, on_mount: [] do
+      live "/", DashboardLive, :index
+      live "/meta", MetaPresetLive, :index
+    end
   end
 
   # Other scopes may use custom stacks.
