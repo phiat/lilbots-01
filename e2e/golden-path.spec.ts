@@ -25,8 +25,8 @@ test.describe('Lilbots Golden Path', () => {
     // Keep clicking purge until no agents remain or button is disabled
     while (await purgeButton.isEnabled().catch(() => false)) {
       await purgeButton.click();
-      // Wait a bit for agents to be removed
-      await page.waitForTimeout(500);
+      // Wait briefly for LiveView to process
+      await page.waitForTimeout(100);
     }
 
     // Verify empty state - count shows 00/10
