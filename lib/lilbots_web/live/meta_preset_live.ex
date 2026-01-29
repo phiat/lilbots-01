@@ -497,34 +497,18 @@ defmodule LilbotsWeb.MetaPresetLive do
     {:noreply, assign(socket, :session_state, session_state)}
   end
 
-  # 5 minute timeout for run_all task
-  @run_all_timeout_ms 5 * 60 * 1000
-
   def handle_event("run_all", _params, socket) do
     require Logger
     session_id = socket.assigns.session_id
 
+    Logger.info("RUN_ALL: Starting autonomous run for session #{session_id}")
+
+    # Start autonomous execution - Engine runs independently
+    Engine.run_autonomous(session_id)
+
     session_state = %{socket.assigns.session_state | status: :running}
-    socket = assign(socket, :session_state, session_state)
 
-    Logger.warning("RUN_ALL: Starting run_to_completion for session #{session_id}")
-
-    # Run in a supervised task with async_nolink so we can monitor completion
-    task =
-      Task.Supervisor.async_nolink(Lilbots.TaskSupervisor, fn ->
-        Logger.warning("RUN_ALL: Task started for session #{session_id}")
-        result = Engine.run_to_completion(session_id)
-        Logger.warning("RUN_ALL: Completed with result type: #{inspect(elem(result, 0))}")
-        result
-      end)
-
-    # Schedule a timeout message
-    timeout_ref = Process.send_after(self(), {:run_all_timeout, task.ref}, @run_all_timeout_ms)
-
-    {:noreply,
-     socket
-     |> assign(:run_task, task)
-     |> assign(:run_timeout_ref, timeout_ref)}
+    {:noreply, assign(socket, :session_state, session_state)}
   end
 
   def handle_event("toggle_result", %{"idx" => idx_str}, socket) do
@@ -655,32 +639,6 @@ defmodule LilbotsWeb.MetaPresetLive do
     end
   end
 
-  # Handle timeout for run_all task
-  def handle_info({:run_all_timeout, ref}, socket) do
-    require Logger
-
-    case socket.assigns[:run_task] do
-      %Task{ref: ^ref} = task ->
-        Logger.error("RUN_ALL: Task timed out after #{@run_all_timeout_ms}ms")
-        # Kill the task
-        Task.Supervisor.terminate_child(Lilbots.TaskSupervisor, task.pid)
-        Process.demonitor(ref, [:flush])
-
-        session_state = %{socket.assigns.session_state | status: :error}
-
-        {:noreply,
-         socket
-         |> assign(:run_task, nil)
-         |> assign(:run_timeout_ref, nil)
-         |> assign(:session_state, session_state)
-         |> put_flash(:error, "Task timed out after 5 minutes")}
-
-      _ ->
-        # Task already completed, ignore stale timeout
-        {:noreply, socket}
-    end
-  end
-
   def handle_info({:board_updated, %{game_type: game_type, board: board}}, socket) do
     {:noreply,
      socket
@@ -716,6 +674,40 @@ defmodule LilbotsWeb.MetaPresetLive do
     {:noreply,
      socket
      |> assign(:results, socket.assigns.results ++ [response])
+     |> assign(:agents, load_agents())}
+  end
+
+  # Autonomous mode: phase progress
+  def handle_info({:phase_progress, _responses, _phase_idx, _turn}, socket) do
+    # Update session state from Engine
+    state = Engine.get_state(socket.assigns.session_id)
+
+    {:noreply,
+     socket
+     |> assign(:session_state, state)
+     |> assign(:results, state.results)
+     |> assign(:agents, load_agents())}
+  end
+
+  # Autonomous mode: phase complete
+  def handle_info({:phase_complete, _responses, _phase_idx}, socket) do
+    state = Engine.get_state(socket.assigns.session_id)
+
+    {:noreply,
+     socket
+     |> assign(:session_state, state)
+     |> assign(:results, state.results)
+     |> assign(:agents, load_agents())}
+  end
+
+  # Autonomous mode: session complete
+  def handle_info({:session_complete, _responses, _all_results}, socket) do
+    state = Engine.get_state(socket.assigns.session_id)
+
+    {:noreply,
+     socket
+     |> assign(:session_state, state)
+     |> assign(:results, state.results)
      |> assign(:agents, load_agents())}
   end
 
@@ -922,7 +914,11 @@ defmodule LilbotsWeb.MetaPresetLive do
           {session_id, state, state.results, selected_preset, role_assignments, state.topic || ""}
         catch
           :exit, _ ->
-            # Engine no longer exists, clear roles from agents
+            # Engine no longer exists, clear roles from orphaned agents
+            agents
+            |> Enum.filter(&(&1.session_id == session_id))
+            |> Enum.each(&Agent.clear_role(&1.id))
+
             {nil, nil, [], nil, %{}, ""}
         end
     end

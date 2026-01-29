@@ -101,15 +101,21 @@ defmodule Lilbots.MetaPresets.Engine do
   end
 
   defp do_run_to_completion(session_id, remaining, results) do
-    case step(session_id) do
-      {:ok, responses} ->
-        do_run_to_completion(session_id, remaining - 1, [responses | results])
+    try do
+      case step(session_id) do
+        {:ok, responses} ->
+          do_run_to_completion(session_id, remaining - 1, [responses | results])
 
-      {:done, final_results} ->
-        {:ok, Enum.reverse([final_results | results])}
+        {:done, final_results} ->
+          {:ok, Enum.reverse([final_results | results])}
 
-      {:error, reason} ->
-        {:error, reason, Enum.reverse(results)}
+        {:error, reason} ->
+          {:error, reason, Enum.reverse(results)}
+      end
+    catch
+      :exit, reason ->
+        # Handle socket disconnection or other exits gracefully
+        {:error, {:exit, reason}, Enum.reverse(results)}
     end
   end
 
@@ -139,6 +145,14 @@ defmodule Lilbots.MetaPresets.Engine do
   """
   def stop(session_id) do
     GenServer.stop(via_tuple(session_id), :normal)
+  end
+
+  @doc """
+  Starts autonomous execution - Engine runs to completion on its own.
+  Results are broadcast via PubSub to "game:{session_id}" topic.
+  """
+  def run_autonomous(session_id) do
+    GenServer.cast(via_tuple(session_id), :run_autonomous)
   end
 
   # Server Callbacks
@@ -208,6 +222,59 @@ defmodule Lilbots.MetaPresets.Engine do
 
   def handle_call(:resume, _from, state) do
     {:reply, {:error, :not_paused}, state}
+  end
+
+  @impl true
+  def handle_cast(:run_autonomous, state) do
+    # Start autonomous execution
+    send(self(), :auto_step)
+    {:noreply, %{state | status: :running}}
+  end
+
+  @impl true
+  def handle_info(:auto_step, %{status: :running} = state) do
+    case execute_turn(state) do
+      {:continue, responses, new_state} ->
+        # Broadcast progress
+        Phoenix.PubSub.broadcast(
+          Lilbots.PubSub,
+          "game:#{state.id}",
+          {:phase_progress, responses, new_state.current_phase_index, new_state.current_turn}
+        )
+
+        # Continue to next step
+        send(self(), :auto_step)
+        {:noreply, new_state}
+
+      {:phase_complete, responses, new_state} ->
+        new_state = advance_phase(new_state)
+
+        Phoenix.PubSub.broadcast(
+          Lilbots.PubSub,
+          "game:#{state.id}",
+          {:phase_complete, responses, new_state.current_phase_index}
+        )
+
+        # Continue to next phase
+        send(self(), :auto_step)
+        {:noreply, new_state}
+
+      {:done, responses, new_state} ->
+        final_state = %{new_state | status: :completed, ended_at: DateTime.utc_now()}
+
+        Phoenix.PubSub.broadcast(
+          Lilbots.PubSub,
+          "game:#{state.id}",
+          {:session_complete, responses, final_state.results}
+        )
+
+        {:noreply, final_state}
+    end
+  end
+
+  def handle_info(:auto_step, state) do
+    # Not running, ignore
+    {:noreply, state}
   end
 
   @impl true
