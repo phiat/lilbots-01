@@ -12,7 +12,7 @@ export default defineConfig({
     baseURL: 'http://localhost:4002', // Separate test server port
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
+    video: 'off',
     headless: true, // Always run headless, use Playwright's bundled browser
   },
 

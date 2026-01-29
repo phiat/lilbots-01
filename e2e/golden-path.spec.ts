@@ -29,8 +29,8 @@ test.describe('Lilbots Golden Path', () => {
       await page.waitForTimeout(100);
     }
 
-    // Verify empty state - count shows 00/10
-    await expect(page.locator('text=00/10').first()).toBeVisible({ timeout: 5000 });
+    // Verify empty state - count shows 00/12
+    await expect(page.locator('text=00/12').first()).toBeVisible({ timeout: 5000 });
   });
 
   test('dashboard loads with correct elements', async ({ page }) => {
@@ -59,7 +59,7 @@ test.describe('Lilbots Golden Path', () => {
     await page.locator('button:has-text("QUICK SPAWN")').click();
 
     // Wait for agent count to update (more reliable than waiting for panel)
-    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=01/12').first()).toBeVisible({ timeout: 5000 });
 
     // Verify agent card appears with a heading (agent name)
     const agentCard = page.locator('[data-tutorial="agent-grid"] h3').first();
@@ -91,7 +91,7 @@ test.describe('Lilbots Golden Path', () => {
   test('select agent and edit configuration', async ({ page }) => {
     // Create an agent first
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=01/12').first()).toBeVisible({ timeout: 5000 });
 
     // Click on the agent card to select it
     await page.locator('[data-tutorial="agent-grid"] [data-agent-id]').first().click();
@@ -124,10 +124,10 @@ test.describe('Lilbots Golden Path', () => {
   test('run broadcast step and verify results', async ({ page }) => {
     // Create two agents
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=01/12').first()).toBeVisible({ timeout: 5000 });
 
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=02/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=02/12').first()).toBeVisible({ timeout: 5000 });
 
     // Enter a broadcast message
     const messageInput = page.locator('[data-tutorial="broadcast-panel"] textarea[name="message"]');
@@ -155,7 +155,7 @@ test.describe('Lilbots Golden Path', () => {
   test('conversation history displays and can be viewed', async ({ page }) => {
     // Create an agent
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=01/12').first()).toBeVisible({ timeout: 5000 });
 
     // Send a message to create history
     const messageInput = page.locator('[data-tutorial="broadcast-panel"] textarea[name="message"]');
@@ -181,7 +181,7 @@ test.describe('Lilbots Golden Path', () => {
   test('clear history works', async ({ page }) => {
     // Create an agent and send a message
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=01/12').first()).toBeVisible({ timeout: 5000 });
 
     const messageInput = page.locator('[data-tutorial="broadcast-panel"] textarea[name="message"]');
     await messageInput.fill('Say hi');
@@ -273,22 +273,22 @@ test.describe('Lilbots Golden Path', () => {
   test('purge all removes all agents', async ({ page }) => {
     // Create multiple agents
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=01/12').first()).toBeVisible({ timeout: 5000 });
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=02/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=02/12').first()).toBeVisible({ timeout: 5000 });
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=03/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=03/12').first()).toBeVisible({ timeout: 5000 });
 
     // Purge all - may need multiple clicks to clear all agents
     const purgeButton = page.locator('button:has-text("PURGE ALL")');
-    while (await page.locator('text=/0[1-9]\\/10/').first().isVisible().catch(() => false)) {
+    while (await page.locator('text=/0[1-9]\\/12/').first().isVisible().catch(() => false)) {
       await purgeButton.click();
       await page.waitForTimeout(300);
     }
 
     // Verify all agents removed
     await expect(page.locator('text=NO UNITS DEPLOYED')).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('text=00/10').first()).toBeVisible();
+    await expect(page.locator('text=00/12').first()).toBeVisible();
   });
 
   test('agent group assignment works', async ({ page }) => {
@@ -299,7 +299,7 @@ test.describe('Lilbots Golden Path', () => {
     const quickSpawnBtn = page.locator('button:has-text("QUICK SPAWN")');
     await expect(quickSpawnBtn).toBeEnabled();
     await quickSpawnBtn.click();
-    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=01/12').first()).toBeVisible({ timeout: 5000 });
 
     // Select the agent (click on agent card)
     await page.locator('[data-tutorial="agent-grid"] [data-agent-id]').first().click();
@@ -375,10 +375,10 @@ test.describe('Lilbots Golden Path', () => {
 
     // Spawn 2 agents
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=01/12').first()).toBeVisible({ timeout: 5000 });
 
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=02/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=02/12').first()).toBeVisible({ timeout: 5000 });
 
     // Get agent IDs in DOM order
     const getAgentIds = async () => {
@@ -412,7 +412,7 @@ test.describe('Lilbots Golden Path', () => {
     }, firstAgentId);
 
     // Verify agent was removed
-    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=01/12').first()).toBeVisible({ timeout: 5000 });
 
     // Verify only the second agent remains
     const remainingIds = await getAgentIds();
@@ -431,10 +431,10 @@ test.describe('Lilbots Golden Path', () => {
     const spawnBtn = page.locator('button:has-text("QUICK SPAWN")');
     await expect(spawnBtn).toBeEnabled();
     await spawnBtn.click();
-    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=01/12').first()).toBeVisible({ timeout: 5000 });
 
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=02/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=02/12').first()).toBeVisible({ timeout: 5000 });
 
     // Get agent names for later verification
     const agentCards = page.locator('[data-tutorial="agent-grid"] h3');
@@ -553,11 +553,11 @@ test('meta preset navigation preserves session state during debate', async ({ pa
     // Step 1: Create 2 agents on dashboard
     console.log('📦 Step 1: Creating 2 agents...');
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=01/12').first()).toBeVisible({ timeout: 5000 });
     console.log('   ✓ Agent 1 created');
 
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=02/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=02/12').first()).toBeVisible({ timeout: 5000 });
     console.log('   ✓ Agent 2 created');
 
     // Step 2: Navigate to meta presets
@@ -671,9 +671,9 @@ test('meta preset navigation preserves session state during debate', async ({ pa
     // Create 2 agents
     console.log('📦 Creating 2 agents...');
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=01/12').first()).toBeVisible({ timeout: 5000 });
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=02/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=02/12').first()).toBeVisible({ timeout: 5000 });
     console.log('   ✓ 2 agents created');
 
     // Navigate to meta presets and start a session
@@ -734,7 +734,7 @@ test('meta preset navigation preserves session state during debate', async ({ pa
     // Create new agents
     console.log('📦 Creating new agent...');
     await page.locator('button:has-text("QUICK SPAWN")').click();
-    await expect(page.locator('text=01/10').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=01/12').first()).toBeVisible({ timeout: 5000 });
     console.log('   ✓ New agent created');
 
     // New agent should NOT have a role
@@ -745,6 +745,6 @@ test('meta preset navigation preserves session state during debate', async ({ pa
 
 // Helper function to wait for agent to be created
 async function waitForAgentCount(page: Page, count: number) {
-  const countText = count.toString().padStart(2, '0') + '/10';
+  const countText = count.toString().padStart(2, '0') + '/12';
   await expect(page.locator(`text=${countText}`)).toBeVisible({ timeout: 5000 });
 }
