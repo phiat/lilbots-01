@@ -29,21 +29,6 @@ defmodule LilbotsWeb.Components.AgentCard do
       if(@stepping and is_nil(@step_result), do: " animate-pulse border-[#ffaa00]/50", else: "")}
       data-agent-id={@agent.id}
     >
-      <!-- Processing / Streaming Overlay - only show while this agent is still processing -->
-      <%= if @stepping and is_nil(@step_result) do %>
-        <div class="absolute top-2 right-12 flex items-center gap-2">
-          <span class="tech-spinner"></span>
-          <% agent_streaming? = !@step_result and is_binary(@stream_text) and @stream_text != "" %>
-          <span class={"text-[10px] font-mono " <>
-          if(agent_streaming?,
-            do: "text-[#00ffff]",
-            else: "text-[#ffaa00]")}>
-            {if agent_streaming?,
-              do: "STREAMING",
-              else: "PROCESSING"}
-          </span>
-        </div>
-      <% end %>
       <!-- Card Header -->
       <div class="flex justify-between items-start mb-3">
         <div
@@ -63,6 +48,17 @@ defmodule LilbotsWeb.Components.AgentCard do
               do: "bg-[#ff66aa]/30 border-[#ff66aa]",
               else: "bg-transparent border-gray-600")}>
             </span>
+            <!-- Inline Spinner (when processing/streaming) -->
+            <%= if @stepping and is_nil(@step_result) do %>
+              <% agent_streaming? = is_binary(@stream_text) and @stream_text != "" %>
+              <span class={"inline-block w-3 h-3 rounded-full border border-t-transparent animate-spin " <>
+                if(agent_streaming?, do: "border-[#00ffff]", else: "border-[#ffaa00]")}>
+              </span>
+              <span class={"text-[8px] font-mono uppercase " <>
+                if(agent_streaming?, do: "text-[#00ffff]", else: "text-[#ffaa00]")}>
+                {if agent_streaming?, do: "TX", else: "RX"}
+              </span>
+            <% end %>
             <!-- Group Badge -->
             <%= if @group do %>
               <span class="px-1.5 py-0.5 bg-[#aa66ff]/20 text-[#aa66ff] text-xs font-mono border border-[#aa66ff]/30">
@@ -86,7 +82,7 @@ defmodule LilbotsWeb.Components.AgentCard do
       
     <!-- Technical Details -->
       <div class="mb-3 p-2 bg-[#0a0a0f] border border-[#2a2a35]">
-        <div class="grid grid-cols-2 gap-2 text-xs font-mono">
+        <div class="grid grid-cols-3 gap-2 text-xs font-mono">
           <div>
             <span class="text-gray-400">ID:</span>
             <span class="text-gray-400 ml-1">{truncate_id(@agent.id)}</span>
@@ -105,12 +101,33 @@ defmodule LilbotsWeb.Components.AgentCard do
             </span>
           </div>
           <div>
+            <span class="text-gray-400">TIME:</span>
+            <span class="text-[#ffaa00] ml-1">
+              {format_response_time(@agent.last_response_time_ms)}
+            </span>
+          </div>
+          <div>
             <span class="text-gray-400">TEMP:</span>
             <span class="text-gray-400 ml-1">{@agent.temperature}</span>
           </div>
           <div>
             <span class="text-gray-400">MSGS:</span>
             <span class="text-gray-400 ml-1">{length(@agent.messages || [])}</span>
+          </div>
+          <div>
+            <span class="text-gray-400">TOOLS:</span>
+            <span class={
+              if @agent.tools_enabled, do: "text-[#00ff88] ml-1", else: "text-gray-500 ml-1"
+            }>
+              {if @agent.tools_enabled, do: "ON", else: "OFF"}
+            </span>
+            <span class="text-gray-500 mx-0.5">/</span>
+            <span class="text-gray-400">WEB:</span>
+            <span class={
+              if @agent.web_search_enabled, do: "text-[#00ff88] ml-1", else: "text-gray-500 ml-1"
+            }>
+              {if @agent.web_search_enabled, do: "ON", else: "OFF"}
+            </span>
           </div>
         </div>
       </div>
@@ -161,33 +178,33 @@ defmodule LilbotsWeb.Components.AgentCard do
         <div class="mt-3 bg-[#0a0a0f] border-l-2 cascade-reveal">
           <%= case @step_result do %>
             <% {:ok, resp} -> %>
-              <div class="border-[#00ff88] relative">
-                <button
-                  phx-click="toggle_output"
-                  phx-value-id={@agent.id}
-                  class="w-full p-3 text-left hover:bg-[#111118] transition-colors"
-                >
-                  <div class="flex items-center justify-between">
-                    <div class="text-xs font-mono text-[#00ff88]">
-                      <span class={"transform inline-block transition-transform " <> if @expanded, do: "rotate-90", else: ""}>
-                        ▶
-                      </span>
-                      OUTPUT
-                    </div>
+              <div class="border-[#00ff88]">
+                <div class="flex items-center justify-between p-3">
+                  <button
+                    phx-click="toggle_output"
+                    phx-value-id={@agent.id}
+                    class="flex items-center gap-1 text-left hover:bg-[#111118]/50 transition-colors text-xs font-mono text-[#00ff88]"
+                  >
+                    <span class={"transform inline-block transition-transform " <> if @expanded, do: "rotate-90", else: ""}>
+                      ▶
+                    </span>
+                    OUTPUT
+                  </button>
+                  <div class="flex items-center gap-3">
                     <span class="text-[10px] text-gray-400 font-mono">
                       {String.length(resp)} chars
                     </span>
+                    <button
+                      id={"copy-output-#{@agent.id}"}
+                      phx-hook="CopyToClipboard"
+                      data-content={resp}
+                      class="text-[10px] font-mono text-gray-500 hover:text-[#aa66ff] transition-colors"
+                      aria-label="Copy output"
+                    >
+                      [COPY]
+                    </button>
                   </div>
-                </button>
-                <button
-                  id={"copy-output-#{@agent.id}"}
-                  phx-hook="CopyToClipboard"
-                  data-content={resp}
-                  class="absolute top-3 right-3 text-[10px] font-mono text-gray-500 hover:text-[#aa66ff] transition-colors"
-                  aria-label="Copy output"
-                >
-                  [COPY]
-                </button>
+                </div>
                 <div class={"px-3 pb-3 text-sm text-gray-300 prose prose-invert prose-sm max-w-none " <> if @expanded, do: "max-h-[500px] overflow-y-auto", else: "max-h-24 overflow-hidden"}>
                   <%= if @expanded do %>
                     {Markdown.render(resp)}
@@ -224,4 +241,8 @@ defmodule LilbotsWeb.Components.AgentCard do
 
   defp truncate_id(id) when is_binary(id), do: String.slice(id, 0..7)
   defp truncate_id(_), do: "--------"
+
+  defp format_response_time(nil), do: "-"
+  defp format_response_time(ms) when ms < 1000, do: "#{ms}ms"
+  defp format_response_time(ms), do: "#{Float.round(ms / 1000, 1)}s"
 end

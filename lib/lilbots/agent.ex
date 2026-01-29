@@ -19,6 +19,7 @@ defmodule Lilbots.Agent do
     message_window: 50,
     status: :idle,
     last_response: nil,
+    last_response_time_ms: nil,
     connections: [],
     connection_topology: :broadcast,
     connection_role: nil,
@@ -415,7 +416,13 @@ defmodule Lilbots.Agent do
         new_messages = messages ++ [%{role: "assistant", content: response}]
         new_messages = Enum.take(new_messages, -state.message_window)
 
-        new_state = %{state | messages: new_messages, status: :idle, last_response: response}
+        new_state = %{
+          state
+          | messages: new_messages,
+            status: :idle,
+            last_response: response,
+            last_response_time_ms: metrics.duration_ms
+        }
 
         # Log the interaction with metrics
         ChatLogger.log_chat(new_state, message, {:ok, response},
@@ -573,6 +580,7 @@ defmodule Lilbots.Agent do
       | messages: new_messages,
         status: :idle,
         last_response: full_text,
+        last_response_time_ms: metrics.duration_ms,
         stream_ref: nil
     }
 

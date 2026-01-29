@@ -2,6 +2,7 @@ defmodule LilbotsWeb.DashboardLive do
   use LilbotsWeb, :live_view
 
   alias Lilbots.{Agent, AgentSupervisor, CostTracker, Fleet, Presets}
+  alias Lilbots.Tools.WebSearchRateLimiter
   alias LilbotsWeb.Helpers.Markdown
   import LilbotsWeb.Components.AgentCard
   import LilbotsWeb.Components.AgentConfigPanel
@@ -112,6 +113,7 @@ defmodule LilbotsWeb.DashboardLive do
      socket
      |> assign(:agents, agents)
      |> assign(:global_cost, CostTracker.get_global_cost())
+     |> assign(:web_search_count, WebSearchRateLimiter.get_search_count())
      |> assign(:max_agents, @max_agents)
      |> assign(:step_message, "")
      |> assign(:step_results, %{})
@@ -620,7 +622,10 @@ defmodule LilbotsWeb.DashboardLive do
 
   # Cost tracking updates
   def handle_info({:cost_updated, summary}, socket) do
-    {:noreply, assign(socket, :global_cost, summary)}
+    {:noreply,
+     socket
+     |> assign(:global_cost, summary)
+     |> assign(:web_search_count, WebSearchRateLimiter.get_search_count())}
   end
 
   # ===========================================================================

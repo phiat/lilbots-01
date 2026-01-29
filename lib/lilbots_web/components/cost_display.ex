@@ -74,12 +74,13 @@ defmodule LilbotsWeb.Components.CostDisplay do
   # -------------------------------------------------------------------
 
   attr :global_cost, :map, required: true
+  attr :web_search_count, :integer, default: 0
 
   @doc """
   Renders a full cost summary panel matching the dashboard aesthetic.
 
-  Shows total session cost, total tokens, per-agent proportional bars,
-  and a sparkline of global cost over time.
+  Shows total session cost, total tokens, web search count, per-agent
+  proportional bars, and a sparkline of global cost over time.
   """
   def cost_summary_panel(assigns) do
     max_agent_cost =
@@ -106,6 +107,11 @@ defmodule LilbotsWeb.Components.CostDisplay do
           <span class="text-xs font-mono text-gray-400">
             {format_tokens(@global_cost.total_tokens)} tokens
           </span>
+          <%= if @web_search_count > 0 do %>
+            <span class="text-xs font-mono text-[#00ffff]" title="Web searches this session">
+              WEB: {@web_search_count}
+            </span>
+          <% end %>
         </div>
 
         <%!-- Global sparkline --%>

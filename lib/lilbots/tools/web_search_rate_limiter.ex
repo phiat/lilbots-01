@@ -8,6 +8,8 @@ defmodule Lilbots.Tools.WebSearchRateLimiter do
   mailbox naturally queues them in FIFO order.
 
   Free-tier limit: 1 request/second, 2000 queries/month.
+
+  Also tracks the total number of web searches performed this session.
   """
 
   use GenServer
@@ -18,6 +20,7 @@ defmodule Lilbots.Tools.WebSearchRateLimiter do
   @result_count 5
   @min_interval_ms 1_000
   @call_timeout 30_000
+  @stats_table :lilbots_web_search_stats
 
   # --- Public API ---
 
@@ -32,6 +35,24 @@ defmodule Lilbots.Tools.WebSearchRateLimiter do
   """
   def search(query, api_key) do
     GenServer.call(__MODULE__, {:search, query, api_key}, @call_timeout)
+  end
+
+  @doc """
+  Returns the total number of web searches performed this session.
+  """
+  def get_search_count do
+    case :ets.lookup(@stats_table, :count) do
+      [{:count, count}] -> count
+      [] -> 0
+    end
+  end
+
+  @doc """
+  Resets the web search counter to zero.
+  """
+  def reset_count do
+    :ets.insert(@stats_table, {:count, 0})
+    :ok
   end
 
   # --- GenServer callbacks ---
@@ -52,6 +73,13 @@ defmodule Lilbots.Tools.WebSearchRateLimiter do
     end
 
     result = do_search(query, api_key)
+
+    # Increment search counter on successful searches
+    case result do
+      {:ok, _} -> :ets.update_counter(@stats_table, :count, 1)
+      _ -> :ok
+    end
+
     {:reply, result, %{state | last_request_at: System.monotonic_time(:millisecond)}}
   end
 
