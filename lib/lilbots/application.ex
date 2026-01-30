@@ -35,7 +35,7 @@ defmodule Lilbots.Application do
         Lilbots.CostTracker,
         # Start to serve requests, typically the last entry
         LilbotsWeb.Endpoint
-      ] ++ revolt_children()
+      ]
 
     # See https://hexdocs.pm/elixir/Supervisor.html
     # for other strategies and supported options
@@ -123,31 +123,6 @@ defmodule Lilbots.Application do
 
       _key ->
         :ok
-    end
-  end
-
-  # Conditionally start the Revolt bridge and listener when REVOLT_ENABLED=true
-  # and a bot token is configured. The bridge always starts (but defaults to
-  # disabled internally); the listener only starts when enabled so we don't
-  # poll when the feature is off.
-  defp revolt_children do
-    config = Application.get_env(:lilbots, Lilbots.Platforms.Revolt, [])
-    enabled = Keyword.get(config, :enabled, false)
-    has_token = Keyword.get(config, :bot_token, "") != ""
-
-    if has_token do
-      require Logger
-      Logger.info("Revolt bridge registered (enabled=#{enabled})")
-
-      base = [Lilbots.Platforms.Revolt.Bridge]
-
-      if enabled do
-        base ++ [Lilbots.Platforms.Revolt.Listener]
-      else
-        base
-      end
-    else
-      []
     end
   end
 end

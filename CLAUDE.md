@@ -39,7 +39,7 @@ make trivia        # Run CLI trivia game
 - `lib/lilbots/agent_supervisor.ex` - DynamicSupervisor for agent lifecycle
 - `lib/lilbots/cost_tracker.ex` - Real-time LLM cost tracking (ETS)
 - `lib/lilbots/orchestrator.ex` - Multi-agent coordination
-- `lib/lilbots/presets.ex` - 31 agent personality presets
+- `lib/lilbots/presets.ex` - 78 agent personality presets (5 categories)
 
 ### LLM Providers
 - `lib/lilbots/llm.ex` - LLM client with provider routing (Groq/Anthropic/Gemini)
@@ -83,7 +83,7 @@ make trivia        # Run CLI trivia game
 
 ### Tests
 - `e2e/golden-path.spec.ts` - Playwright e2e tests
-- `test/` - 344 unit/integration tests
+- `test/` - 396 unit/integration tests
 
 ## Notes
 
@@ -101,3 +101,4 @@ make trivia        # Run CLI trivia game
 - Full `mix credo --strict` compliance (0 issues) -- maintain this standard
 - Dashboard UI uses extracted function components (agent_card, agent_config_panel, new_agent_modal, tutorial_modal) rather than inline template blocks
 - LLM providers implement `Lilbots.LLM.Behaviour` -- add new providers under `lib/lilbots/llm/`
+- Model pricing in `docs/model-pricing.md` ($ cheap < $0.30, $$ premium >= $0.30 per 1M input tokens)

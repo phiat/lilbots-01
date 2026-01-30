@@ -33,6 +33,10 @@ defmodule Lilbots.Tools.TableOwner do
     # CostTracker table (read_concurrency for frequent UI reads)
     :ets.new(:lilbots_costs, [:set, :public, :named_table, read_concurrency: true])
 
+    # Web search counter table (uses update_counter for atomic increments)
+    :ets.new(:lilbots_web_search_stats, [:set, :public, :named_table])
+    :ets.insert(:lilbots_web_search_stats, {:count, 0})
+
     {:ok, %{}}
   end
 end

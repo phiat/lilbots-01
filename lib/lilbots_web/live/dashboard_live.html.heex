@@ -127,8 +127,8 @@
           >
             [~] SHUFFLE
           </button>
-          <div class="absolute top-full left-0 mt-1 hidden group-hover:block group-focus-within:block z-50">
-            <div class="neo-panel p-1 min-w-[140px] border border-[#ff66aa]/30">
+          <div class="absolute top-full left-0 pt-1 hidden group-hover:block group-focus-within:block z-50">
+            <div class="neo-panel p-1 min-w-[160px] border border-[#ff66aa]/30 bg-[#0a0a0f]">
               <button
                 phx-click="shuffle_all"
                 phx-value-field="presets"
@@ -151,6 +151,45 @@
                 Temperatures
               </button>
               <div class="border-t border-[#2a2a35] my-1"></div>
+              <div class="px-3 py-1 text-xs font-mono text-gray-500 uppercase">
+                By Category
+              </div>
+              <button
+                phx-click="shuffle_all"
+                phx-value-field="models_cheap"
+                class="w-full text-left px-3 py-1.5 text-xs font-mono text-gray-300 hover:bg-[#ff66aa]/20 hover:text-[#ff66aa]"
+              >
+                $ Cheap
+              </button>
+              <button
+                phx-click="shuffle_all"
+                phx-value-field="models_premium"
+                class="w-full text-left px-3 py-1.5 text-xs font-mono text-gray-300 hover:bg-[#ff66aa]/20 hover:text-[#ff66aa]"
+              >
+                $$ Premium
+              </button>
+              <button
+                phx-click="shuffle_all"
+                phx-value-field="models_groq"
+                class="w-full text-left px-3 py-1.5 text-xs font-mono text-gray-300 hover:bg-[#ff66aa]/20 hover:text-[#ff66aa]"
+              >
+                Groq
+              </button>
+              <button
+                phx-click="shuffle_all"
+                phx-value-field="models_gemini"
+                class="w-full text-left px-3 py-1.5 text-xs font-mono text-gray-300 hover:bg-[#ff66aa]/20 hover:text-[#ff66aa]"
+              >
+                Gemini
+              </button>
+              <button
+                phx-click="shuffle_all"
+                phx-value-field="models_anthropic"
+                class="w-full text-left px-3 py-1.5 text-xs font-mono text-gray-300 hover:bg-[#ff66aa]/20 hover:text-[#ff66aa]"
+              >
+                Anthropic
+              </button>
+              <div class="border-t border-[#2a2a35] my-1"></div>
               <button
                 phx-click="shuffle_all"
                 phx-value-field="all"
@@ -161,12 +200,12 @@
             </div>
           </div>
         </div>
-        <a
-          href="/meta"
+        <.link
+          navigate="/meta"
           class="neo-btn px-4 py-2 bg-[#ff66aa]/10 text-[#ff66aa] border-[#ff66aa] font-mono text-sm uppercase tracking-wider rounded-none touch-target"
         >
           [M] META PRESETS
-        </a>
+        </.link>
         <button
           phx-click="clear_all"
           class="neo-btn px-4 py-2 bg-[#ff4444]/10 text-[#ff4444] border-[#ff4444] font-mono text-sm uppercase tracking-wider rounded-none touch-target disabled:opacity-50 disabled:cursor-not-allowed"
@@ -232,6 +271,7 @@
               agent_tools={@tools_used[agent.id]}
               expanded={MapSet.member?(@expanded_outputs, agent.id)}
               group={Fleet.get_agent_group(@fleet_config, agent.id)}
+              agent_cost={get_in(@global_cost, [:per_agent, agent.id, :total_cost]) || 0.0}
             />
             
 <!-- Empty State -->
@@ -431,7 +471,7 @@
         </div>
         
 <!-- Cost Tracking Panel -->
-        <.cost_summary_panel global_cost={@global_cost} />
+        <.cost_summary_panel global_cost={@global_cost} web_search_count={@web_search_count} />
         
 <!-- System Diagnostics -->
         <div class="neo-panel p-4">

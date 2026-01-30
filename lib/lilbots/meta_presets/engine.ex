@@ -111,6 +111,10 @@ defmodule Lilbots.MetaPresets.Engine do
       {:error, reason} ->
         {:error, reason, Enum.reverse(results)}
     end
+  catch
+    :exit, reason ->
+      # Handle socket disconnection or other exits gracefully
+      {:error, {:exit, reason}, Enum.reverse(results)}
   end
 
   @doc """
@@ -141,6 +145,14 @@ defmodule Lilbots.MetaPresets.Engine do
     GenServer.stop(via_tuple(session_id), :normal)
   end
 
+  @doc """
+  Starts autonomous execution - Engine runs to completion on its own.
+  Results are broadcast via PubSub to "game:{session_id}" topic.
+  """
+  def run_autonomous(session_id) do
+    GenServer.cast(via_tuple(session_id), :run_autonomous)
+  end
+
   # Server Callbacks
 
   @impl true
@@ -156,6 +168,9 @@ defmodule Lilbots.MetaPresets.Engine do
           status: :ready,
           started_at: DateTime.utc_now()
         }
+
+        # Set role on each agent in the session
+        set_agent_roles(role_assignments, session_id)
 
         Logger.info("MetaPreset session started: #{session_id} (#{preset.name})")
         {:ok, state}
@@ -208,10 +223,66 @@ defmodule Lilbots.MetaPresets.Engine do
   end
 
   @impl true
+  def handle_cast(:run_autonomous, state) do
+    # Start autonomous execution
+    send(self(), :auto_step)
+    {:noreply, %{state | status: :running}}
+  end
+
+  @impl true
+  def handle_info(:auto_step, %{status: :running} = state) do
+    case execute_turn(state) do
+      {:continue, responses, new_state} ->
+        # Broadcast progress
+        Phoenix.PubSub.broadcast(
+          Lilbots.PubSub,
+          "game:#{state.id}",
+          {:phase_progress, responses, new_state.current_phase_index, new_state.current_turn}
+        )
+
+        # Continue to next step
+        send(self(), :auto_step)
+        {:noreply, new_state}
+
+      {:phase_complete, responses, new_state} ->
+        new_state = advance_phase(new_state)
+
+        Phoenix.PubSub.broadcast(
+          Lilbots.PubSub,
+          "game:#{state.id}",
+          {:phase_complete, responses, new_state.current_phase_index}
+        )
+
+        # Continue to next phase
+        send(self(), :auto_step)
+        {:noreply, new_state}
+
+      {:done, responses, new_state} ->
+        final_state = %{new_state | status: :completed, ended_at: DateTime.utc_now()}
+
+        Phoenix.PubSub.broadcast(
+          Lilbots.PubSub,
+          "game:#{state.id}",
+          {:session_complete, responses, final_state.results}
+        )
+
+        {:noreply, final_state}
+    end
+  end
+
+  def handle_info(:auto_step, state) do
+    # Not running, ignore
+    {:noreply, state}
+  end
+
+  @impl true
   def terminate(_reason, state) do
     # Clean up ETS tables for this session
     session_id = state.id
     Logger.info("MetaPreset session terminating: #{session_id}")
+
+    # Clear roles from all agents in this session
+    clear_agent_roles(state.role_assignments)
 
     # Clean up whispers for this session
     Whisper.clear_session(session_id)
@@ -402,7 +473,16 @@ defmodule Lilbots.MetaPresets.Engine do
       metadata: %{phase_id: phase.id, turn: state.current_turn}
     )
 
-    build_response(role_id, agent_id, phase.id, state.current_turn, result)
+    response = build_response(role_id, agent_id, phase.id, state.current_turn, result)
+
+    # Broadcast immediately so dashboard/UI can show real-time updates
+    Phoenix.PubSub.broadcast(
+      Lilbots.PubSub,
+      "game:#{state.id}",
+      {:agent_response, response}
+    )
+
+    response
   end
 
   defp build_response(role_id, agent_id, phase_id, turn, {:ok, response, metrics}) do
@@ -575,5 +655,25 @@ defmodule Lilbots.MetaPresets.Engine do
 
   defp via_tuple(session_id) do
     {:via, Elixir.Registry, {Lilbots.MetaPresetRegistry, session_id}}
+  end
+
+  # Set role on each agent assigned to a role in the session
+  defp set_agent_roles(role_assignments, session_id) do
+    role_assignments
+    |> Enum.each(fn {role_id, agent_ids} ->
+      agent_ids
+      |> List.wrap()
+      |> Enum.each(fn agent_id ->
+        Agent.set_role(agent_id, role_id, session_id)
+      end)
+    end)
+  end
+
+  # Clear roles from all agents in the session
+  defp clear_agent_roles(role_assignments) do
+    role_assignments
+    |> Map.values()
+    |> List.flatten()
+    |> Enum.each(&Agent.clear_role/1)
   end
 end

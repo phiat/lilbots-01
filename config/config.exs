@@ -48,21 +48,6 @@ config :logger, :default_formatter,
   format: "$time $metadata[$level] $message\n",
   metadata: [:request_id]
 
-# Revolt chat bridge (defaults, overridden by runtime.exs env vars)
-config :lilbots, Lilbots.Platforms.Revolt,
-  enabled: false,
-  api_url: "http://localhost:8080/api",
-  bot_token: "",
-  bot_id: "01KFVNDSF567D15NDT0PKH3TFF",
-  channels: %{
-    general: "01KFVNCC573E6NK2X8Q2F1AP7K",
-    agent_chat: "01KFVND7F7QC40Q52C2M0T1J39",
-    bot_feed: "01KFVND7FNWRM6D9SXB4HCS4D7",
-    commands: "01KFVND7G3EPDZFMPZ7P1FEEZ0",
-    debates: "01KFVND7GGFAS90FYSEX5Y0M4F",
-    trivia: "01KFVND7GY086H6B3D5DFEEP81"
-  }
-
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 

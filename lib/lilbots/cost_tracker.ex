@@ -17,6 +17,8 @@ defmodule Lilbots.CostTracker do
   use GenServer
   require Logger
 
+  alias Lilbots.Tools.WebSearchRateLimiter
+
   @table :lilbots_costs
   @max_data_points 30
 
@@ -115,6 +117,9 @@ defmodule Lilbots.CostTracker do
       @table,
       {:global, %{total_cost: 0.0, total_tokens: 0, per_agent: %{}, data_points: []}}
     )
+
+    # Also reset web search counter
+    WebSearchRateLimiter.reset_count()
 
     broadcast_update()
     {:reply, :ok, state}

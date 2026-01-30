@@ -23,23 +23,44 @@ defmodule LilbotsWeb.MetaPresetLive do
     agents = load_agents()
     presets = Registry.all()
 
+    # Try to restore from an active session (check if any agent has session_id set)
+    {session_id, session_state, results, selected_preset, role_assignments, topic} =
+      restore_active_session(agents, presets)
+
+    # Subscribe to game topic if session is active
+    if connected?(socket) && session_id do
+      Phoenix.PubSub.subscribe(Lilbots.PubSub, "game:#{session_id}")
+    end
+
+    game_topic = if session_id, do: "game:#{session_id}", else: nil
+
     {:ok,
      socket
      |> assign(:agents, agents)
      |> assign(:presets, presets)
-     |> assign(:selected_preset, nil)
-     |> assign(:role_assignments, %{})
-     |> assign(:session_id, nil)
-     |> assign(:session_state, nil)
-     |> assign(:topic, "")
+     |> assign(:selected_preset, selected_preset)
+     |> assign(:role_assignments, role_assignments)
+     |> assign(:session_id, session_id)
+     |> assign(:session_state, session_state)
+     |> assign(:topic, topic)
      |> assign(:run_task, nil)
-     |> assign(:results, [])
+     |> assign(:results, results)
      |> assign(:wire_positions, %{})
      |> assign(:expanded_results, MapSet.new())
      |> assign(:run_timeout_ref, nil)
      |> assign(:board_state, nil)
      |> assign(:board_game_type, nil)
+     |> assign(:game_topic, game_topic)
      |> assign(:global_cost, CostTracker.get_global_cost())}
+  end
+
+  @impl true
+  def terminate(_reason, socket) do
+    if topic = socket.assigns[:game_topic] do
+      Phoenix.PubSub.unsubscribe(Lilbots.PubSub, topic)
+    end
+
+    :ok
   end
 
   @impl true
@@ -53,9 +74,9 @@ defmodule LilbotsWeb.MetaPresetLive do
             <h1 class="text-2xl font-bold text-[#ff66aa]">META PRESETS</h1>
             <p class="text-sm text-gray-500 font-mono">Structured multi-agent interactions</p>
           </div>
-          <a href="/" class="neo-btn px-4 py-2 text-[#00ffff] border-[#00ffff]">
+          <.link navigate="/" class="neo-btn px-4 py-2 text-[#00ffff] border-[#00ffff]">
             &larr; DASHBOARD
-          </a>
+          </.link>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -458,9 +479,16 @@ defmodule LilbotsWeb.MetaPresetLive do
           Logger.warning("START_SESSION: success, session_id=#{session_id}")
           state = Engine.get_state(session_id)
 
+          # Unsubscribe from previous game topic if any
+          if old_topic = socket.assigns[:game_topic] do
+            Phoenix.PubSub.unsubscribe(Lilbots.PubSub, old_topic)
+          end
+
           # Subscribe to game board updates for this session
+          new_topic = "game:#{session_id}"
+
           if connected?(socket) do
-            Phoenix.PubSub.subscribe(Lilbots.PubSub, "game:#{session_id}")
+            Phoenix.PubSub.subscribe(Lilbots.PubSub, new_topic)
           end
 
           {:noreply,
@@ -469,7 +497,8 @@ defmodule LilbotsWeb.MetaPresetLive do
            |> assign(:session_state, state)
            |> assign(:results, [])
            |> assign(:board_state, nil)
-           |> assign(:board_game_type, detect_game_type(preset))}
+           |> assign(:board_game_type, detect_game_type(preset))
+           |> assign(:game_topic, new_topic)}
 
         {:error, reason} ->
           Logger.warning("START_SESSION: error=#{inspect(reason)}")
@@ -488,34 +517,18 @@ defmodule LilbotsWeb.MetaPresetLive do
     {:noreply, assign(socket, :session_state, session_state)}
   end
 
-  # 5 minute timeout for run_all task
-  @run_all_timeout_ms 5 * 60 * 1000
-
   def handle_event("run_all", _params, socket) do
     require Logger
     session_id = socket.assigns.session_id
 
+    Logger.info("RUN_ALL: Starting autonomous run for session #{session_id}")
+
+    # Start autonomous execution - Engine runs independently
+    Engine.run_autonomous(session_id)
+
     session_state = %{socket.assigns.session_state | status: :running}
-    socket = assign(socket, :session_state, session_state)
 
-    Logger.warning("RUN_ALL: Starting run_to_completion for session #{session_id}")
-
-    # Run in a supervised task with async_nolink so we can monitor completion
-    task =
-      Task.Supervisor.async_nolink(Lilbots.TaskSupervisor, fn ->
-        Logger.warning("RUN_ALL: Task started for session #{session_id}")
-        result = Engine.run_to_completion(session_id)
-        Logger.warning("RUN_ALL: Completed with result type: #{inspect(elem(result, 0))}")
-        result
-      end)
-
-    # Schedule a timeout message
-    timeout_ref = Process.send_after(self(), {:run_all_timeout, task.ref}, @run_all_timeout_ms)
-
-    {:noreply,
-     socket
-     |> assign(:run_task, task)
-     |> assign(:run_timeout_ref, timeout_ref)}
+    {:noreply, assign(socket, :session_state, session_state)}
   end
 
   def handle_event("toggle_result", %{"idx" => idx_str}, socket) do
@@ -646,32 +659,6 @@ defmodule LilbotsWeb.MetaPresetLive do
     end
   end
 
-  # Handle timeout for run_all task
-  def handle_info({:run_all_timeout, ref}, socket) do
-    require Logger
-
-    case socket.assigns[:run_task] do
-      %Task{ref: ^ref} = task ->
-        Logger.error("RUN_ALL: Task timed out after #{@run_all_timeout_ms}ms")
-        # Kill the task
-        Task.Supervisor.terminate_child(Lilbots.TaskSupervisor, task.pid)
-        Process.demonitor(ref, [:flush])
-
-        session_state = %{socket.assigns.session_state | status: :error}
-
-        {:noreply,
-         socket
-         |> assign(:run_task, nil)
-         |> assign(:run_timeout_ref, nil)
-         |> assign(:session_state, session_state)
-         |> put_flash(:error, "Task timed out after 5 minutes")}
-
-      _ ->
-        # Task already completed, ignore stale timeout
-        {:noreply, socket}
-    end
-  end
-
   def handle_info({:board_updated, %{game_type: game_type, board: board}}, socket) do
     {:noreply,
      socket
@@ -687,8 +674,72 @@ defmodule LilbotsWeb.MetaPresetLive do
     {:noreply, assign(socket, :agents, load_agents())}
   end
 
+  # Refresh agent display when status/response changes
+  def handle_info({:agent_updated, _}, socket) do
+    {:noreply, assign(socket, :agents, load_agents())}
+  end
+
+  def handle_info({:agent_responded, _}, socket) do
+    {:noreply, assign(socket, :agents, load_agents())}
+  end
+
   def handle_info({:cost_updated, summary}, socket) do
     {:noreply, assign(socket, :global_cost, summary)}
+  end
+
+  # Real-time agent response from Engine (broadcast after each agent completes)
+  def handle_info({:agent_response, response}, socket) do
+    # Append to results immediately so UI updates in real-time
+    # Also refresh agents to show updated last_response
+    {:noreply,
+     socket
+     |> assign(:results, socket.assigns.results ++ [response])
+     |> assign(:agents, load_agents())}
+  end
+
+  # Autonomous mode: phase progress
+  def handle_info({:phase_progress, _responses, _phase_idx, _turn}, socket) do
+    case safe_get_state(socket.assigns.session_id) do
+      {:ok, state} ->
+        {:noreply,
+         socket
+         |> assign(:session_state, state)
+         |> assign(:results, state.results)
+         |> assign(:agents, load_agents())}
+
+      :error ->
+        {:noreply, socket |> assign(:session_id, nil) |> assign(:session_state, nil)}
+    end
+  end
+
+  # Autonomous mode: phase complete
+  def handle_info({:phase_complete, _responses, _phase_idx}, socket) do
+    case safe_get_state(socket.assigns.session_id) do
+      {:ok, state} ->
+        {:noreply,
+         socket
+         |> assign(:session_state, state)
+         |> assign(:results, state.results)
+         |> assign(:agents, load_agents())}
+
+      :error ->
+        {:noreply, socket |> assign(:session_id, nil) |> assign(:session_state, nil)}
+    end
+  end
+
+  # Autonomous mode: session complete
+  def handle_info({:session_complete, _responses, _all_results}, socket) do
+    case safe_get_state(socket.assigns.session_id) do
+      {:ok, state} ->
+        {:noreply,
+         socket
+         |> assign(:session_state, state)
+         |> assign(:results, state.results)
+         |> assign(:agents, load_agents())}
+
+      :error ->
+        {:noreply, socket |> assign(:session_id, nil) |> assign(:session_state, nil)}
+    end
   end
 
   def handle_info(_, socket), do: {:noreply, socket}
@@ -809,6 +860,15 @@ defmodule LilbotsWeb.MetaPresetLive do
     ArgumentError -> nil
   end
 
+  # Safely get Engine state, returning :error if session is nil or dead
+  defp safe_get_state(nil), do: :error
+
+  defp safe_get_state(session_id) do
+    {:ok, Engine.get_state(session_id)}
+  catch
+    :exit, _ -> :error
+  end
+
   # Cancel the timeout timer if it exists
   defp cancel_timeout(socket) do
     case socket.assigns[:run_timeout_ref] do
@@ -860,5 +920,47 @@ defmodule LilbotsWeb.MetaPresetLive do
 
     # Return agents not already assigned
     Enum.reject(agents, fn agent -> MapSet.member?(assigned_ids, agent.id) end)
+  end
+
+  # Restore state from an active Engine session if one exists
+  defp restore_active_session(agents, presets) do
+    # Find an agent with an active session_id
+    case Enum.find(agents, & &1.session_id) do
+      nil ->
+        {nil, nil, [], nil, %{}, ""}
+
+      agent_with_session ->
+        session_id = agent_with_session.session_id
+
+        try do
+          state = Engine.get_state(session_id)
+
+          # Find the preset
+          selected_preset =
+            Enum.find(presets, &(&1.id == state.meta_preset.id))
+
+          # Rebuild role_assignments from agents
+          role_assignments =
+            agents
+            |> Enum.filter(&(&1.session_id == session_id))
+            |> Enum.reduce(%{}, fn agent, acc ->
+              if agent.current_role do
+                Map.update(acc, agent.current_role, [agent.id], &[agent.id | &1])
+              else
+                acc
+              end
+            end)
+
+          {session_id, state, state.results, selected_preset, role_assignments, state.topic || ""}
+        catch
+          :exit, _ ->
+            # Engine no longer exists, clear roles from orphaned agents
+            agents
+            |> Enum.filter(&(&1.session_id == session_id))
+            |> Enum.each(&Agent.clear_role(&1.id))
+
+            {nil, nil, [], nil, %{}, ""}
+        end
+    end
   end
 end

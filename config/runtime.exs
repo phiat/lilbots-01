@@ -41,28 +41,6 @@ if agent_count = System.get_env("LILBOTS_AGENT_COUNT") do
   config :lilbots, :default_agent_count, String.to_integer(agent_count)
 end
 
-# Revolt chat bridge configuration from environment variables
-revolt_enabled = System.get_env("REVOLT_ENABLED", "false") == "true"
-
-if revolt_bot_token = System.get_env("REVOLT_BOT_TOKEN") do
-  revolt_config = [
-    enabled: revolt_enabled,
-    bot_token: revolt_bot_token,
-    api_url: System.get_env("REVOLT_API_URL", "http://localhost:8080/api"),
-    bot_id: System.get_env("REVOLT_BOT_ID", "01KFVNDSF567D15NDT0PKH3TFF"),
-    channels: %{
-      general: "01KFVNCC573E6NK2X8Q2F1AP7K",
-      agent_chat: "01KFVND7F7QC40Q52C2M0T1J39",
-      bot_feed: "01KFVND7FNWRM6D9SXB4HCS4D7",
-      commands: "01KFVND7G3EPDZFMPZ7P1FEEZ0",
-      debates: "01KFVND7GGFAS90FYSEX5Y0M4F",
-      trivia: "01KFVND7GY086H6B3D5DFEEP81"
-    }
-  ]
-
-  config :lilbots, Lilbots.Platforms.Revolt, revolt_config
-end
-
 if config_env() == :prod do
   # The secret key base is used to sign/encrypt cookies and other secrets.
   # A default value is used in config/dev.exs and config/test.exs but you

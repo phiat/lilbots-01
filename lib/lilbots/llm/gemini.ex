@@ -254,33 +254,57 @@ defmodule Lilbots.LLM.Gemini do
 
   # ── Tool calling loop ──────────────────────────────────────────────────
 
+  # Entry point - start with empty tool_results history
   defp chat_with_tools(body, model, api_model, round, tool_context, tools_used)
        when round < @max_tool_rounds do
+    ctx = %{
+      model: model,
+      api_model: api_model,
+      tool_context: tool_context,
+      tools_used: tools_used,
+      tool_results: []
+    }
+
+    do_chat_with_tools(body, round, ctx)
+  end
+
+  defp chat_with_tools(_body, _model, _api_model, round, _tool_context, _tools_used) do
+    Logger.warning("Max tool rounds (#{round}) reached")
+    {:error, "Max tool calling rounds exceeded"}
+  end
+
+  # Internal function with tool_results tracking for consecutive failure detection
+  defp do_chat_with_tools(body, round, ctx) when round < @max_tool_rounds do
     # Filter web_search from tools if usage limit reached
     body =
-      if Lilbots.LLM.Behaviour.web_search_limit_reached?(tool_context, tools_used),
+      if Lilbots.LLM.Behaviour.web_search_limit_reached?(ctx.tool_context, ctx.tools_used),
         do: filter_web_search_gemini(body),
         else: body
+
+    # Filter out tools that have failed consecutively
+    tools_to_disable = Lilbots.LLM.Behaviour.tools_to_disable(ctx.tool_results)
+
+    body =
+      if tools_to_disable != [] do
+        Logger.warning(
+          "Disabling tools due to consecutive failures: #{inspect(tools_to_disable)}"
+        )
+
+        filter_tools_gemini(body, tools_to_disable)
+      else
+        body
+      end
 
     start_time = System.monotonic_time(:millisecond)
 
     Logger.info("=== Gemini tool call request ===")
-    Logger.info("Model: #{model}, Round: #{round}")
+    Logger.info("Model: #{ctx.model}, Round: #{round}")
 
-    url = "#{@api_base}/#{api_model}:generateContent"
+    url = "#{@api_base}/#{ctx.api_model}:generateContent"
 
     case Req.post(url, json: body, headers: headers(), receive_timeout: 120_000) do
       {:ok, %{status: 200, body: response_body}} ->
-        handle_tool_response(
-          response_body,
-          body,
-          model,
-          api_model,
-          start_time,
-          round,
-          tool_context,
-          tools_used
-        )
+        handle_tool_response(response_body, body, start_time, round, ctx)
 
       {:ok, %{status: status, body: response_body}} ->
         error_msg = extract_error(response_body, status)
@@ -293,58 +317,34 @@ defmodule Lilbots.LLM.Gemini do
     end
   end
 
-  defp chat_with_tools(_body, _model, _api_model, round, _tool_context, _tools_used) do
+  defp do_chat_with_tools(_body, round, _ctx) do
     Logger.warning("Max tool rounds (#{round}) reached")
     {:error, "Max tool calling rounds exceeded"}
   end
 
-  defp handle_tool_response(
-         response_body,
-         body,
-         model,
-         api_model,
-         start_time,
-         round,
-         tool_context,
-         tools_used
-       ) do
+  defp handle_tool_response(response_body, body, start_time, round, ctx) do
     parts = get_in(response_body, ["candidates", Access.at(0), "content", "parts"]) || []
     fn_calls = Enum.filter(parts, &is_map(&1["functionCall"]))
 
     if fn_calls != [] do
-      execute_gemini_tools(
-        fn_calls,
-        parts,
-        body,
-        model,
-        api_model,
-        round,
-        tool_context,
-        tools_used
-      )
+      execute_gemini_tools(fn_calls, parts, body, round, ctx)
     else
-      build_final_response(response_body, parts, model, start_time, round, tools_used)
+      build_final_response(response_body, parts, ctx.model, start_time, round, ctx.tools_used)
     end
   end
 
-  defp execute_gemini_tools(
-         fn_calls,
-         parts,
-         body,
-         model,
-         api_model,
-         round,
-         tool_context,
-         tools_used
-       ) do
+  defp execute_gemini_tools(fn_calls, parts, body, round, ctx) do
     Logger.info("Gemini function calls requested: #{length(fn_calls)}")
 
     called = Enum.map(fn_calls, & &1["functionCall"]["name"])
     openai_calls = Enum.map(fn_calls, &function_call_to_openai/1)
-    tool_results = Executor.execute_tool_calls(openai_calls, tool_context)
+    exec_results = Executor.execute_tool_calls(openai_calls, ctx.tool_context)
+
+    # Track tool success/failure for consecutive failure detection
+    new_statuses = Lilbots.LLM.Behaviour.extract_tool_statuses(called, exec_results)
 
     fn_response_parts =
-      Enum.zip(fn_calls, tool_results)
+      Enum.zip(fn_calls, exec_results)
       |> Enum.map(fn {fc, result} ->
         content_str = result[:content] || result["content"] || ""
 
@@ -362,7 +362,14 @@ defmodule Lilbots.LLM.Gemini do
         [%{"role" => "user", "parts" => fn_response_parts}]
 
     new_body = Map.put(body, :contents, new_contents)
-    chat_with_tools(new_body, model, api_model, round + 1, tool_context, tools_used ++ called)
+
+    new_ctx = %{
+      ctx
+      | tools_used: ctx.tools_used ++ called,
+        tool_results: ctx.tool_results ++ new_statuses
+    }
+
+    do_chat_with_tools(new_body, round + 1, new_ctx)
   end
 
   defp build_final_response(response_body, parts, model, start_time, round, tools_used) do
@@ -531,21 +538,39 @@ defmodule Lilbots.LLM.Gemini do
 
   # Remove web_search from Gemini function declarations
   defp filter_web_search_gemini(body) do
-    case body[:tools] do
-      [%{functionDeclarations: decls} = tool_group | rest] when is_list(decls) ->
-        filtered =
-          Enum.reject(decls, fn d -> d[:name] == "web_search" or d["name"] == "web_search" end)
+    filter_tools_gemini(body, ["web_search"])
+  end
 
-        if filtered == [] and rest == [] do
-          Map.delete(body, :tools)
-        else
-          Map.put(body, :tools, [%{tool_group | functionDeclarations: filtered} | rest])
-        end
+  # Remove specified tools from Gemini function declarations
+  defp filter_tools_gemini(body, tools_to_remove) when is_list(tools_to_remove) do
+    case body[:tools] do
+      tool_groups when is_list(tool_groups) ->
+        filtered_groups =
+          tool_groups
+          |> Enum.map(&filter_tool_group(&1, tools_to_remove))
+          |> Enum.reject(&is_nil/1)
+
+        if filtered_groups == [],
+          do: Map.delete(body, :tools),
+          else: Map.put(body, :tools, filtered_groups)
 
       _ ->
         body
     end
   end
+
+  defp filter_tool_group(%{functionDeclarations: decls} = group, tools_to_remove)
+       when is_list(decls) do
+    filtered =
+      Enum.reject(decls, fn d ->
+        name = d[:name] || d["name"]
+        name in tools_to_remove
+      end)
+
+    if filtered == [], do: nil, else: %{group | functionDeclarations: filtered}
+  end
+
+  defp filter_tool_group(other, _tools_to_remove), do: other
 
   defp headers do
     [

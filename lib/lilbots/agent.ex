@@ -19,6 +19,7 @@ defmodule Lilbots.Agent do
     message_window: 50,
     status: :idle,
     last_response: nil,
+    last_response_time_ms: nil,
     connections: [],
     connection_topology: :broadcast,
     connection_role: nil,
@@ -31,7 +32,10 @@ defmodule Lilbots.Agent do
     web_search_enabled: true,
     web_search_max_uses: 5,
     # Streaming state
-    stream_ref: nil
+    stream_ref: nil,
+    # Meta preset session tracking
+    current_role: nil,
+    session_id: nil
   ]
 
   @type t :: %__MODULE__{}
@@ -88,6 +92,8 @@ defmodule Lilbots.Agent do
             "groq/compound-mini",
             "groq/compound",
             "qwen/qwen3-32b",
+            "meta-llama/llama-4-scout-17b-16e-instruct",
+            "meta-llama/llama-4-maverick-17b-128e-instruct",
             "anthropic/claude-opus-4-5-20251101",
             "anthropic/claude-sonnet-4-5-20250929",
             "anthropic/claude-haiku-4-5-20251001",
@@ -256,6 +262,38 @@ defmodule Lilbots.Agent do
   end
 
   # ==========================================================================
+  # Meta Preset Session Role API
+  # ==========================================================================
+
+  @doc """
+  Set the agent's current role and session for a meta preset session.
+
+  This is called by the Engine when a session starts to track which role
+  each agent is playing.
+
+  ## Parameters
+  - agent_id: The agent's ID
+  - role: The role ID (e.g., :pro, :con, :host)
+  - session_id: The meta preset session ID
+  """
+  def set_role(agent_id, role, session_id) do
+    GenServer.call(via_tuple(agent_id), {:set_role, role, session_id})
+  catch
+    :exit, _ -> {:error, :not_found}
+  end
+
+  @doc """
+  Clear the agent's current role and session.
+
+  This is called by the Engine when a session ends or terminates.
+  """
+  def clear_role(agent_id) do
+    GenServer.call(via_tuple(agent_id), :clear_role)
+  catch
+    :exit, _ -> {:error, :not_found}
+  end
+
+  # ==========================================================================
   # GenServer Callbacks
   # ==========================================================================
 
@@ -356,6 +394,18 @@ defmodule Lilbots.Agent do
     {:reply, :ok, new_state}
   end
 
+  def handle_call({:set_role, role, session_id}, _from, state) do
+    new_state = %{state | current_role: role, session_id: session_id}
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
+    {:reply, :ok, new_state}
+  end
+
+  def handle_call(:clear_role, _from, state) do
+    new_state = %{state | current_role: nil, session_id: nil}
+    Phoenix.PubSub.broadcast(Lilbots.PubSub, "agents", {:agent_updated, new_state})
+    {:reply, :ok, new_state}
+  end
+
   def handle_call({:chat_sync, message, opts}, _from, state) when is_map(opts) do
     prompt_prefix = opts[:prompt_prefix]
     tools_override = opts[:tools_override]
@@ -415,7 +465,13 @@ defmodule Lilbots.Agent do
         new_messages = messages ++ [%{role: "assistant", content: response}]
         new_messages = Enum.take(new_messages, -state.message_window)
 
-        new_state = %{state | messages: new_messages, status: :idle, last_response: response}
+        new_state = %{
+          state
+          | messages: new_messages,
+            status: :idle,
+            last_response: response,
+            last_response_time_ms: metrics.duration_ms
+        }
 
         # Log the interaction with metrics
         ChatLogger.log_chat(new_state, message, {:ok, response},
@@ -573,6 +629,7 @@ defmodule Lilbots.Agent do
       | messages: new_messages,
         status: :idle,
         last_response: full_text,
+        last_response_time_ms: metrics.duration_ms,
         stream_ref: nil
     }
 
