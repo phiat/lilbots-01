@@ -327,6 +327,18 @@ defmodule Lilbots.MetaPresets.Engine do
   defp execute_phase_turn(state, phase) do
     preset = state.meta_preset
 
+    # Skip phases where requires_role has no assigned agents (e.g., word_chain
+    # judge review phases paired with unassigned player slots)
+    required_role = Map.get(phase, :requires_role)
+
+    if required_role && get_role_agents(state.role_assignments, required_role) == [] do
+      skip_phase(phase, preset, state)
+    else
+      execute_phase_with_filtered_speakers(state, phase, preset)
+    end
+  end
+
+  defp execute_phase_with_filtered_speakers(state, phase, preset) do
     # Filter out speakers that have no agents assigned (e.g., unassigned player
     # slots in word_chain when fewer than max players are present)
     speakers =
@@ -334,19 +346,22 @@ defmodule Lilbots.MetaPresets.Engine do
         get_role_agents(state.role_assignments, role_id) != []
       end)
 
-    # Skip phases where no speakers have assigned agents
     if speakers == [] do
-      new_turn = state.current_turn + 1
-      new_state = %{state | current_turn: new_turn}
-      check_phase_completion([], new_turn, phase, preset, new_state)
+      skip_phase(phase, preset, state)
     else
       execute_phase_with_speakers(state, phase, preset, speakers)
     end
   end
 
+  defp skip_phase(phase, preset, state) do
+    new_turn = state.current_turn + 1
+    new_state = %{state | current_turn: new_turn}
+    check_phase_completion([], new_turn, phase, preset, new_state)
+  end
+
   defp execute_phase_with_speakers(state, phase, preset, speakers) do
     # Reset buzzer at the start of buzz phases (for trivia and similar games)
-    if Map.get(phase, :reset_buzzer, false) or String.contains?(to_string(phase.id), "buzz") do
+    if Map.get(phase, :reset_buzzer, false) do
       Timer.reset_buzzer(state.id)
     end
 

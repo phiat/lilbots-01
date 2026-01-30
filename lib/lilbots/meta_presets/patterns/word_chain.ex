@@ -106,14 +106,15 @@ defmodule Lilbots.MetaPresets.Patterns.WordChain do
 
   defp round_phases(round_num) do
     # Players go in round-robin order through all player slots.
-    # The engine filters out speakers with no assigned agents, so unassigned
-    # player slots (and their following judge review phases) are skipped.
+    # The engine skips phases where requires_role has no assigned agents,
+    # so both the player turn and the paired judge review are skipped
+    # for unassigned player slots.
     player_index = rem(round_num - 1, @max_players) + 1
     player_id = :"player_#{player_index}"
 
     [
       player_turn_phase(round_num, player_id),
-      judge_review_phase(round_num)
+      judge_review_phase(round_num, player_id)
     ]
   end
 
@@ -145,10 +146,11 @@ defmodule Lilbots.MetaPresets.Patterns.WordChain do
     }
   end
 
-  defp judge_review_phase(round_num) do
+  defp judge_review_phase(round_num, player_id) do
     %{
       id: :"review_#{round_num}",
       name: "Round #{round_num} - Judge Review",
+      requires_role: player_id,
       speakers: [:judge],
       turns: 1,
       turn_order: :sequential,
