@@ -17,7 +17,7 @@ A multi-agent LLM orchestration platform built with Elixir and Phoenix LiveView.
 - **Cost Tracking**: Real-time LLM cost display with per-model pricing, sparkline graphs, and per-agent breakdowns
 - **Fleet Configuration**: Group agents, apply shared prompts, coordinate broadcast responses
 - **Shuffle Controls**: Randomize presets, models, or temperatures fleet-wide with category filters ($, $$, provider)
-- **20 LLM Models**: Groq (gpt-oss, llama, compound, qwen), 9 Anthropic Claude models, and 4 Google Gemini models (2.5 Pro, 2.5 Flash, 2.0 Flash, 2.0 Flash Lite)
+- **22 LLM Models**: Groq (gpt-oss, llama, compound, qwen, llama-4), 9 Anthropic Claude models, and 4 Google Gemini models (2.5 Pro, 2.5 Flash, 2.0 Flash, 2.0 Flash Lite)
 - **CLI Games**: Run debates, telephone, and trivia directly from the terminal
 
 ## Quick Start

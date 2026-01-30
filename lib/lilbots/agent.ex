@@ -92,6 +92,8 @@ defmodule Lilbots.Agent do
             "groq/compound-mini",
             "groq/compound",
             "qwen/qwen3-32b",
+            "meta-llama/llama-4-scout-17b-16e-instruct",
+            "meta-llama/llama-4-maverick-17b-128e-instruct",
             "anthropic/claude-opus-4-5-20251101",
             "anthropic/claude-sonnet-4-5-20250929",
             "anthropic/claude-haiku-4-5-20251001",

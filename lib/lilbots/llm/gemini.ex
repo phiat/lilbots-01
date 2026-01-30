@@ -544,23 +544,33 @@ defmodule Lilbots.LLM.Gemini do
   # Remove specified tools from Gemini function declarations
   defp filter_tools_gemini(body, tools_to_remove) when is_list(tools_to_remove) do
     case body[:tools] do
-      [%{functionDeclarations: decls} = tool_group | rest] when is_list(decls) ->
-        filtered =
-          Enum.reject(decls, fn d ->
-            name = d[:name] || d["name"]
-            name in tools_to_remove
-          end)
+      tool_groups when is_list(tool_groups) ->
+        filtered_groups =
+          tool_groups
+          |> Enum.map(&filter_tool_group(&1, tools_to_remove))
+          |> Enum.reject(&is_nil/1)
 
-        if filtered == [] and rest == [] do
-          Map.delete(body, :tools)
-        else
-          Map.put(body, :tools, [%{tool_group | functionDeclarations: filtered} | rest])
-        end
+        if filtered_groups == [],
+          do: Map.delete(body, :tools),
+          else: Map.put(body, :tools, filtered_groups)
 
       _ ->
         body
     end
   end
+
+  defp filter_tool_group(%{functionDeclarations: decls} = group, tools_to_remove)
+       when is_list(decls) do
+    filtered =
+      Enum.reject(decls, fn d ->
+        name = d[:name] || d["name"]
+        name in tools_to_remove
+      end)
+
+    if filtered == [], do: nil, else: %{group | functionDeclarations: filtered}
+  end
+
+  defp filter_tool_group(other, _tools_to_remove), do: other
 
   defp headers do
     [
