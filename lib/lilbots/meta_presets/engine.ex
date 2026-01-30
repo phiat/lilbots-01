@@ -101,22 +101,20 @@ defmodule Lilbots.MetaPresets.Engine do
   end
 
   defp do_run_to_completion(session_id, remaining, results) do
-    try do
-      case step(session_id) do
-        {:ok, responses} ->
-          do_run_to_completion(session_id, remaining - 1, [responses | results])
+    case step(session_id) do
+      {:ok, responses} ->
+        do_run_to_completion(session_id, remaining - 1, [responses | results])
 
-        {:done, final_results} ->
-          {:ok, Enum.reverse([final_results | results])}
+      {:done, final_results} ->
+        {:ok, Enum.reverse([final_results | results])}
 
-        {:error, reason} ->
-          {:error, reason, Enum.reverse(results)}
-      end
-    catch
-      :exit, reason ->
-        # Handle socket disconnection or other exits gracefully
-        {:error, {:exit, reason}, Enum.reverse(results)}
+      {:error, reason} ->
+        {:error, reason, Enum.reverse(results)}
     end
+  catch
+    :exit, reason ->
+      # Handle socket disconnection or other exits gracefully
+      {:error, {:exit, reason}, Enum.reverse(results)}
   end
 
   @doc """
