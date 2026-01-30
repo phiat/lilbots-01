@@ -152,6 +152,7 @@ defmodule Lilbots.MetaPresets.Patterns.Trivia do
       speakers: [:contestant_1, :contestant_2, :contestant_3, :contestant_4],
       turns: 1,
       turn_order: :parallel,
+      reset_buzzer: true,
       prompt_template: """
       TRIVIA GAME - BUZZ IN (Round #{round_num})
       Your role: {{role}} (Contestant)
