@@ -27,6 +27,14 @@ defmodule LilbotsWeb.Components.AgentConfigPanel do
         <div class="flex items-center gap-2">
           <button
             type="button"
+            phx-click="randomize_agent"
+            title="Randomize this agent's preset, model, and temperature"
+            class="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider text-[#ff66aa] border border-[#ff66aa]/30 hover:bg-[#ff66aa]/10 transition-colors"
+          >
+            [~]
+          </button>
+          <button
+            type="button"
             phx-click="apply_to_all"
             phx-value-field="all"
             title="Apply all config to every agent"
