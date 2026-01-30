@@ -32,6 +32,8 @@ defmodule LilbotsWeb.MetaPresetLive do
       Phoenix.PubSub.subscribe(Lilbots.PubSub, "game:#{session_id}")
     end
 
+    game_topic = if session_id, do: "game:#{session_id}", else: nil
+
     {:ok,
      socket
      |> assign(:agents, agents)
@@ -48,7 +50,17 @@ defmodule LilbotsWeb.MetaPresetLive do
      |> assign(:run_timeout_ref, nil)
      |> assign(:board_state, nil)
      |> assign(:board_game_type, nil)
+     |> assign(:game_topic, game_topic)
      |> assign(:global_cost, CostTracker.get_global_cost())}
+  end
+
+  @impl true
+  def terminate(_reason, socket) do
+    if topic = socket.assigns[:game_topic] do
+      Phoenix.PubSub.unsubscribe(Lilbots.PubSub, topic)
+    end
+
+    :ok
   end
 
   @impl true
@@ -467,9 +479,16 @@ defmodule LilbotsWeb.MetaPresetLive do
           Logger.warning("START_SESSION: success, session_id=#{session_id}")
           state = Engine.get_state(session_id)
 
+          # Unsubscribe from previous game topic if any
+          if old_topic = socket.assigns[:game_topic] do
+            Phoenix.PubSub.unsubscribe(Lilbots.PubSub, old_topic)
+          end
+
           # Subscribe to game board updates for this session
+          new_topic = "game:#{session_id}"
+
           if connected?(socket) do
-            Phoenix.PubSub.subscribe(Lilbots.PubSub, "game:#{session_id}")
+            Phoenix.PubSub.subscribe(Lilbots.PubSub, new_topic)
           end
 
           {:noreply,
@@ -478,7 +497,8 @@ defmodule LilbotsWeb.MetaPresetLive do
            |> assign(:session_state, state)
            |> assign(:results, [])
            |> assign(:board_state, nil)
-           |> assign(:board_game_type, detect_game_type(preset))}
+           |> assign(:board_game_type, detect_game_type(preset))
+           |> assign(:game_topic, new_topic)}
 
         {:error, reason} ->
           Logger.warning("START_SESSION: error=#{inspect(reason)}")
@@ -679,36 +699,47 @@ defmodule LilbotsWeb.MetaPresetLive do
 
   # Autonomous mode: phase progress
   def handle_info({:phase_progress, _responses, _phase_idx, _turn}, socket) do
-    # Update session state from Engine
-    state = Engine.get_state(socket.assigns.session_id)
+    case safe_get_state(socket.assigns.session_id) do
+      {:ok, state} ->
+        {:noreply,
+         socket
+         |> assign(:session_state, state)
+         |> assign(:results, state.results)
+         |> assign(:agents, load_agents())}
 
-    {:noreply,
-     socket
-     |> assign(:session_state, state)
-     |> assign(:results, state.results)
-     |> assign(:agents, load_agents())}
+      :error ->
+        {:noreply, socket |> assign(:session_id, nil) |> assign(:session_state, nil)}
+    end
   end
 
   # Autonomous mode: phase complete
   def handle_info({:phase_complete, _responses, _phase_idx}, socket) do
-    state = Engine.get_state(socket.assigns.session_id)
+    case safe_get_state(socket.assigns.session_id) do
+      {:ok, state} ->
+        {:noreply,
+         socket
+         |> assign(:session_state, state)
+         |> assign(:results, state.results)
+         |> assign(:agents, load_agents())}
 
-    {:noreply,
-     socket
-     |> assign(:session_state, state)
-     |> assign(:results, state.results)
-     |> assign(:agents, load_agents())}
+      :error ->
+        {:noreply, socket |> assign(:session_id, nil) |> assign(:session_state, nil)}
+    end
   end
 
   # Autonomous mode: session complete
   def handle_info({:session_complete, _responses, _all_results}, socket) do
-    state = Engine.get_state(socket.assigns.session_id)
+    case safe_get_state(socket.assigns.session_id) do
+      {:ok, state} ->
+        {:noreply,
+         socket
+         |> assign(:session_state, state)
+         |> assign(:results, state.results)
+         |> assign(:agents, load_agents())}
 
-    {:noreply,
-     socket
-     |> assign(:session_state, state)
-     |> assign(:results, state.results)
-     |> assign(:agents, load_agents())}
+      :error ->
+        {:noreply, socket |> assign(:session_id, nil) |> assign(:session_state, nil)}
+    end
   end
 
   def handle_info(_, socket), do: {:noreply, socket}
@@ -827,6 +858,15 @@ defmodule LilbotsWeb.MetaPresetLive do
     String.to_existing_atom(str)
   rescue
     ArgumentError -> nil
+  end
+
+  # Safely get Engine state, returning :error if session is nil or dead
+  defp safe_get_state(nil), do: :error
+
+  defp safe_get_state(session_id) do
+    {:ok, Engine.get_state(session_id)}
+  catch
+    :exit, _ -> :error
   end
 
   # Cancel the timeout timer if it exists

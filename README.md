@@ -18,7 +18,6 @@ A multi-agent LLM orchestration platform built with Elixir and Phoenix LiveView.
 - **Fleet Configuration**: Group agents, apply shared prompts, coordinate broadcast responses
 - **Shuffle Controls**: Randomize presets, models, or temperatures fleet-wide with category filters ($, $$, provider)
 - **20 LLM Models**: Groq (gpt-oss, llama, compound, qwen), 9 Anthropic Claude models, and 4 Google Gemini models (2.5 Pro, 2.5 Flash, 2.0 Flash, 2.0 Flash Lite)
-- **Platform Bridge**: Revolt chat integration for running agents in external chat channels
 - **CLI Games**: Run debates, telephone, and trivia directly from the terminal
 
 ## Quick Start
@@ -175,8 +174,6 @@ lilbots/
 │   │   │   ├── registry.ex           # Meta preset registration
 │   │   │   ├── topology.ex           # Message routing rules
 │   │   │   └── patterns/             # 11 interaction patterns
-│   │   ├── platforms/
-│   │   │   └── revolt/               # Revolt chat bridge
 │   │   └── tools/                    # 17 tool modules
 │   └── lilbots_web/
 │       ├── components/
@@ -212,7 +209,7 @@ cp env.example .env
 # Optionally set LILBOTS_AGENT_COUNT to change startup agent count (default: 4)
 ```
 
-See `env.example` for all available environment variables including Anthropic, Gemini, Brave Search, and Revolt bridge configuration.
+See `env.example` for all available environment variables including Anthropic, Gemini, and Brave Search configuration.
 
 See [docs/model-pricing.md](docs/model-pricing.md) for per-model token pricing and tier categories.
 
