@@ -4,19 +4,18 @@ defmodule Lilbots.LLM.Gemini do
 
   Self-contained module for chat completions via the Gemini REST API.
   Handles system instruction extraction, tool format translation,
-  message role mapping (`assistant` → `model`), and streaming via SSE.
+  message role mapping (`assistant` -> `model`), and streaming via SSE.
 
   Used by `Lilbots.LLM` when the model starts with `"gemini/"`.
   """
 
   require Logger
 
-  alias Lilbots.LLM.{MessagePreparation, SSEParserGemini}
-  alias Lilbots.Tools.{Executor, Registry}
+  alias Lilbots.LLM.{MessagePreparation, SSEParserGemini, ToolLoop}
+  alias Lilbots.Tools.Registry
 
   @api_base "https://generativelanguage.googleapis.com/v1beta/models"
   @provider "gemini"
-  @max_tool_rounds Application.compile_env(:lilbots, :max_tool_rounds, 10)
 
   # ── Public API ──────────────────────────────────────────────────────────
 
@@ -68,7 +67,16 @@ defmodule Lilbots.LLM.Gemini do
       end
 
     if tool_ids != [] do
-      chat_with_tools(body, model, api_model, 0, tool_context, [])
+      ctx = %{
+        model: model,
+        api_model: api_model,
+        tool_context: tool_context,
+        tools_used: [],
+        tool_results: [],
+        start_time: System.monotonic_time(:millisecond)
+      }
+
+      ToolLoop.run(__MODULE__, body, ctx)
     else
       execute_chat(body, model, api_model)
     end
@@ -252,105 +260,53 @@ defmodule Lilbots.LLM.Gemini do
     send(receiver_pid, {:llm_done, ref, sse_state.text, metrics})
   end
 
-  # ── Tool calling loop ──────────────────────────────────────────────────
+  # ── ToolLoop callbacks ──────────────────────────────────────────────────
 
-  # Entry point - start with empty tool_results history
-  defp chat_with_tools(body, model, api_model, round, tool_context, tools_used)
-       when round < @max_tool_rounds do
-    ctx = %{
-      model: model,
-      api_model: api_model,
-      tool_context: tool_context,
-      tools_used: tools_used,
-      tool_results: []
-    }
-
-    do_chat_with_tools(body, round, ctx)
-  end
-
-  defp chat_with_tools(_body, _model, _api_model, round, _tool_context, _tools_used) do
-    Logger.warning("Max tool rounds (#{round}) reached")
-    {:error, "Max tool calling rounds exceeded"}
-  end
-
-  # Internal function with tool_results tracking for consecutive failure detection
-  defp do_chat_with_tools(body, round, ctx) when round < @max_tool_rounds do
-    # Filter web_search from tools if usage limit reached
-    body =
-      if Lilbots.LLM.Behaviour.web_search_limit_reached?(ctx.tool_context, ctx.tools_used),
-        do: filter_web_search_gemini(body),
-        else: body
-
-    # Filter out tools that have failed consecutively
-    tools_to_disable = Lilbots.LLM.Behaviour.tools_to_disable(ctx.tool_results)
-
-    body =
-      if tools_to_disable != [] do
-        Logger.warning(
-          "Disabling tools due to consecutive failures: #{inspect(tools_to_disable)}"
-        )
-
-        filter_tools_gemini(body, tools_to_disable)
-      else
-        body
-      end
-
-    start_time = System.monotonic_time(:millisecond)
-
-    Logger.info("=== Gemini tool call request ===")
-    Logger.info("Model: #{ctx.model}, Round: #{round}")
-
+  @doc false
+  def make_api_call(body, ctx) do
     url = "#{@api_base}/#{ctx.api_model}:generateContent"
 
     case Req.post(url, json: body, headers: headers(), receive_timeout: 120_000) do
-      {:ok, %{status: 200, body: response_body}} ->
-        handle_tool_response(response_body, body, start_time, round, ctx)
-
       {:ok, %{status: status, body: response_body}} ->
-        error_msg = extract_error(response_body, status)
-        Logger.error("Gemini API error (#{status}): #{error_msg}")
-        {:error, "API error: #{error_msg}"}
+        {:ok, status, response_body}
 
       {:error, %{reason: reason}} ->
-        Logger.error("Gemini API request failed: #{inspect(reason)}")
-        {:error, "Request failed: #{inspect(reason)}"}
+        {:error, reason}
     end
   end
 
-  defp do_chat_with_tools(_body, round, _ctx) do
-    Logger.warning("Max tool rounds (#{round}) reached")
-    {:error, "Max tool calling rounds exceeded"}
-  end
-
-  defp handle_tool_response(response_body, body, start_time, round, ctx) do
+  @doc false
+  def detect_tool_calls(response_body) do
     parts = get_in(response_body, ["candidates", Access.at(0), "content", "parts"]) || []
     fn_calls = Enum.filter(parts, &is_map(&1["functionCall"]))
 
     if fn_calls != [] do
-      execute_gemini_tools(fn_calls, parts, body, round, ctx)
+      {:tool_calls, {parts, fn_calls}}
     else
-      build_final_response(response_body, parts, ctx.model, start_time, round, ctx.tools_used)
+      {:no_tools, response_body}
     end
   end
 
-  defp execute_gemini_tools(fn_calls, parts, body, round, ctx) do
-    Logger.info("Gemini function calls requested: #{length(fn_calls)}")
-
+  @doc false
+  def extract_tool_calls({_parts, fn_calls}) do
     called = Enum.map(fn_calls, & &1["functionCall"]["name"])
     openai_calls = Enum.map(fn_calls, &function_call_to_openai/1)
-    exec_results = Executor.execute_tool_calls(openai_calls, ctx.tool_context)
+    {called, openai_calls}
+  end
 
-    # Track tool success/failure for consecutive failure detection
-    new_statuses = Lilbots.LLM.Behaviour.extract_tool_statuses(called, exec_results)
-
+  @doc false
+  def build_tool_messages({parts, _fn_calls}, exec_results, body) do
     fn_response_parts =
-      Enum.zip(fn_calls, exec_results)
-      |> Enum.map(fn {fc, result} ->
+      Enum.zip(
+        Enum.filter(parts, &is_map(&1["functionCall"])),
+        exec_results
+      )
+      |> Enum.map(fn {fc_part, result} ->
         content_str = result[:content] || result["content"] || ""
 
         %{
           "functionResponse" => %{
-            "name" => fc["functionCall"]["name"],
+            "name" => fc_part["functionCall"]["name"],
             "response" => %{"result" => content_str}
           }
         }
@@ -361,19 +317,13 @@ defmodule Lilbots.LLM.Gemini do
         [%{"role" => "model", "parts" => parts}] ++
         [%{"role" => "user", "parts" => fn_response_parts}]
 
-    new_body = Map.put(body, :contents, new_contents)
-
-    new_ctx = %{
-      ctx
-      | tools_used: ctx.tools_used ++ called,
-        tool_results: ctx.tool_results ++ new_statuses
-    }
-
-    do_chat_with_tools(new_body, round + 1, new_ctx)
+    Map.put(body, :contents, new_contents)
   end
 
-  defp build_final_response(response_body, parts, model, start_time, round, tools_used) do
-    duration_ms = System.monotonic_time(:millisecond) - start_time
+  @doc false
+  def build_final_response(response_body, ctx) do
+    duration_ms = System.monotonic_time(:millisecond) - ctx.start_time
+    parts = get_in(response_body, ["candidates", Access.at(0), "content", "parts"]) || []
     response = extract_text(parts)
     usage = Map.get(response_body, "usageMetadata", %{})
 
@@ -382,17 +332,42 @@ defmodule Lilbots.LLM.Gemini do
 
     metrics = %{
       provider: @provider,
-      model: model,
+      model: ctx.model,
       duration_ms: duration_ms,
       prompt_tokens: prompt_t,
       completion_tokens: output_t,
       total_tokens: prompt_t + output_t,
       tokens_per_second: tps(output_t, duration_ms),
-      tool_rounds: round,
-      tools_used: Enum.frequencies(tools_used)
+      tool_rounds: length(ctx.tools_used),
+      tools_used: Enum.frequencies(ctx.tools_used)
     }
 
     {:ok, response, metrics}
+  end
+
+  @doc false
+  def filter_tools(body, tools_to_remove) do
+    case body[:tools] do
+      tool_groups when is_list(tool_groups) ->
+        filtered_groups =
+          tool_groups
+          |> Enum.map(&filter_tool_group(&1, tools_to_remove))
+          |> Enum.reject(&is_nil/1)
+
+        if filtered_groups == [],
+          do: Map.delete(body, :tools),
+          else: Map.put(body, :tools, filtered_groups)
+
+      _ ->
+        body
+    end
+  end
+
+  @doc false
+  def handle_api_error(status, response_body, _body, _ctx) do
+    error_msg = extract_error(response_body, status)
+    Logger.error("Gemini API error (#{status}): #{error_msg}")
+    {:error, "API error: #{error_msg}"}
   end
 
   # Simple chat without tools
@@ -535,29 +510,6 @@ defmodule Lilbots.LLM.Gemini do
   end
 
   defp extract_error(_, status), do: "HTTP #{status}"
-
-  # Remove web_search from Gemini function declarations
-  defp filter_web_search_gemini(body) do
-    filter_tools_gemini(body, ["web_search"])
-  end
-
-  # Remove specified tools from Gemini function declarations
-  defp filter_tools_gemini(body, tools_to_remove) when is_list(tools_to_remove) do
-    case body[:tools] do
-      tool_groups when is_list(tool_groups) ->
-        filtered_groups =
-          tool_groups
-          |> Enum.map(&filter_tool_group(&1, tools_to_remove))
-          |> Enum.reject(&is_nil/1)
-
-        if filtered_groups == [],
-          do: Map.delete(body, :tools),
-          else: Map.put(body, :tools, filtered_groups)
-
-      _ ->
-        body
-    end
-  end
 
   defp filter_tool_group(%{functionDeclarations: decls} = group, tools_to_remove)
        when is_list(decls) do

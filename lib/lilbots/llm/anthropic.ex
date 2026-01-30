@@ -11,13 +11,12 @@ defmodule Lilbots.LLM.Anthropic do
 
   require Logger
 
-  alias Lilbots.LLM.{MessagePreparation, SSEParserAnthropic}
-  alias Lilbots.Tools.{Executor, Registry}
+  alias Lilbots.LLM.{MessagePreparation, SSEParserAnthropic, ToolLoop}
+  alias Lilbots.Tools.Registry
 
   @api_url "https://api.anthropic.com/v1/messages"
   @api_version "2023-06-01"
   @provider "anthropic"
-  @max_tool_rounds Application.compile_env(:lilbots, :max_tool_rounds, 10)
 
   # Per-model max output token limits (API-enforced)
   @max_output_tokens %{
@@ -79,7 +78,15 @@ defmodule Lilbots.LLM.Anthropic do
       end
 
     if tool_ids != [] do
-      chat_with_tools(body, model, 0, tool_context, [])
+      ctx = %{
+        model: model,
+        tool_context: tool_context,
+        tools_used: [],
+        tool_results: [],
+        start_time: System.monotonic_time(:millisecond)
+      }
+
+      ToolLoop.run(__MODULE__, body, ctx)
     else
       execute_chat(body, model)
     end
@@ -265,125 +272,40 @@ defmodule Lilbots.LLM.Anthropic do
     send(receiver_pid, {:llm_done, ref, sse_state.text, metrics})
   end
 
-  # ── Tool calling loop ──────────────────────────────────────────────────
+  # ── ToolLoop callbacks ──────────────────────────────────────────────────
 
-  # Entry point - start with empty tool_results history
-  defp chat_with_tools(body, model, round, tool_context, tools_used)
-       when round < @max_tool_rounds do
-    do_chat_with_tools(body, model, round, tool_context, tools_used, [])
-  end
-
-  defp chat_with_tools(_body, _model, round, _tool_context, _tools_used) do
-    Logger.warning("Max tool rounds (#{round}) reached")
-    {:error, "Max tool calling rounds exceeded"}
-  end
-
-  # Internal function with tool_results tracking for consecutive failure detection
-  defp do_chat_with_tools(body, model, round, tool_context, tools_used, tool_results)
-       when round < @max_tool_rounds do
-    # Filter web_search from tools if usage limit reached
-    body =
-      if Lilbots.LLM.Behaviour.web_search_limit_reached?(tool_context, tools_used),
-        do: filter_web_search_anthropic(body),
-        else: body
-
-    # Filter out tools that have failed consecutively
-    tools_to_disable = Lilbots.LLM.Behaviour.tools_to_disable(tool_results)
-
-    body =
-      if tools_to_disable != [] do
-        Logger.warning(
-          "Disabling tools due to consecutive failures: #{inspect(tools_to_disable)}"
-        )
-
-        filter_tools_anthropic(body, tools_to_disable)
-      else
-        body
-      end
-
-    start_time = System.monotonic_time(:millisecond)
-
-    Logger.info("=== Anthropic tool call request ===")
-    Logger.info("Model: #{model}, Round: #{round}")
-
+  @doc false
+  def make_api_call(body, _ctx) do
     case Req.post(@api_url, json: body, headers: headers(), receive_timeout: 120_000) do
-      {:ok, %{status: 200, body: response_body}} ->
-        handle_tool_response(
-          response_body,
-          body,
-          model,
-          start_time,
-          round,
-          tool_context,
-          tools_used,
-          tool_results
-        )
-
       {:ok, %{status: status, body: response_body}} ->
-        error_msg = extract_error(response_body, status)
-        Logger.error("Anthropic API error (#{status}): #{error_msg}")
-        {:error, "API error: #{error_msg}"}
+        {:ok, status, response_body}
 
       {:error, %{reason: reason}} ->
-        Logger.error("Anthropic API request failed: #{inspect(reason)}")
-        {:error, "Request failed: #{inspect(reason)}"}
+        {:error, reason}
     end
   end
 
-  defp do_chat_with_tools(_body, _model, round, _tool_context, _tools_used, _results) do
-    Logger.warning("Max tool rounds (#{round}) reached")
-    {:error, "Max tool calling rounds exceeded"}
-  end
-
-  defp handle_tool_response(
-         response_body,
-         body,
-         model,
-         start_time,
-         round,
-         tool_context,
-         tools_used,
-         tool_results
-       ) do
+  @doc false
+  def detect_tool_calls(response_body) do
     content = Map.get(response_body, "content", [])
     tool_use_blocks = Enum.filter(content, &(&1["type"] == "tool_use"))
 
     if tool_use_blocks != [] do
-      execute_anthropic_tools(
-        tool_use_blocks,
-        content,
-        body,
-        model,
-        round,
-        tool_context,
-        tools_used,
-        tool_results
-      )
+      {:tool_calls, {content, tool_use_blocks}}
     else
-      build_final_response(response_body, content, model, start_time, round, tools_used)
+      {:no_tools, response_body}
     end
   end
 
-  defp execute_anthropic_tools(
-         tool_use_blocks,
-         content,
-         body,
-         model,
-         round,
-         tool_context,
-         tools_used,
-         prev_tool_results
-       ) do
-    Logger.info("Anthropic tool calls requested: #{length(tool_use_blocks)}")
-
+  @doc false
+  def extract_tool_calls({_content, tool_use_blocks}) do
     called = Enum.map(tool_use_blocks, & &1["name"])
     openai_calls = Enum.map(tool_use_blocks, &tool_use_to_openai_call/1)
-    exec_results = Executor.execute_tool_calls(openai_calls, tool_context)
+    {called, openai_calls}
+  end
 
-    # Track tool success/failure for consecutive failure detection
-    new_statuses = Lilbots.LLM.Behaviour.extract_tool_statuses(called, exec_results)
-    all_tool_results = prev_tool_results ++ new_statuses
-
+  @doc false
+  def build_tool_messages({content, tool_use_blocks}, exec_results, body) do
     tool_result_blocks =
       Enum.zip(tool_use_blocks, exec_results)
       |> Enum.map(fn {tool_use, result} ->
@@ -399,36 +321,48 @@ defmodule Lilbots.LLM.Anthropic do
         [%{"role" => "assistant", "content" => content}] ++
         [%{"role" => "user", "content" => tool_result_blocks}]
 
-    new_body = Map.put(body, :messages, new_messages)
-
-    do_chat_with_tools(
-      new_body,
-      model,
-      round + 1,
-      tool_context,
-      tools_used ++ called,
-      all_tool_results
-    )
+    Map.put(body, :messages, new_messages)
   end
 
-  defp build_final_response(response_body, content, model, start_time, round, tools_used) do
-    duration_ms = System.monotonic_time(:millisecond) - start_time
+  @doc false
+  def build_final_response(response_body, ctx) do
+    duration_ms = System.monotonic_time(:millisecond) - ctx.start_time
+    content = Map.get(response_body, "content", [])
     response = extract_text(content)
     usage = Map.get(response_body, "usage", %{})
 
     metrics = %{
       provider: @provider,
-      model: model,
+      model: ctx.model,
       duration_ms: duration_ms,
       prompt_tokens: Map.get(usage, "input_tokens", 0),
       completion_tokens: Map.get(usage, "output_tokens", 0),
       total_tokens: Map.get(usage, "input_tokens", 0) + Map.get(usage, "output_tokens", 0),
       tokens_per_second: tps(Map.get(usage, "output_tokens", 0), duration_ms),
-      tool_rounds: round,
-      tools_used: Enum.frequencies(tools_used)
+      tool_rounds: length(ctx.tools_used),
+      tools_used: Enum.frequencies(ctx.tools_used)
     }
 
     {:ok, response, metrics}
+  end
+
+  @doc false
+  def filter_tools(body, tools_to_remove) do
+    case body[:tools] do
+      tools when is_list(tools) ->
+        filtered = Enum.reject(tools, fn t -> t["name"] in tools_to_remove end)
+        if filtered == [], do: Map.delete(body, :tools), else: Map.put(body, :tools, filtered)
+
+      _ ->
+        body
+    end
+  end
+
+  @doc false
+  def handle_api_error(status, response_body, _body, _ctx) do
+    error_msg = extract_error(response_body, status)
+    Logger.error("Anthropic API error (#{status}): #{error_msg}")
+    {:error, "API error: #{error_msg}"}
   end
 
   # Simple chat without tools
@@ -573,23 +507,6 @@ defmodule Lilbots.LLM.Anthropic do
   end
 
   defp extract_error(_, status), do: "HTTP #{status}"
-
-  # Remove web_search from Anthropic tool declarations
-  defp filter_web_search_anthropic(body) do
-    filter_tools_anthropic(body, ["web_search"])
-  end
-
-  # Remove specified tools from Anthropic tool declarations
-  defp filter_tools_anthropic(body, tools_to_remove) when is_list(tools_to_remove) do
-    case body[:tools] do
-      tools when is_list(tools) ->
-        filtered = Enum.reject(tools, fn t -> t["name"] in tools_to_remove end)
-        if filtered == [], do: Map.delete(body, :tools), else: Map.put(body, :tools, filtered)
-
-      _ ->
-        body
-    end
-  end
 
   defp headers do
     [

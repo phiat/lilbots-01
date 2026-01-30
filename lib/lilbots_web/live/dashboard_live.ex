@@ -3,6 +3,7 @@ defmodule LilbotsWeb.DashboardLive do
 
   alias Lilbots.{Agent, AgentSupervisor, CostTracker, Fleet, Presets}
   alias Lilbots.Tools.WebSearchRateLimiter
+  alias LilbotsWeb.DashboardLive.{FleetHandlers, Shuffle, Streaming, Tutorial}
   alias LilbotsWeb.Helpers.Markdown
   import LilbotsWeb.Components.AgentCard
   import LilbotsWeb.Components.AgentConfigPanel
@@ -12,93 +13,9 @@ defmodule LilbotsWeb.DashboardLive do
   import LilbotsWeb.Components.Wire
 
   @max_agents 12
-  @max_token_buffer 10_000
   @build_timestamp NaiveDateTime.utc_now()
                    |> NaiveDateTime.truncate(:second)
                    |> NaiveDateTime.to_string()
-
-  @tutorial_steps [
-    %{
-      id: 1,
-      title: "WELCOME TO LILBOTS CONTROL SYSTEM",
-      description:
-        "This is your command center for managing multiple AI agents. Each agent operates independently with its own model, personality, and conversation history. Let's walk through the key features of this control interface.",
-      highlight_selector: nil,
-      icon: "terminal"
-    },
-    %{
-      id: 2,
-      title: "SYSTEM STATUS BAR",
-      description:
-        "The status bar displays real-time information about your deployed units. Monitor active agent count, status breakdown (idle, processing, error), and system capacity at a glance.",
-      highlight_selector: "[data-tutorial='status-bar']",
-      icon: "chart"
-    },
-    %{
-      id: 3,
-      title: "QUICK SPAWN",
-      description:
-        "Deploy a new agent instantly with randomized parameters. Quick spawn creates a unit with default settings and an auto-generated designation. Ideal for rapid prototyping and testing.",
-      highlight_selector: "[data-tutorial='quick-spawn']",
-      icon: "bolt"
-    },
-    %{
-      id: 4,
-      title: "CONFIG NEW",
-      description:
-        "Create a fully customized agent. Choose from preset personality templates, select your preferred model architecture, set a custom system directive, and fine-tune the entropy (temperature) level.",
-      highlight_selector: "[data-tutorial='config-new']",
-      icon: "gear"
-    },
-    %{
-      id: 5,
-      title: "AGENT GRID",
-      description:
-        "Your deployed units appear here as interactive cards. Each card displays the agent's designation, model, status indicator, and a preview of their last response. Click any card to access its configuration panel.",
-      highlight_selector: "[data-tutorial='agent-grid']",
-      icon: "grid"
-    },
-    %{
-      id: 6,
-      title: "AGENT CONFIGURATION PANEL",
-      description:
-        "When you select an agent, this panel lets you modify its parameters in real-time. Update the designation, swap models, rewrite the system directive, adjust entropy levels, or clear the memory buffer.",
-      highlight_selector: "[data-tutorial='config-panel']",
-      icon: "sliders"
-    },
-    %{
-      id: 7,
-      title: "BROADCAST COMMAND",
-      description:
-        "Send a single message to ALL active agents simultaneously. Each agent will process the message independently based on its unique configuration. Results appear in the response panel below.",
-      highlight_selector: "[data-tutorial='broadcast-panel']",
-      icon: "broadcast"
-    },
-    %{
-      id: 8,
-      title: "RESULTS PANEL",
-      description:
-        "After executing a broadcast, all agent responses are collected here. Compare outputs side-by-side, view response times, and copy individual responses to your clipboard.",
-      highlight_selector: "[data-tutorial='results-panel']",
-      icon: "output"
-    },
-    %{
-      id: 9,
-      title: "TIPS AND BEST PRACTICES",
-      description:
-        "// Deploy diverse agents with different models and prompts for varied perspectives.\n// Use lower entropy (0.0-0.3) for factual tasks, higher (0.7-1.2) for creative output.\n// Clear memory buffers periodically to reset conversation context.\n// Monitor status indicators - amber means processing, red indicates errors.",
-      highlight_selector: nil,
-      icon: "lightbulb"
-    },
-    %{
-      id: 10,
-      title: "MISSION BRIEFING COMPLETE",
-      description:
-        "You're ready to command your AI fleet. Deploy agents, configure their parameters, and broadcast messages to see them respond in parallel. Click the [?] HELP button in the header anytime to revisit this guide. Good luck, operator.",
-      highlight_selector: nil,
-      icon: "check"
-    }
-  ]
 
   @impl true
   def mount(_params, _session, socket) do
@@ -108,6 +25,8 @@ defmodule LilbotsWeb.DashboardLive do
     end
 
     agents = load_agents()
+
+    tutorial_assigns = Tutorial.default_assigns()
 
     {:ok,
      socket
@@ -127,9 +46,9 @@ defmodule LilbotsWeb.DashboardLive do
      |> assign(:sidebar_open, false)
      |> assign(:mounted_at, DateTime.utc_now())
      |> assign(:build_timestamp, @build_timestamp)
-     |> assign(:show_tutorial, false)
-     |> assign(:tutorial_step, 1)
-     |> assign(:tutorial_steps, @tutorial_steps)
+     |> assign(:show_tutorial, tutorial_assigns.show_tutorial)
+     |> assign(:tutorial_step, tutorial_assigns.tutorial_step)
+     |> assign(:tutorial_steps, tutorial_assigns.tutorial_steps)
      |> assign(:fleet_config, Fleet.default_config())
      |> assign(:available_groups, Fleet.available_groups())
      |> assign(:wire_positions, %{})
@@ -338,120 +257,50 @@ defmodule LilbotsWeb.DashboardLive do
     {:noreply, assign(socket, :expanded_outputs, updated)}
   end
 
-  def handle_event("show_tutorial", _params, socket) do
-    {:noreply, assign(socket, show_tutorial: true, tutorial_step: 1)}
-  end
+  # Delegated: Tutorial events
+  def handle_event("show_tutorial" = ev, params, socket),
+    do: Tutorial.handle_event(ev, params, socket)
 
-  def handle_event("hide_tutorial", _params, socket) do
-    {:noreply, assign(socket, show_tutorial: false)}
-  end
+  def handle_event("hide_tutorial" = ev, params, socket),
+    do: Tutorial.handle_event(ev, params, socket)
 
-  def handle_event("tutorial_next", _params, socket) do
-    total_steps = length(@tutorial_steps)
-    current_step = socket.assigns.tutorial_step
+  def handle_event("tutorial_next" = ev, params, socket),
+    do: Tutorial.handle_event(ev, params, socket)
 
-    if current_step >= total_steps do
-      {:noreply, assign(socket, show_tutorial: false)}
-    else
-      {:noreply, assign(socket, tutorial_step: current_step + 1)}
-    end
-  end
+  def handle_event("tutorial_prev" = ev, params, socket),
+    do: Tutorial.handle_event(ev, params, socket)
 
-  def handle_event("tutorial_prev", _params, socket) do
-    current_step = socket.assigns.tutorial_step
+  def handle_event("tutorial_goto" = ev, params, socket),
+    do: Tutorial.handle_event(ev, params, socket)
 
-    if current_step > 1 do
-      {:noreply, assign(socket, tutorial_step: current_step - 1)}
-    else
-      {:noreply, socket}
-    end
-  end
+  def handle_event("tutorial_complete" = ev, params, socket),
+    do: Tutorial.handle_event(ev, params, socket)
 
-  def handle_event("tutorial_goto", %{"step" => step}, socket) do
-    step_num = String.to_integer(step)
-    total_steps = length(@tutorial_steps)
+  # Delegated: Fleet/Group events
+  def handle_event("update_fleet_prompt" = ev, params, socket),
+    do: FleetHandlers.handle_event(ev, params, socket)
 
-    if step_num >= 1 and step_num <= total_steps do
-      {:noreply, assign(socket, tutorial_step: step_num)}
-    else
-      {:noreply, socket}
-    end
-  end
+  def handle_event("toggle_fleet_prompt" = ev, params, socket),
+    do: FleetHandlers.handle_event(ev, params, socket)
 
-  def handle_event("tutorial_complete", _params, socket) do
-    {:noreply, assign(socket, show_tutorial: false)}
-  end
+  def handle_event("assign_agent_group" = ev, params, socket),
+    do: FleetHandlers.handle_event(ev, params, socket)
 
-  # Fleet/Group event handlers
-  def handle_event("update_fleet_prompt", %{"fleet_prompt" => prompt}, socket) do
-    fleet_config = Fleet.update_fleet_prompt(socket.assigns.fleet_config, prompt)
-    {:noreply, assign(socket, :fleet_config, fleet_config)}
-  end
+  def handle_event("update_group_prompt" = ev, params, socket),
+    do: FleetHandlers.handle_event(ev, params, socket)
 
-  def handle_event("toggle_fleet_prompt", _params, socket) do
-    fleet_config = Fleet.toggle_fleet_prompt(socket.assigns.fleet_config)
-    {:noreply, assign(socket, :fleet_config, fleet_config)}
-  end
+  def handle_event("toggle_group" = ev, params, socket),
+    do: FleetHandlers.handle_event(ev, params, socket)
 
-  def handle_event("assign_agent_group", %{"agent-id" => agent_id, "group" => ""}, socket) do
-    fleet_config = Fleet.assign_agent_to_group(socket.assigns.fleet_config, agent_id, nil)
-    {:noreply, assign(socket, :fleet_config, fleet_config)}
-  end
+  def handle_event("apply_to_all" = ev, params, socket),
+    do: FleetHandlers.handle_event(ev, params, socket)
 
-  def handle_event("assign_agent_group", %{"agent-id" => agent_id, "group" => group}, socket) do
-    fleet_config = Fleet.assign_agent_to_group(socket.assigns.fleet_config, agent_id, group)
-    # Also ensure the group exists in config
-    fleet_config = Fleet.add_group(fleet_config, group)
-    {:noreply, assign(socket, :fleet_config, fleet_config)}
-  end
+  # Delegated: Shuffle events
+  def handle_event("randomize_agent" = ev, params, socket),
+    do: Shuffle.handle_event(ev, params, socket)
 
-  def handle_event("update_group_prompt", %{"group" => group, "prompt" => prompt}, socket) do
-    fleet_config = Fleet.update_group_prompt(socket.assigns.fleet_config, group, prompt)
-    {:noreply, assign(socket, :fleet_config, fleet_config)}
-  end
-
-  def handle_event("toggle_group", %{"group" => group}, socket) do
-    fleet_config = Fleet.toggle_group(socket.assigns.fleet_config, group)
-    {:noreply, assign(socket, :fleet_config, fleet_config)}
-  end
-
-  # Apply config from the selected agent to all other agents
-  def handle_event("apply_to_all", %{"field" => field}, socket) do
-    source = Enum.find(socket.assigns.agents, &(&1.id == socket.assigns.selected_agent))
-
-    if source do
-      {:noreply, broadcast_config_to_all(socket, field, source)}
-    else
-      {:noreply, socket}
-    end
-  end
-
-  # Randomize selected agent's config (preset + model + temp)
-  def handle_event("randomize_agent", _params, socket) do
-    agent_id = socket.assigns.selected_agent
-
-    if agent_id do
-      preset = Presets.random()
-      model = Enum.random(Agent.models())
-      temp = Float.round(0.5 + :rand.uniform() * 0.6, 2)
-
-      Agent.update_config(agent_id, %{
-        system_prompt: preset.system_prompt,
-        temperature: temp,
-        model: model
-      })
-
-      {:noreply, socket}
-    else
-      {:noreply, socket}
-    end
-  end
-
-  # Shuffle all agents' configs
-  def handle_event("shuffle_all", %{"field" => field}, socket) do
-    Enum.each(socket.assigns.agents, &shuffle_agent(&1.id, field))
-    {:noreply, socket}
-  end
+  def handle_event("shuffle_all" = ev, params, socket),
+    do: Shuffle.handle_event(ev, params, socket)
 
   # Agent connection events
   def handle_event("connect_agents", %{"target" => target_id}, socket) do
@@ -633,123 +482,18 @@ defmodule LilbotsWeb.DashboardLive do
      |> assign(:web_search_count, WebSearchRateLimiter.get_search_count())}
   end
 
-  # ===========================================================================
-  # Streaming event handlers
-  # ===========================================================================
+  # Delegated: Streaming events
+  def handle_info({:agent_token, _agent_id, _token} = msg, socket),
+    do: Streaming.handle_info(msg, socket)
 
-  def handle_info({:agent_token, agent_id, token}, socket) do
-    # Buffer tokens instead of re-rendering per token
-    token_buffer = Map.update(socket.assigns.token_buffer, agent_id, token, &(&1 <> token))
-    new_buffer = Map.get(token_buffer, agent_id, "")
+  def handle_info(:flush_tokens = msg, socket),
+    do: Streaming.handle_info(msg, socket)
 
-    # Schedule a flush if one isn't already pending
-    socket =
-      if socket.assigns.flush_pending do
-        assign(socket, :token_buffer, token_buffer)
-      else
-        Process.send_after(self(), :flush_tokens, 50)
-        assign(socket, token_buffer: token_buffer, flush_pending: true)
-      end
+  def handle_info({:agent_stream_done, _agent_id, _full_text, _metrics} = msg, socket),
+    do: Streaming.handle_info(msg, socket)
 
-    # If buffer exceeds max, force an immediate flush
-    socket =
-      if byte_size(new_buffer) > @max_token_buffer do
-        send(self(), :flush_tokens)
-        socket
-      else
-        socket
-      end
-
-    {:noreply, socket}
-  end
-
-  def handle_info(:flush_tokens, socket) do
-    buffer = socket.assigns.token_buffer
-    streaming = socket.assigns.streaming_responses
-
-    # Merge buffered tokens into streaming_responses
-    updated_streaming =
-      Enum.reduce(buffer, streaming, fn {agent_id, text}, acc ->
-        Map.update(acc, agent_id, text, &(&1 <> text))
-      end)
-
-    {:noreply,
-     assign(socket,
-       streaming_responses: updated_streaming,
-       token_buffer: %{},
-       flush_pending: false
-     )}
-  end
-
-  def handle_info({:agent_stream_done, agent_id, full_text, metrics}, socket) do
-    # Move from streaming to final results.
-    # Don't delete from streaming_responses here — the template hides streaming
-    # when step_results exists, and maybe_finalize_streaming clears it in bulk.
-    # This avoids a race where buffered tokens haven't flushed yet.
-    step_results = Map.put(socket.assigns.step_results, agent_id, {:ok, full_text})
-    step_timings = Map.put(socket.assigns.step_timings, agent_id, metrics.duration_ms)
-    stream_complete = MapSet.put(socket.assigns.stream_complete, agent_id)
-
-    # Track tool usage per agent
-    agent_tools = Map.get(metrics, :tools_used, %{})
-
-    tools_used =
-      if map_size(agent_tools) > 0,
-        do: Map.put(socket.assigns.tools_used, agent_id, agent_tools),
-        else: socket.assigns.tools_used
-
-    # Stop buffering tokens for this agent (no more will arrive)
-    buffer = Map.delete(socket.assigns.token_buffer, agent_id)
-
-    socket =
-      assign(socket,
-        step_results: step_results,
-        step_timings: step_timings,
-        stream_complete: stream_complete,
-        token_buffer: buffer,
-        tools_used: tools_used
-      )
-
-    {:noreply, maybe_finalize_streaming(socket)}
-  end
-
-  def handle_info({:agent_stream_error, agent_id, reason}, socket) do
-    step_results = Map.put(socket.assigns.step_results, agent_id, {:error, reason})
-    stream_complete = MapSet.put(socket.assigns.stream_complete, agent_id)
-    buffer = Map.delete(socket.assigns.token_buffer, agent_id)
-
-    socket =
-      assign(socket,
-        step_results: step_results,
-        stream_complete: stream_complete,
-        token_buffer: buffer
-      )
-
-    {:noreply, maybe_finalize_streaming(socket)}
-  end
-
-  # Check if all agents finished streaming; if so, unsubscribe and reset state.
-  defp maybe_finalize_streaming(socket) do
-    all_done =
-      socket.assigns.agents != [] and
-        MapSet.size(socket.assigns.stream_complete) >= length(socket.assigns.agents)
-
-    if all_done do
-      Enum.each(socket.assigns.stream_subscriptions, fn topic ->
-        Phoenix.PubSub.unsubscribe(Lilbots.PubSub, topic)
-      end)
-
-      assign(socket,
-        stepping: false,
-        stream_subscriptions: [],
-        streaming_responses: %{},
-        token_buffer: %{},
-        flush_pending: false
-      )
-    else
-      socket
-    end
-  end
+  def handle_info({:agent_stream_error, _agent_id, _reason} = msg, socket),
+    do: Streaming.handle_info(msg, socket)
 
   defp reload_agents(socket), do: assign(socket, :agents, load_agents())
 
@@ -802,7 +546,7 @@ defmodule LilbotsWeb.DashboardLive do
   defp format_response_time(ms), do: "#{Float.round(ms / 1000, 2)}s"
 
   defp get_current_tutorial_step(steps, step_num) do
-    Enum.find(steps, fn s -> s.id == step_num end) || List.first(steps)
+    Tutorial.get_current_tutorial_step(steps, step_num)
   end
 
   # Get unique bidirectional connections (deduplicated)
@@ -817,156 +561,5 @@ defmodule LilbotsWeb.DashboardLive do
     Enum.map(agent.connections, fn target_id ->
       if agent.id < target_id, do: {agent.id, target_id}, else: {target_id, agent.id}
     end)
-  end
-
-  # ── Apply-to-all helpers ─────────────────────────────────────────────
-
-  defp broadcast_config_to_all(socket, field, source) do
-    targets = Enum.reject(socket.assigns.agents, &(&1.id == source.id))
-    config = extract_config(field, source)
-
-    # Apply non-group config to each target agent
-    if config != %{} do
-      Enum.each(targets, fn agent -> Agent.update_config(agent.id, config) end)
-    end
-
-    # Apply group assignment for "group" and "all" fields
-    apply_group_to_all(socket, field, source, targets)
-  end
-
-  defp extract_config("model", source), do: %{model: source.model}
-  defp extract_config("temperature", source), do: %{temperature: source.temperature}
-  defp extract_config("system_prompt", source), do: %{system_prompt: source.system_prompt}
-  defp extract_config("tools_enabled", source), do: %{tools_enabled: source.tools_enabled}
-
-  defp extract_config("web_search_enabled", source),
-    do: %{web_search_enabled: source.web_search_enabled}
-
-  defp extract_config("web_search_max_uses", source),
-    do: %{web_search_max_uses: source.web_search_max_uses}
-
-  defp extract_config("tool_config", source) do
-    %{
-      tools_enabled: source.tools_enabled,
-      web_search_enabled: source.web_search_enabled,
-      web_search_max_uses: source.web_search_max_uses
-    }
-  end
-
-  defp extract_config("all", source) do
-    %{
-      model: source.model,
-      temperature: source.temperature,
-      system_prompt: source.system_prompt,
-      tools_enabled: source.tools_enabled,
-      web_search_enabled: source.web_search_enabled,
-      web_search_max_uses: source.web_search_max_uses
-    }
-  end
-
-  defp extract_config("group", _source), do: %{}
-  defp extract_config(_unknown, _source), do: %{}
-
-  defp apply_group_to_all(socket, field, source, targets)
-       when field in ["group", "all"] do
-    source_group = Fleet.get_agent_group(socket.assigns.fleet_config, source.id)
-
-    fleet_config =
-      Enum.reduce(targets, socket.assigns.fleet_config, fn agent, fc ->
-        Fleet.assign_agent_to_group(fc, agent.id, source_group)
-      end)
-
-    assign(socket, :fleet_config, fleet_config)
-  end
-
-  defp apply_group_to_all(socket, _field, _source, _targets), do: socket
-
-  # ── Shuffle helpers ────────────────────────────────────────────────────
-
-  defp shuffle_agent(agent_id, "presets") do
-    preset = Presets.random()
-    Agent.update_config(agent_id, %{system_prompt: preset.system_prompt})
-  end
-
-  defp shuffle_agent(agent_id, "models"), do: shuffle_model(agent_id, Agent.models())
-  defp shuffle_agent(agent_id, "models_cheap"), do: shuffle_model(agent_id, cheap_models())
-  defp shuffle_agent(agent_id, "models_premium"), do: shuffle_model(agent_id, premium_models())
-  defp shuffle_agent(agent_id, "models_groq"), do: shuffle_model(agent_id, groq_models())
-  defp shuffle_agent(agent_id, "models_gemini"), do: shuffle_model(agent_id, gemini_models())
-
-  defp shuffle_agent(agent_id, "models_anthropic"),
-    do: shuffle_model(agent_id, anthropic_models())
-
-  defp shuffle_agent(agent_id, "temps") do
-    temp = Float.round(0.5 + :rand.uniform() * 0.6, 2)
-    Agent.update_config(agent_id, %{temperature: temp})
-  end
-
-  defp shuffle_agent(agent_id, "all") do
-    preset = Presets.random()
-    model = Enum.random(Agent.models())
-    temp = Float.round(0.5 + :rand.uniform() * 0.6, 2)
-
-    Agent.update_config(agent_id, %{
-      system_prompt: preset.system_prompt,
-      model: model,
-      temperature: temp
-    })
-  end
-
-  defp shuffle_agent(_agent_id, _field), do: :ok
-
-  defp shuffle_model(agent_id, models),
-    do: Agent.update_config(agent_id, %{model: Enum.random(models)})
-
-  # ── Model category helpers for shuffle functionality ──────────────────
-
-  # Cheap: input < $0.30/1M tokens
-  defp cheap_models do
-    [
-      "groq/compound-mini",
-      "groq/compound",
-      "llama-3.1-8b-instant",
-      "gemini/gemini-2.0-flash-lite",
-      "openai/gpt-oss-20b",
-      "gemini/gemini-2.0-flash",
-      "meta-llama/llama-4-scout-17b-16e-instruct",
-      "qwen/qwen3-32b",
-      "anthropic/claude-3-haiku-20240307"
-    ]
-  end
-
-  # Premium: input >= $0.30/1M tokens
-  defp premium_models do
-    [
-      "openai/gpt-oss-120b",
-      "gemini/gemini-2.5-flash",
-      "meta-llama/llama-4-maverick-17b-128e-instruct",
-      "llama-3.3-70b-versatile",
-      "anthropic/claude-3-5-haiku-20241022",
-      "anthropic/claude-haiku-4-5-20251001",
-      "gemini/gemini-2.5-pro",
-      "anthropic/claude-sonnet-4-20250514",
-      "anthropic/claude-3-7-sonnet-20250219",
-      "anthropic/claude-sonnet-4-5-20250929",
-      "anthropic/claude-opus-4-5-20251101",
-      "anthropic/claude-opus-4-20250514",
-      "anthropic/claude-opus-4-1-20250805"
-    ]
-  end
-
-  defp groq_models do
-    Agent.models()
-    |> Enum.reject(&(String.starts_with?(&1, "anthropic/") or String.starts_with?(&1, "gemini/")))
-  end
-
-  defp gemini_models do
-    Agent.models()
-    |> Enum.filter(&String.starts_with?(&1, "gemini/"))
-  end
-
-  defp anthropic_models do
-    Agent.models()
-    |> Enum.filter(&String.starts_with?(&1, "anthropic/"))
   end
 end

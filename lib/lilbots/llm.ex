@@ -14,12 +14,11 @@ defmodule Lilbots.LLM do
 
   require Logger
 
-  alias Lilbots.LLM.{Anthropic, Gemini, SSEParser}
+  alias Lilbots.LLM.{Anthropic, Gemini, SSEParser, ToolLoop}
   alias Lilbots.Tools.{Executor, Registry}
 
   @groq_api_url "https://api.groq.com/openai/v1/chat/completions"
   @provider "groq"
-  @max_tool_rounds Application.compile_env(:lilbots, :max_tool_rounds, 10)
 
   @doc """
   Returns the configured LLM module (allows mocking in tests).
@@ -98,7 +97,15 @@ defmodule Lilbots.LLM do
 
     # Execute with tool calling loop if tools enabled
     if tool_ids != [] do
-      chat_with_tools(body, messages, 0, tool_context, [])
+      ctx = %{
+        model: model,
+        tool_context: tool_context,
+        tools_used: [],
+        tool_results: [],
+        start_time: System.monotonic_time(:millisecond)
+      }
+
+      ToolLoop.run(__MODULE__, body, ctx)
     else
       execute_chat(body)
     end
@@ -290,171 +297,109 @@ defmodule Lilbots.LLM do
 
   defp calculate_tokens_per_second_from_count(_, _), do: 0.0
 
-  # Execute chat with tool calling loop
-  defp chat_with_tools(body, messages, round, tool_context, tools_used)
-       when round < @max_tool_rounds do
-    body = maybe_filter_web_search(body, tool_context, tools_used)
-    log_tool_request(body, round)
+  # ── ToolLoop callbacks ──────────────────────────────────────────────────
 
+  @doc false
+  def make_api_call(body, _ctx) do
     headers = [
       {"authorization", "Bearer #{api_key()}"},
       {"content-type", "application/json"}
     ]
 
-    start_time = System.monotonic_time(:millisecond)
-
     case Req.post(@groq_api_url, json: body, headers: headers, receive_timeout: 60_000) do
-      {:ok, %{status: 200, body: response_body}} ->
-        handle_tool_success(
-          response_body,
-          body,
-          messages,
-          round,
-          start_time,
-          tool_context,
-          tools_used
-        )
-
       {:ok, %{status: status, body: response_body}} ->
-        handle_tool_error(status, response_body, body, messages, round, tool_context, tools_used)
+        {:ok, status, response_body}
 
       {:error, %{reason: reason}} ->
-        Logger.error("Groq API request failed: #{inspect(reason)}")
-        {:error, "Request failed: #{inspect(reason)}"}
+        {:error, reason}
     end
   end
 
-  defp chat_with_tools(_body, _messages, round, _tool_context, _tools_used) do
-    Logger.warning("Max tool rounds (#{round}) reached")
-    {:error, "Max tool calling rounds exceeded"}
-  end
-
-  defp maybe_filter_web_search(body, tool_context, tools_used) do
-    if Lilbots.LLM.Behaviour.web_search_limit_reached?(tool_context, tools_used),
-      do: filter_web_search_groq(body),
-      else: body
-  end
-
-  defp log_tool_request(body, round) do
-    Logger.info("=== Tool call request ===")
-    Logger.info("Model: #{body.model}, Round: #{round}")
-    Logger.info("Tool count: #{length(body[:tools] || [])}")
-
-    if round == 0 do
-      Enum.each(body[:tools] || [], fn tool ->
-        Logger.debug("Tool defined: #{get_in(tool, ["function", "name"])}")
-      end)
-    end
-  end
-
-  # Handle successful 200 response in tool loop
-  defp handle_tool_success(
-         response_body,
-         body,
-         messages,
-         round,
-         start_time,
-         tool_context,
-         tools_used
-       ) do
+  @doc false
+  def detect_tool_calls(response_body) do
     if Executor.has_tool_calls?(response_body) do
-      process_api_tool_calls(response_body, body, messages, round, tool_context, tools_used)
+      {:tool_calls, {:api, response_body}}
     else
-      process_text_tool_calls(
-        response_body,
-        body,
-        messages,
-        round,
-        start_time,
-        tool_context,
-        tools_used
-      )
+      # Try text-based function call parsing (Groq-specific fallback)
+      response = get_in(response_body, ["choices", Access.at(0), "message", "content"]) || ""
+
+      case parse_text_function_calls(response) do
+        {:ok, parsed_calls} when parsed_calls != [] ->
+          {:tool_calls, {:text, response, parsed_calls}}
+
+        _ ->
+          {:no_tools, response_body}
+      end
     end
   end
 
-  defp process_api_tool_calls(response_body, body, messages, round, tool_context, tools_used) do
+  @doc false
+  def extract_tool_calls({:api, response_body}) do
     tool_calls = Executor.get_tool_calls(response_body)
-    assistant_msg = Executor.get_assistant_message(response_body)
-    Logger.info("Tool calls requested: #{length(tool_calls)}")
-
     called = Enum.map(tool_calls, fn c -> get_in(c, ["function", "name"]) end)
-    tool_results = Executor.execute_tool_calls(tool_calls, tool_context)
-
-    new_messages = messages ++ [assistant_msg] ++ tool_results
-    new_body = Map.put(body, :messages, new_messages)
-    chat_with_tools(new_body, new_messages, round + 1, tool_context, tools_used ++ called)
+    {called, tool_calls}
   end
 
-  defp process_text_tool_calls(
-         response_body,
-         body,
-         messages,
-         round,
-         start_time,
-         tool_context,
-         tools_used
-       ) do
-    response = get_in(response_body, ["choices", Access.at(0), "message", "content"]) || ""
-
-    case parse_text_function_calls(response) do
-      {:ok, parsed_calls} when parsed_calls != [] ->
-        execute_parsed_text_calls(
-          parsed_calls,
-          response,
-          body,
-          messages,
-          round,
-          tool_context,
-          tools_used
-        )
-
-      _ ->
-        build_final_response(response, response_body, body, start_time, round, tools_used)
-    end
-  end
-
-  defp execute_parsed_text_calls(
-         parsed_calls,
-         response,
-         body,
-         messages,
-         round,
-         tool_context,
-         tools_used
-       ) do
-    Logger.info("Detected #{length(parsed_calls)} text-based function calls, executing...")
-
+  def extract_tool_calls({:text, _response, parsed_calls}) do
     called = Enum.map(parsed_calls, fn c -> get_in(c, ["function", "name"]) end)
-    tool_results = Executor.execute_tool_calls(parsed_calls, tool_context)
-
-    assistant_msg = %{"role" => "assistant", "content" => response}
-    new_messages = messages ++ [assistant_msg] ++ tool_results
-    new_body = Map.put(body, :messages, new_messages)
-
-    chat_with_tools(new_body, new_messages, round + 1, tool_context, tools_used ++ called)
+    Logger.info("Detected #{length(parsed_calls)} text-based function calls, executing...")
+    {called, parsed_calls}
   end
 
-  defp build_final_response(response, response_body, body, start_time, round, tools_used) do
-    duration_ms = System.monotonic_time(:millisecond) - start_time
+  @doc false
+  def build_tool_messages({:api, response_body}, exec_results, body) do
+    assistant_msg = Executor.get_assistant_message(response_body)
+    new_messages = body.messages ++ [assistant_msg] ++ exec_results
+    Map.put(body, :messages, new_messages)
+  end
+
+  def build_tool_messages({:text, response, _parsed_calls}, exec_results, body) do
+    assistant_msg = %{"role" => "assistant", "content" => response}
+    new_messages = body.messages ++ [assistant_msg] ++ exec_results
+    Map.put(body, :messages, new_messages)
+  end
+
+  @doc false
+  def build_final_response(response_body, ctx) do
+    duration_ms = System.monotonic_time(:millisecond) - ctx.start_time
+    response = get_in(response_body, ["choices", Access.at(0), "message", "content"]) || ""
     usage = Map.get(response_body, "usage", %{})
 
     metrics = %{
       provider: @provider,
-      model: body.model,
+      model: ctx.model,
       duration_ms: duration_ms,
       prompt_tokens: Map.get(usage, "prompt_tokens", 0),
       completion_tokens: Map.get(usage, "completion_tokens", 0),
       total_tokens: Map.get(usage, "total_tokens", 0),
       tokens_per_second: calculate_tokens_per_second(usage, duration_ms),
-      tool_rounds: round,
-      tools_used: Enum.frequencies(tools_used)
+      tool_rounds: length(ctx.tools_used),
+      tools_used: Enum.frequencies(ctx.tools_used)
     }
 
     {:ok, response, metrics}
   end
 
-  # Handle API error responses in tool loop
-  defp handle_tool_error(status, response_body, body, messages, round, tool_context, tools_used) do
+  @doc false
+  def filter_tools(body, tools_to_remove) do
+    case body[:tools] do
+      tools when is_list(tools) ->
+        filtered =
+          Enum.reject(tools, fn t ->
+            get_in(t, ["function", "name"]) in tools_to_remove
+          end)
+
+        if filtered == [],
+          do: Map.drop(body, [:tools, :tool_choice]),
+          else: Map.put(body, :tools, filtered)
+
+      _ ->
+        body
+    end
+  end
+
+  @doc false
+  def handle_api_error(status, response_body, body, ctx) do
     error_msg = get_in(response_body, ["error", "message"]) || "Unknown error"
     error_code = get_in(response_body, ["error", "code"])
     failed_gen = get_in(response_body, ["error", "failed_generation"])
@@ -463,15 +408,7 @@ defmodule Lilbots.LLM do
 
     cond do
       error_code == "tool_use_failed" and failed_gen != nil ->
-        recover_tool_use_failed(
-          body,
-          messages,
-          round,
-          tool_context,
-          tools_used,
-          error_msg,
-          failed_gen
-        )
+        recover_tool_use_failed(body, ctx, error_msg, failed_gen)
 
       String.contains?(error_msg, "validation failed") ->
         recover_validation_failed(body, error_msg)
@@ -484,67 +421,41 @@ defmodule Lilbots.LLM do
     end
   end
 
-  defp recover_tool_use_failed(
-         body,
-         _messages,
-         _round,
-         _tool_context,
-         _tools_used,
-         error_msg,
-         _failed_gen
-       )
+  # ── Groq-specific error recovery ──────────────────────────────────────
+
+  defp recover_tool_use_failed(body, _ctx, error_msg, _failed_gen)
        when not is_map_key(body, :tools) do
     Logger.error("tool_use_failed persists after removing tools")
     {:error, "API error: #{error_msg}"}
   end
 
-  defp recover_tool_use_failed(
-         body,
-         messages,
-         round,
-         tool_context,
-         tools_used,
-         _error_msg,
-         failed_gen
-       ) do
+  defp recover_tool_use_failed(body, ctx, _error_msg, failed_gen) do
     Logger.info("Attempting recovery from failed generation...")
 
     case parse_text_function_calls(failed_gen) do
       {:ok, parsed_calls} when parsed_calls != [] ->
         Logger.info("Recovered #{length(parsed_calls)} tool calls from failed generation")
 
-        execute_recovered_calls(
-          parsed_calls,
-          failed_gen,
-          body,
-          messages,
-          round,
-          tool_context,
-          tools_used
-        )
+        called = Enum.map(parsed_calls, fn c -> get_in(c, ["function", "name"]) end)
+        exec_results = Executor.execute_tool_calls(parsed_calls, ctx.tool_context)
+
+        assistant_msg = %{"role" => "assistant", "content" => failed_gen}
+        new_messages = body.messages ++ [assistant_msg] ++ exec_results
+        new_body = Map.put(body, :messages, new_messages)
+
+        new_statuses = Lilbots.LLM.Behaviour.extract_tool_statuses(called, exec_results)
+
+        new_ctx = %{
+          ctx
+          | tools_used: ctx.tools_used ++ called,
+            tool_results: ctx.tool_results ++ new_statuses
+        }
+
+        ToolLoop.run(__MODULE__, new_body, new_ctx)
 
       _ ->
         fallback_from_failed_gen(failed_gen, body)
     end
-  end
-
-  defp execute_recovered_calls(
-         parsed_calls,
-         failed_gen,
-         body,
-         messages,
-         round,
-         tool_context,
-         tools_used
-       ) do
-    called = Enum.map(parsed_calls, fn c -> get_in(c, ["function", "name"]) end)
-    tool_results = Executor.execute_tool_calls(parsed_calls, tool_context)
-
-    assistant_msg = %{"role" => "assistant", "content" => failed_gen}
-    new_messages = messages ++ [assistant_msg] ++ tool_results
-    new_body = Map.put(body, :messages, new_messages)
-
-    chat_with_tools(new_body, new_messages, round + 1, tool_context, tools_used ++ called)
   end
 
   defp fallback_from_failed_gen(failed_gen, body) do
@@ -717,21 +628,6 @@ defmodule Lilbots.LLM do
   end
 
   defp extract_text_from_failed_gen(_), do: :no_content
-
-  # Remove web_search from Groq tool declarations
-  defp filter_web_search_groq(body) do
-    case body[:tools] do
-      tools when is_list(tools) ->
-        filtered = Enum.reject(tools, fn t -> get_in(t, ["function", "name"]) == "web_search" end)
-
-        if filtered == [],
-          do: Map.drop(body, [:tools, :tool_choice]),
-          else: Map.put(body, :tools, filtered)
-
-      _ ->
-        body
-    end
-  end
 
   defp api_key do
     System.get_env("GROQ_API_KEY") ||
