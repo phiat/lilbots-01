@@ -159,12 +159,14 @@ defmodule Lilbots.MetaPresets.Engine do
   def init({preset_id, role_assignments, opts, session_id}) do
     case Registry.get(preset_id) do
       {:ok, preset} ->
+        topic = Keyword.get(opts, :topic)
+
         state = %__MODULE__{
           id: session_id,
           meta_preset: preset,
           role_assignments: role_assignments,
-          topic: Keyword.get(opts, :topic),
-          initial_message: Keyword.get(opts, :initial_message),
+          topic: topic,
+          initial_message: Keyword.get(opts, :initial_message) || topic,
           status: :ready,
           started_at: DateTime.utc_now()
         }
@@ -324,10 +326,27 @@ defmodule Lilbots.MetaPresets.Engine do
 
   defp execute_phase_turn(state, phase) do
     preset = state.meta_preset
-    speakers = phase.speakers
 
+    # Filter out speakers that have no agents assigned (e.g., unassigned player
+    # slots in word_chain when fewer than max players are present)
+    speakers =
+      Enum.filter(phase.speakers, fn role_id ->
+        get_role_agents(state.role_assignments, role_id) != []
+      end)
+
+    # Skip phases where no speakers have assigned agents
+    if speakers == [] do
+      new_turn = state.current_turn + 1
+      new_state = %{state | current_turn: new_turn}
+      check_phase_completion([], new_turn, phase, preset, new_state)
+    else
+      execute_phase_with_speakers(state, phase, preset, speakers)
+    end
+  end
+
+  defp execute_phase_with_speakers(state, phase, preset, speakers) do
     # Reset buzzer at the start of buzz phases (for trivia and similar games)
-    if String.contains?(to_string(phase.id), "buzz") do
+    if Map.get(phase, :reset_buzzer, false) or String.contains?(to_string(phase.id), "buzz") do
       Timer.reset_buzzer(state.id)
     end
 
@@ -344,15 +363,19 @@ defmodule Lilbots.MetaPresets.Engine do
 
     new_state = %{state | messages: new_messages, results: new_results, current_turn: new_turn}
 
-    # Check if phase is complete
-    if new_turn >= phase.turns do
-      if state.current_phase_index >= length(preset.phases) - 1 do
-        {:done, responses, new_state}
-      else
-        {:phase_complete, responses, new_state}
-      end
-    else
-      {:continue, responses, new_state}
+    check_phase_completion(responses, new_turn, phase, preset, new_state)
+  end
+
+  defp check_phase_completion(responses, turn, phase, preset, state) do
+    cond do
+      turn < phase.turns ->
+        {:continue, responses, state}
+
+      state.current_phase_index >= length(preset.phases) - 1 ->
+        {:done, responses, state}
+
+      true ->
+        {:phase_complete, responses, state}
     end
   end
 

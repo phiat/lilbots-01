@@ -106,7 +106,8 @@ defmodule Lilbots.MetaPresets.Patterns.WordChain do
 
   defp round_phases(round_num) do
     # Players go in round-robin order through all player slots.
-    # Unassigned players are skipped at runtime by the engine.
+    # The engine filters out speakers with no assigned agents, so unassigned
+    # player slots (and their following judge review phases) are skipped.
     player_index = rem(round_num - 1, @max_players) + 1
     player_id = :"player_#{player_index}"
 
