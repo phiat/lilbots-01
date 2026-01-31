@@ -46,6 +46,7 @@ make trivia        # Run CLI trivia game
 - `lib/lilbots/llm/anthropic.ex` - Anthropic Messages API provider
 - `lib/lilbots/llm/gemini.ex` - Google Gemini API provider
 - `lib/lilbots/llm/behaviour.ex` - Provider behaviour contract + shared helpers (web_search_limit_reached?)
+- `lib/lilbots/llm/tool_loop.ex` - Recursive tool-use loop for LLM calls
 - `lib/lilbots/llm/sse_parser.ex` - SSE parser (OpenAI-compatible / Groq)
 - `lib/lilbots/llm/sse_parser_anthropic.ex` - SSE parser (Anthropic format)
 - `lib/lilbots/llm/sse_parser_gemini.ex` - SSE parser (Gemini format)
@@ -54,7 +55,7 @@ make trivia        # Run CLI trivia game
 - `lib/lilbots/tools/executor.ex` - Tool execution with result logging
 - `lib/lilbots/tools/registry.ex` - Tool registration and lookup
 - `lib/lilbots/tools/web_search.ex` - Brave Search API integration
-- `lib/lilbots/tools/` - 17 tool modules (calculator, dice, memory, score, vote, etc.)
+- `lib/lilbots/tools/` - 19 tool modules (calculator, dice, memory, score, vote, etc.)
 
 ### Meta Presets
 - `lib/lilbots/meta_presets/engine.ex` - Session state machine
@@ -65,6 +66,10 @@ make trivia        # Run CLI trivia game
 ### Web / LiveView
 - `lib/lilbots_web/live/dashboard_live.ex` - Main dashboard LiveView
 - `lib/lilbots_web/live/dashboard_live.html.heex` - Dashboard template
+- `lib/lilbots_web/live/dashboard/fleet.ex` - Fleet management handlers
+- `lib/lilbots_web/live/dashboard/shuffle.ex` - Shuffle/randomization handlers
+- `lib/lilbots_web/live/dashboard/streaming.ex` - Streaming response handlers
+- `lib/lilbots_web/live/dashboard/tutorial.ex` - Tutorial flow handlers
 - `lib/lilbots_web/live/meta_preset_live.ex` - Meta preset session UI
 
 ### Shared Helpers
@@ -83,7 +88,7 @@ make trivia        # Run CLI trivia game
 
 ### Tests
 - `e2e/golden-path.spec.ts` - Playwright e2e tests
-- `test/` - 396 unit/integration tests
+- `test/` - 385 unit/integration tests
 
 ## Notes
 
