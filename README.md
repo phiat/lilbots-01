@@ -126,7 +126,7 @@ make trivia        # Run CLI trivia game
 
 ## Testing
 
-396 tests across three layers:
+385 tests across three layers:
 
 - **Unit/integration** (`test/`) — Agent, LLM providers, tools, meta preset engine, cost tracking
 - **LiveView** (`test/lilbots_web/live/`) — DashboardLive and MetaPresetLive event handlers
@@ -162,19 +162,22 @@ lilbots/
 │   │   │   ├── anthropic.ex          # Anthropic Messages API provider
 │   │   │   ├── behaviour.ex          # Provider behaviour contract
 │   │   │   ├── gemini.ex             # Google Gemini API provider
+│   │   │   ├── tool_loop.ex           # Recursive tool-use loop
 │   │   │   ├── sse_parser.ex         # SSE parser (OpenAI-compatible / Groq)
 │   │   │   ├── sse_parser_anthropic.ex # SSE parser (Anthropic format)
 │   │   │   └── sse_parser_gemini.ex  # SSE parser (Gemini format)
 │   │   ├── names.ex                  # Random name generator
 │   │   ├── orchestrator.ex           # Multi-agent coordination
 │   │   ├── presets.ex                # 78 agent personality presets
+│   │   ├── presets_batch_1.ex        # 20 additional presets (fun, personality)
+│   │   ├── presets_batch_2.ex        # 30 additional presets (fictional, professional, historical)
 │   │   ├── meta_presets/
 │   │   │   ├── engine.ex             # Session state machine
 │   │   │   ├── meta_preset.ex        # Preset struct
 │   │   │   ├── registry.ex           # Meta preset registration
 │   │   │   ├── topology.ex           # Message routing rules
 │   │   │   └── patterns/             # 11 interaction patterns
-│   │   └── tools/                    # 17 tool modules
+│   │   └── tools/                    # 19 tool modules
 │   └── lilbots_web/
 │       ├── components/
 │       │   ├── agent_card.ex          # Agent grid cards
@@ -190,8 +193,13 @@ lilbots/
 │       └── live/
 │           ├── dashboard_live.ex      # Main dashboard LiveView
 │           ├── dashboard_live.html.heex # Dashboard template
+│           ├── dashboard/
+│           │   ├── fleet.ex           # Fleet management handlers
+│           │   ├── shuffle.ex         # Shuffle/randomization handlers
+│           │   ├── streaming.ex       # Streaming response handlers
+│           │   └── tutorial.ex        # Tutorial flow handlers
 │           └── meta_preset_live.ex    # Meta preset session UI
-├── test/                              # 396 tests
+├── test/                              # 385 tests
 ├── e2e/                               # Playwright e2e tests
 └── docs/                              # Architecture and design docs
 ```
