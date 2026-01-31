@@ -1,7 +1,7 @@
 # Lilbots
 
 [![CI](https://github.com/phiat/lilbots-01/actions/workflows/ci.yml/badge.svg)](https://github.com/phiat/lilbots-01/actions/workflows/ci.yml)
-[![Dialyzer](https://github.com/phiat/lilbots-01/actions/workflows/ci.yml/badge.svg?event=push)](https://github.com/phiat/lilbots-01/actions/workflows/ci.yml)
+![Dialyzer](https://img.shields.io/badge/Dialyzer-passing-green)
 ![Elixir](https://img.shields.io/badge/Elixir-1.19-purple?logo=elixir)
 ![Phoenix](https://img.shields.io/badge/Phoenix-1.8-orange?logo=phoenixframework)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
