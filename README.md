@@ -30,13 +30,13 @@ A multi-agent LLM orchestration platform built with Elixir and Phoenix LiveView.
 
 ```bash
 # Install dependencies
-mix setup
+just setup    # or: make setup
 
 # Create .env file (see env.example for all options)
 echo "GROQ_API_KEY=your_key_here" > .env
 
 # Start the server
-make server
+just server   # or: make server
 ```
 
 Visit [`localhost:4000`](http://localhost:4000) for the dashboard, or [`localhost:4000/meta`](http://localhost:4000/meta) for meta preset sessions.
@@ -111,24 +111,29 @@ See [docs/architecture.md](docs/architecture.md) and [docs/dashboard-architectur
 
 ## Development
 
-```bash
-make help          # Show all commands
-make server        # Start server (background, logs to /tmp/lilbots.log)
-make server-fg     # Start server (foreground)
-make restart       # Stop and start server
-make logs          # Tail server logs
-make logs-clear    # Clear server logs
-make test          # Run all tests
-make test-engine   # Run meta preset engine tests
-make test-e2e      # Run Playwright e2e tests
-make check         # Run all checks (format + credo + compile warnings + test)
-make format        # Format Elixir code
-make credo         # Run credo strict
-make dialyzer      # Run Dialyzer static analysis
-make debate        # Run CLI debate
-make telephone     # Run CLI telephone game
-make trivia        # Run CLI trivia game
-```
+Both [`just`](https://github.com/casey/just) and `make` are supported. All recipes share the same names — swap `just` ↔ `make` freely. `just` adds recipe parameters and auto `.env` loading; `make` works without extra dependencies.
+
+| Task | `just` | `make` |
+|------|--------|--------|
+| Show all commands | `just --list` | `make help` |
+| **Server** | | |
+| Start (background) | `just server` | `make server` |
+| Start (foreground) | `just server-fg` | `make server-fg` |
+| Stop / restart / status | `just stop` / `restart` / `status` | `make stop` / `restart` / `status` |
+| Tail logs / clear | `just logs` / `logs-clear` | `make logs` / `logs-clear` |
+| **Testing** | | |
+| Run all tests | `just test` | `make test` |
+| Run specific file | `just test test/lilbots/agent_test.exs` | — |
+| Engine tests | `just test-engine` | `make test-engine` |
+| E2E (Playwright) | `just test-e2e` | `make test-e2e` |
+| All checks | `just check` | `make check` |
+| **Code Quality** | | |
+| Format / lint | `just format` / `lint` | `make format` / `lint` |
+| Credo / Dialyzer | `just credo` / `dialyzer` | `make credo` / `dialyzer` |
+| **Games** | | |
+| Debate | `just debate "Should AI have rights?"` | `make debate` |
+| Telephone | `just telephone "Hello world"` | `make telephone` |
+| Trivia | `just trivia "History"` | `make trivia` |
 
 ## Testing
 
@@ -147,10 +152,11 @@ Test support modules:
 | `MockLLM` | In-process mock LLM with configurable response functions |
 
 ```bash
-make test          # All tests
-make test-engine   # Meta preset engine tests only
-make test-e2e      # Playwright e2e tests (requires running server)
-make check         # Format + credo + compile warnings + test
+just test                              # All tests (or: make test)
+just test test/lilbots/agent_test.exs  # Specific file (just only)
+just test-engine                       # Meta preset engine tests only
+just test-e2e                          # Playwright e2e tests (requires running server)
+just check                             # Format + credo + compile warnings + test
 ```
 
 ## Project Structure
