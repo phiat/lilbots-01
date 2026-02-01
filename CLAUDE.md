@@ -1,35 +1,38 @@
 # Claude Instructions for Lilbots
 
-## Makefile Maintenance
+## Command Runner
 
-- Review and update Makefile to incorporate bash/cli commands and args for re-use
+Both `just` (preferred) and `make` are available. Prefer `just` — it supports recipe parameters and auto `.env` loading.
+
+- Review and update `justfile` to incorporate bash/cli commands and args for re-use
 - Any long or messy or complicated commands that have recently run multiple times are eligible
-- Check `make help` for available commands before writing raw bash
+- Check `just --list` for available commands before writing raw bash
 
 ## Development Commands
 
-**Always use the Makefile for common operations. Never write raw bash commands for these tasks.**
+**Always use just/make for common operations. Never write raw bash commands for these tasks.**
 
 ```bash
-make help          # Show all commands
-make server        # Start server (background, logs to /tmp/lilbots.log)
-make server-fg     # Start server (foreground)
-make restart       # Stop and start server fresh
-make logs          # Tail server logs
-make logs-clear    # Clear server logs
-make stop          # Stop server
-make status        # Check server status
-make test          # Run all tests
-make test-engine   # Run meta preset engine tests
-make test-e2e      # Run Playwright tests
-make check         # Run all checks (format + credo + compile warnings + test)
-make format        # Format Elixir code
-make credo         # Run credo strict
-make dialyzer      # Run Dialyzer static analysis
-make deps-outdated # Check for outdated dependencies
-make debate        # Run CLI debate
-make telephone     # Run CLI telephone game
-make trivia        # Run CLI trivia game
+just --list        # Show all commands (or: make help)
+just server        # Start server (background, logs to /tmp/lilbots.log)
+just server-fg     # Start server (foreground)
+just restart       # Stop and start server fresh
+just logs          # Tail server logs
+just logs-clear    # Clear server logs
+just stop          # Stop server
+just status        # Check server status
+just test          # Run all tests
+just test FILE     # Run a specific test file
+just test-engine   # Run meta preset engine tests
+just test-e2e      # Run Playwright tests
+just check         # Run all checks (format + credo + compile warnings + test)
+just format        # Format Elixir code
+just credo         # Run credo strict
+just dialyzer      # Run Dialyzer static analysis
+just deps-outdated # Check for outdated dependencies
+just debate        # Run CLI debate (or: just debate "custom topic")
+just telephone     # Run CLI telephone game (or: just telephone "custom message")
+just trivia        # Run CLI trivia game (or: just trivia "custom category")
 ```
 
 ## Key Files
