@@ -68,7 +68,7 @@ defmodule Lilbots.MixProject do
       {:req, "~> 0.5"},
       {:earmark, "~> 1.4"},
       {:html_sanitize_ex, "~> 1.4"},
-      {:dotenvy, "~> 0.8", only: [:dev, :test]},
+      {:dotenvy, "~> 1.1", only: [:dev, :test]},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
     ]
